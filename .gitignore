@@ -1,0 +1,124 @@
+# Dependencies
+node_modules/
+
+# Environment files (keep sanitized examples only)
+.env
+.env.*
+!.env.example
+!.env.*.example
+
+# Build, test, and coverage output
+dist/
+build/
+coverage/
+.nyc_output/
+*.tsbuildinfo
+
+# Logs and debug output
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+*.debug.log
+
+# Temporary files and local scratch space
+tmp/
+temp/
+.tmp/
+*.tmp
+*.temp
+*.bak
+*.orig
+*.swp
+*.swo
+*~
+
+# IDE and OS temporary files
+.vscode/
+.idea/
+.history/
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Credentials, private keys, and local sandbox API keys
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+id_rsa*
+id_ed25519*
+.npmrc
+.pypirc
+secrets/
+.secrets/
+credentials*.json
+service-account*.json
+sandbox-keys/
+local-keys/
+keys/
+api-keys.*
+local-api-keys.*
+
+# Raw pilot and customer datasets
+data/raw/
+data/pilot/
+raw-data/
+pilot-data/
+pilot-datasets/
+customer-data/
+*.pilot.csv
+*.raw.csv
+
+# Local evaluation outputs that may contain customer information
+eval-output/
+eval-outputs/
+evaluation-output/
+evaluation-outputs/
+local-eval/
+local-evaluation/
+local-evals/
+eval-results/local/
+evaluation-results/local/
+pilot-outputs/
+outputs/eval/
+
+# GSD session-specific files (recommended by the GSD installer).
+# Keep SPEC.md, ROADMAP.md, REQUIREMENTS.md, ARCHITECTURE.md, DECISIONS.md,
+# phases/** plans, summaries, verification reports, and docs/ trackable.
+.gsd/STATE.md
+.gsd/JOURNAL.md
+.gsd/TODO.md
+
+# Official hackathon pilot resources
+/pilot-data/
+
+# Local-only AI/GSD development tooling and framework helpers.
+# These files remain available locally for the development workflow but are not
+# part of the public application repository. Do not delete them.
+.agent/
+.agents/
+.gemini/
+.opencode/
+adapters/
+/AGENTS.md
+/GSD-STYLE.md
+/PROJECT_RULES.md
+/model_capabilities.yaml
+/.gsd/templates/
+/.gsd/examples/
+/.gsd/RESEARCH.md
+/docs/model-selection-playbook.md
+/docs/runbook.md
+/docs/token-optimization-guide.md
+/docs/requirements/PROJECT_BRIEF.md
+/scripts/search_repo.ps1
+/scripts/search_repo.sh
+/scripts/setup_search.ps1
+/scripts/setup_search.sh
+/scripts/validate-*.ps1
+/scripts/validate-*.sh
