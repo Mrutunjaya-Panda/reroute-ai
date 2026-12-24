@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { createVault } from '../security/vault.js';
 import { encodeRequest } from '../tms/contracts.js';
 import { createTimeline } from './timeline.js';
+import { linkAcknowledged, matchEvidence, snapshot } from '../actions/evidence.js';
 
 const review = 'Requires human intervention';
 const retry = 'Retry scheduled';
@@ -27,7 +28,7 @@ function canonical(input) {
   return { operation: input.operation, awb: input.awb, body: wire.body };
 }
 
-export async function createActions({ connection, tenantFor, jobs, keys, now = Date.now, leaseMs = 30000, match }) {
+export async function createActions({ connection, tenantFor, jobs, keys, now = Date.now, leaseMs = 30000 }) {
   const timeline = await createTimeline({ connection, tenantFor, now });
   const rows = connection.db.collection('actions');
   const heads = connection.db.collection('action_heads');
@@ -40,7 +41,7 @@ export async function createActions({ connection, tenantFor, jobs, keys, now = D
   const vault = createVault(keys, data => JSON.parse(Buffer.from(data, 'base64').toString()));
   const binding = row => ({ tenantId: row.tenantId, credentialId: row._id, version: row.version });
   const digest = (row, input) => vault.fingerprint(pack(['action', row._id, row.tenantId, row.confirmationId,
-    row.version, row.idempotencyKey, row.awb, row.operation, input]));
+    row.version, row.idempotencyKey, row.awb, row.operation, row.baseline, input]));
   function open(row) {
     const input = vault.dispatch(binding(row), row.payload);
     if (digest(row, input) !== row.digest) deny();
@@ -67,7 +68,7 @@ export async function createActions({ connection, tenantFor, jobs, keys, now = D
       }
       const row = { ...key, _id: new Types.ObjectId().toHexString(), operation, awb, version,
         idempotencyKey: randomUUID(), status: 'Pending', attempts: 0, generation: 0,
-        createdAt: new Date(now()), leaseUntil: null, baseline: baseline?.awb === awb ? baseline.timeline : null };
+        createdAt: new Date(now()), leaseUntil: null, baseline: snapshot(awb, baseline) };
       row.digest = digest(row, request);
       row.payload = vault.seal(binding(row), pack(request));
       const head = await heads.findOneAndUpdate(target, { $inc: { revision: 1 } },
@@ -106,7 +107,21 @@ export async function createActions({ connection, tenantFor, jobs, keys, now = D
     if (!row) return null;
     const permit = Object.freeze({});
     permits.set(permit, { tenantId, _id: actionId, generation: row.generation });
-    return { ...view(row), tenantId, permit, input: open(row) };
+    return { ...view(row), tenantId, permit, input: open(row), hasBaseline: !!row.baseline };
+  }
+
+  // STOP must commit before any remote read. Bind a baseline once, before first dispatch only.
+  async function captureBaseline(permit, shipment) {
+    const fence = permits.get(permit);
+    if (!fence) deny();
+    const filter = { ...fence, leaseUntil: { $gt: new Date(now()) }, attempts: 0, baseline: null };
+    const row = await rows.findOne(filter);
+    if (!row) deny();
+    const input = open(row);
+    const baseline = snapshot(row.awb, shipment);
+    if (!baseline) deny();
+    const changes = { baseline, digest: digest({ ...row, baseline }, input) };
+    if (!(await rows.updateOne(filter, { $set: changes })).matchedCount) deny();
   }
 
   async function authorizeWrite({ permit, input, fingerprint }) {
@@ -131,7 +146,7 @@ export async function createActions({ connection, tenantFor, jobs, keys, now = D
     });
   }
 
-  async function transition(permit, from, to, { readBack, dueAt } = {}) {
+  async function transition(permit, from, to, { readBack, dueAt, acknowledgement } = {}) {
     const fence = permits.get(permit);
     if (!fence || !allowed.get(from)?.includes(to)) deny();
     return connection.transaction(async session => {
@@ -141,8 +156,10 @@ export async function createActions({ connection, tenantFor, jobs, keys, now = D
       const target = { tenantId: row.tenantId, awb: row.awb };
       const head = await heads.findOne(target, { session });
       const changes = { status: to, reason: reasons.get(to), updatedAt: new Date(now()) };
+      if (to === 'Acknowledged' && linkAcknowledged(input, acknowledgement)) changes.linkPresent = true;
       if (to === 'Verified') {
-        if (!row.attempts || match?.(input, readBack, head.suppressed) !== true) deny();
+        if (!row.attempts || !matchEvidence(input, row.baseline, readBack,
+          { suppressed: head.suppressed, linkPresent: row.linkPresent })) deny();
         changes.reason = 'READ_BACK_MATCH';
       } else if (to === 'Uncertain' && readBack !== undefined) changes.reason = 'READ_BACK_MISMATCH';
       if (to === retry) {
@@ -162,5 +179,5 @@ export async function createActions({ connection, tenantFor, jobs, keys, now = D
   async function suppressed(scope, awb) {
     return !!await heads.findOne({ tenantId: tenant(scope), awb: ref.parse(awb), suppressed: true });
   }
-  return Object.freeze({ confirm, claim, authorizeWrite, suppressed, transition, history: timeline.list });
+  return Object.freeze({ confirm, claim, captureBaseline, authorizeWrite, suppressed, transition, history: timeline.list });
 }

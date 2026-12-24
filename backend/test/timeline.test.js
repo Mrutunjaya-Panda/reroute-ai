@@ -23,7 +23,7 @@ function storage(run) {
     };
     const keys = { encryptionKey: randomBytes(32), fingerprintKey: randomBytes(32) };
     const jobs = createJobs({ connection, tenantFor });
-    const options = { connection, tenantFor, keys, jobs, now: () => 1000, match: (_, data) => data === readBack };
+    const options = { connection, tenantFor, keys, jobs, now: () => 1000 };
     await connection.db.collection('tms_credentials').insertOne({ tenantId: new Types.ObjectId(id),
       keyFingerprint: 'test', version: 1, status: 'active' });
     return run(await createActions(options), options);
