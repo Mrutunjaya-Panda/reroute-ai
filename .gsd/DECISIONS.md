@@ -550,4 +550,17 @@ At the SPEC approval gate the user authorized creation and finalization of `.gsd
 
 ---
 
+## Phase 2 Decisions
+
+**Date:** 2026-12-24 — planning scope authorized; execution pending owner approval.
+
+### Scope
+- Use ROADMAP Phase 2's 17 requirements. Backend tenant isolation, TMS access, sync, durable jobs and verified write-back only. Defer conversation and evaluator HTTP flows to Phase 3.
+
+### Approach
+- Reuse approved decisions and `docs/tms-contract-notes.md`. Keep one fixed-host adapter and shared per-key budget. Persist immutable intent before dispatch, reconcile ambiguous outcomes and require positive read-back evidence. Never infer upstream guarantees from limited sandbox observations.
+
+### Constraints
+- Preserve Phase 1 evidence. Use focused behavior tests per task and consolidated regression plus independent verification at the phase boundary. Use synthetic data with isolated storage. Require owner-designated existing demo credentials and synthetic shipment for bounded live checks; no new research tenants. Model recommendations are advisory.
+
 *Last updated: 2026-12-24*
