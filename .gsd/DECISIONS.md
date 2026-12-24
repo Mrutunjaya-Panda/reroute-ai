@@ -521,4 +521,33 @@ At the SPEC approval gate the user authorized creation and finalization of `.gsd
 
 ---
 
+## Phase 1 Decisions
+
+**Date:** 2026-12-24
+
+### Scope
+- Phase 1 covers `REQ-DISC-01`, `REQ-DISC-02`, `REQ-SAFE-01`, `REQ-EVAL-01`, `REQ-ENG-01`, `REQ-ENG-02`, `REQ-ENG-03`, `REQ-ENG-04`.
+- Deliverables: `docs/discovery.md` (≤2 pages, sanitized aggregates only, professional roles rather than named personas), sanitized TMS contract notes grounded in verified findings, validated centralized configuration, Express app/server separation, MongoDB lifecycle management, health/readiness endpoints, centralized error handling and safe logging, React/Vite/Tailwind honest landing shell, production same-origin static serving, automated foundation tests, synthetic fixture conventions, Render deployment configuration and early deployment/cold-start evidence.
+- No later-phase business features, authentication, TMS client, Gemini integration or evaluator endpoints in Phase 1. No raw pilot data, credentials or PII in tracked files, logs, docs or fixtures.
+
+### Approach
+- **Repository:** Separate `backend/` and `frontend/` directories under one npm workspaces root (`package.json` + single `package-lock.json`); modern JavaScript ES modules; Node 22 (`>=22.12 <23`, local/Render pin `22.23.1` where available). Root commands cover install, dev, build, test and production start; dev-only `concurrently` runs the two dev servers.
+- **Proposed structure:** `backend/src/{app.js,server.js,config/,db/,routes/,middleware/,utils/}` with test code/fixtures under `backend/test/`; `frontend/src/` with `index.html` and `vite.config.js`; root `docs/`, `.env.example`, `render.yaml`, `README.md`. Reserve `controllers/`, `services/`, `repositories/`, `integrations/` and `policies/` boundaries and create each only when its first real module lands; no empty placeholder directories.
+- **Dependencies:** Backend `express` 5.3.0, `mongoose` 9.13.6, `zod` 4.6.7, `helmet` 9.0.0; frontend `react`/`react-dom` 19.3.1, `vite` 8.4.5, `@vitejs/plugin-react` 6.4.0, `tailwindcss` 4.3.5, `@tailwindcss/vite` 4.3.5; testing/tooling `vitest` 5.1.2, `supertest` 7.3.2, dev-only `concurrently`. Pin resolved versions in the root lockfile during execution. Do not add TypeScript, `dotenv`, pino, router/state libraries, auth/CSRF/session dependencies, Gemini SDK or database alternatives in Phase 1.
+- **Config and startup:** Central Zod schema validates all operational defaults. Runtime `MONGODB_URI` is required and missing/invalid values fail clearly without leaking secrets. Phase 1 defaults: `NODE_ENV=development`, `PORT=5000`, `HOST=0.0.0.0`, `MONGODB_MAX_POOL_SIZE=10`, `MONGODB_MIN_POOL_SIZE=0`, `MONGODB_SERVER_SELECTION_TIMEOUT_MS=5000`, `MONGODB_CONNECT_TIMEOUT_MS=5000`, `LOG_LEVEL=info`, `TRUST_PROXY_HOPS=1`. `.env.example` documents only Phase 1 foundation variables with placeholders; Gemini, TMS, session and evaluator variables are deferred and not required for startup. Use Node built-in env loading rather than `dotenv`.
+- **HTTP and runtime:** `app.js` exports an Express app factory without listening; `server.js` owns startup, `0.0.0.0`/`process.env.PORT` binding, `trust proxy` and graceful MongoDB shutdown. `GET /health` is a fast liveness check returning 200 without waiting on Atlas; `GET /ready` checks MongoDB readiness with a bounded timeout and returns 200 when connected or 503 with sanitized status when not ready. Centralized 404/error middleware returns `{ "error": { "code": "...", "message": "..." } }` with no stack traces or secrets.
+- **Logging:** In-repo sanitized structured JSON logger with allowlisted metadata and redaction (no pino or logger framework), plus request/error context without bodies, credentials or customer data.
+- **Frontend and static serving:** React 19 + Vite 8 + Tailwind 4 minimal professional landing shell using the approved navy/emerald/teal visual direction. Show honest Phase 1 status and planned capabilities; do not fabricate metrics, completed functionality or dead Chat/Console links. No router/state library in Phase 1. In production Express serves `frontend/dist` same-origin with Express 5-compatible SPA fallback that does not swallow `/api`, `/health` or `/ready`; Vite dev proxy forwards those paths to backend.
+- **Testing:** Vitest + Supertest; backend config validation tests (missing/invalid/defaults/no secret output), health/readiness tests with injected DB state, error/logging sanitization tests, static-serving smoke using built frontend, test-runner smoke and schema-validated synthetic fixture conventions. Tests run completely offline, never read `pilot-data/`, and use no real network/Atlas credentials; real Atlas connectivity is verified through controlled deployment smoke.
+- **Deployment:** Include `render.yaml` defining one Render free Web Service with Node 22, `npm ci` + root build, production start, `/health` health check and secret env markers, plus README manual dashboard fallback instructions. Plan an execution checkpoint for live smoke/cold-start once the user provisions Atlas and Render; measure and document cold start after a real >15-minute idle window or record the exact measurement gap honestly.
+
+### Constraints
+- Zero-cost infrastructure objective; one Render free web service serving API and built frontend same-origin; preserve existing Git identity and GSD/Git history; no force push.
+- User must manually perform Atlas M0 cluster/user/network-access setup and store `MONGODB_URI` locally and in Render; create/connect the Render free service and configure its environment; never paste credentials into chat, project files or Git.
+- Phase 1 execution must stop at any deployment checkpoint if Atlas/Render are not yet available; never fabricate live health, screenshots or cold-start measurements.
+- Manual and automated evidence required: real test/build output, local/deployed health and readiness responses, incognito landing shell screenshot, cold-start log or documented gap, discovery page-count/section check, secret/PII/ignore scan, and Render settings/log inspection.
+- No dependency installation, source implementation, cloud provisioning, commit or push occurs during this discussion stage; next gate is `/plan 1`.
+
+---
+
 *Last updated: 2026-12-24*
