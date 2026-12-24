@@ -1,72 +1,58 @@
 # Discovery Evidence — ReRoute AI
 
-**Date:** 2026-12-24
-
-> Sanitized baseline from approved planning artifacts; targets are goals, not measured outcomes.
+**24 December 2026 · Four-week pilot**  
+Sanitized baseline from the client brief, kickoff and pilot pack. All targets are goals. No pilot results have been measured.
 
 ## People
 
-- **Head of Last-Mile Operations (operations sponsor):** needs desk screen, rescue visibility and cost per rescued shipment, with finance explanation above ₹10.
-- **TMS Engineer:** polling-first (webhooks drop events); 30 requests/minute/key legacy limit; occasional 500s; TMS-side `Idempotency-Key`; pincode serviceability checked before address writes.
-- **NDR Desk Lead:** 40-person Gurugram desk on spreadsheets; north uses Hinglish, Tamil Nadu Tamil, older UP/Bihar Devanagari Hindi; abuse ends politely; wrong addresses need house number, landmark, pincode; "I never ordered this" can be genuine or family-ordered — clarify, then RTO without fighting if firm; one reminder then handoff; no spamming.
-- **Customer (failed-delivery recipient):** clear language-matched conversation, explicit confirmation before any change, immediate STOP suppression.
+- **Head of Last-Mile Operations** needs to see which deliveries the team recovers, what each rescue costs and why any rescue costs more than ₹10.
+- **NDR Desk Lead** coordinates 40 people in Gurugram. The team needs a queue ordered by urgency and the ability to take over a chat without competing with the bot.
+- **TMS Engineer** needs reliable polling because webhooks can miss events. The transport management system (TMS) limits each key to 30 requests per minute. Duplicate bookings penalize couriers.
+- **Customers** need help in their own language, control over delivery changes and an immediate way to stop contact.
 
 ## Workflow
 
-**Current manual workflow:** a failed first attempt produces an NDR; the desk finds it on a spreadsheet, contacts the customer and records the outcome by hand.
+**Today.** About 18% of cash-on-delivery (COD) shipments fail on the first attempt. Staff call from a spreadsheet and reach about 35% of customers, often after the courier initiates return to origin (RTO). Each return costs the brand ₹150–200 in freight.
 
-**Planned product workflow:** polling-first TMS ingestion (paginated sync, dedupe) feeds a reason-specific conversation in the customer's language; explicit confirmation precedes every write, then server-side validation and read-back verification; 30-minute contact SLA = first observable chat initiation in the pilot. One reminder after 10 minutes' silence; human handoff after another 10 minutes (20 total, at most one reminder). Human takeover cancels automation; STOP overrides pending actions. No real calls, messages or payments occur in the pilot.
+**Pilot.** Poll the paginated TMS feed, deduplicate non-delivery reports (NDRs) and open a reason-specific web chat within 30 minutes of the failed attempt. Record when the opening message becomes visible. This measures chat initiation, not readership or WhatsApp delivery.
+
+Validate the requested slot or address, confirm the details with the customer, then write to the TMS and check the resulting state. For address changes, collect the house number, landmark and PIN and check serviceability. For COD issues, offer prepaid conversion where allowed. A payment link does not prove payment.
+
+Clarify an ambiguous refusal once, respect a firm refusal and close abusive exchanges politely. After 10 minutes of silence, send one reminder. At 20 minutes, hand off to the desk. A human takeover suspends automation. STOP immediately suppresses future contact, cancels pending automation and triggers opt-out synchronization without another confirmation; already-dispatched actions are reconciled honestly.
 
 ## Metrics
 
-Sanitized aggregates (SPEC §8.2):
+**Baseline.** The pack contains 2,000 COD events and 300 sample conversations, including 21 silent cases and 11 PIN rejection cases. These samples support testing. They cannot establish delivery success.
 
-- **NDR events:** 2,000 events; 2,000 unique AWBs/NDR IDs.
-- **Reason codes (5):** CUSTOMER_NOT_REACHABLE 757; ADDRESS_ISSUE 462; FUTURE_DELIVERY_REQUESTED 270; CUSTOMER_REFUSED 266; COD_NOT_READY 245.
-- **Sample conversations:** 300 across four languages (en 94, hinglish 88, hi 69, ta 49).
-- **Silent cases / PIN flags:** 21 zero-turn conversations; 11 address cases flagged `must_reject_pincode`.
-- **Baseline context:** 100% COD; ~18% COD first-attempt failure; ~35% reach rate; RTO costs brands ₹150–200 in two-way freight (client context).
+**Weekly reporting.** Count distinct tenant and NDR pairs by attempt week in IST. Report cohort size, cutoff time and open cases. Exclude synthetic demos and evaluation runs from business results.
 
-Definitions:
+- **Contacted** counts cases with a visible opening message. **30-minute compliance** divides timely openings by all eligible cases whose 30-minute window has elapsed, including missed contacts. Exclude prior opt-outs and report them separately.
+- **Escalation rate** divides cases handed to or taken over by staff by all eligible cases. **Median resolution time** runs from failed attempt to verified resolution, including confirmed returns. Show unresolved counts separately.
+- **Recovery proxy** divides cases with a verified reattempt, address correction or prepaid conversion request by eligible cases. Count each case once. Returns and opt-outs never count as rescues.
 
-- **Contacted shipments:** unique recovery cases with observable chat initiation; contact time = first observable chat initiation; no real WhatsApp delivery claimed.
-- **Resolved cases vs accepted recovery actions:** verified TMS-accepted actions differ from confirmed delivery outcomes; "rescued" requires downstream delivery evidence; otherwise show **recovery proxy** with documented numerator, denominator, window (actual rescue rate unavailable).
-- **Median resolution time:** median elapsed time from NDR attempt to earliest verified accepted recovery action, with sample size and window.
-- **30-minute contact SLA:** eligible contacted cases with first observable chat initiation within 30 minutes of `attempted_at`; explicit denominator and window.
-- **Human escalation rate:** handoff/takeover cases ÷ documented eligible denominator.
-- **Estimated AI cost:** measured usage × documented price assumptions, separate from actual charges; cost per recovery action = estimated AI cost ÷ verified accepted actions, explaining amounts above ₹10.
-- **Hypothetical freight savings:** verified recovery actions × assumed ₹150–200 RTO freight range; hypothetical/proxy only, never realized savings.
+**Four-week goals.** Reduce RTO from 31% to below 24%, exceed 70% reattempt success and keep median resolution under two hours. Confirm the baseline cohort with operations. For pilot brands, divide returns by shipments with final outcomes and successful reattempts by reattempts with known outcomes. Report pending outcomes separately.
 
-**4-week business targets (goals, never measured results):** RTO below 24% from 31%; reattempt success above 70%; median resolution under 2 hours; cost below ₹10 per rescue with explanation above ₹10.
+Only confirmed delivery after intervention counts as a rescue. Without downstream evidence, show delivery metrics as unavailable. Divide estimated AI spend (usage × stated rates) by confirmed rescues or separately by proxy recoveries. Show actual charges separately and report zero-denominator ratios as unavailable. Aim below ₹10 per rescue. Freight exposure at ₹150–200 per potential return is hypothetical.
 
 ## Scope
 
-Scope: five reasons (`CUSTOMER_NOT_REACHABLE`, `ADDRESS_ISSUE`, `FUTURE_DELIVERY_REQUESTED`, `CUSTOMER_REFUSED`, `COD_NOT_READY`); four languages (English, Hinglish, Hindi in Devanagari, Tamil native script); customer web chat; operations console; evaluator API; TMS sandbox integration; durable jobs; public demo scoped to an isolated tenant; analytics and evaluation; one Render free service with Atlas M0; zero-cost target. Phase 1 delivers only the foundation and documentation; business features arrive later.
+Support unreachable customers (757), address issues (462), future delivery requests (270), refusals (266) and COD not ready (245). Support English, Hinglish, Hindi in Devanagari and Tamil in native script. Ask or adapt when language is unknown.
+
+Phase 1 covers documentation and the application foundation. Later phases add the isolated web demo, operations console, evaluator APIs, sandbox writes, durable jobs, analytics and replay tests.
 
 ## Exclusions
 
-- No real outbound calls, SMS or WhatsApp; no real payments, refunds, discounts or free-delivery promises.
-- No paid infrastructure or AI tier; no runtime tenant creation or new research tenants.
-- No raw pilot data, PII or secrets in prompts, logs, docs, fixtures or commits; no production delivery-outcome claims.
-- No enterprise RBAC/account UI; no holiday calendar beyond Sundays; no voice calls (conditional/deferred).
-- No Phase 1 authentication, sessions, TMS client, Gemini integration or evaluator business endpoints.
+No real calls, SMS, WhatsApp outreach, payments, refunds, discounts or free-delivery promises. Voice is deferred. No paid tiers, new research tenants or runtime sandbox tenant creation, enterprise account administration or holiday calendar beyond Sundays. Phase 1 excludes authentication, live TMS integration, Gemini and evaluator logic.
 
 ## Risks
 
-- **PII/secret leakage:** local sensitive-field handling, redaction before inference/logging, sanitized docs/fixtures/logs; not yet verified.
-- **TMS rate limiting and flaky 5xx:** shared prioritized per-key limiter, bounded deadline-aware retries with jitter, no blind retries on 401/404/422; unverified.
-- **Idempotency original-action-wins:** reused key with changed payload returns original action without conflict; one key per immutable payload, persist before dispatch, atomic claim, read-back; expiry/concurrency unverified.
-- **Free-tier Render sleep/cold start and Atlas connectivity/quota:** measure after a real idle window or record gap honestly; durable jobs from Phase 2; unverified.
-- **Evaluator contract ambiguity:** documented D-010 assumptions, contract tests, honest sanitized non-success errors; unverified.
-- **Permissive sandbox validation:** accepted address without landmark/city and RTO without reason; require stricter client validation and confirmation.
-- **Overclaiming business impact:** proxy/confirmed/hypothetical labels, explicit denominators/windows, targets as goals.
-- **Scope/time pressure:** five small sequential phases, core freeze noon 27 Dec 2026, bonus only after mandatory completion.
+- **Privacy.** Handle addresses locally. Keep customer data and secrets out of AI prompts, logs, public fixtures and commits.
+- **Incorrect writes.** Enforce stricter validation than the sandbox. Persist one key per immutable action because changed payloads may replay the original result. Reconcile uncertain writes.
+- **Delays.** Prioritize interactive traffic, bound retries on flaky TMS errors, test Atlas connectivity and quotas, and measure cold starts and overdue jobs. Test evaluator assumptions and prioritize mandatory flows before extras.
+- **Overclaiming.** Keep targets as goals, label confirmed rescues, proxy recoveries and hypothetical savings separately, and show delivery metrics as unavailable without downstream evidence.
 
 ## Assumptions
 
-- Asia/Kolkata dates, UTC timestamps; reattempts today through +3 calendar days inclusive IST excluding Sundays; historical Sunday attempts valid.
-- Slots label-only (`morning`, `afternoon`, `evening`); no clock-hour cutoff or holiday calendar beyond Sundays.
-- 30-minute observable chat-initiation SLA from `attempted_at`; reminder at 10 minutes; handoff at 20 minutes; at most one no-response reminder.
-- Provisional 25-second evaluator budget; 8-second TMS timeout with bounded attempts; TMS limits 30/28/14 requests/minute (hard/internal target/background cap).
-- TMS edge behavior (429/`Retry-After`, key expiry/concurrency, webhook delivery, full 40-page traversal) and Render/Atlas/Gemini free-tier behavior remain unverified.
-- Public, demo and evaluation data synthetic or sanitized; targets are goals; infrastructure target ₹0.
+Use Asia/Kolkata for dates and UTC for storage. Offer morning, afternoon or evening from today through day three, excluding new Sunday bookings. Accept historical Sunday events.
+
+The 10/20-minute timers, 25-second evaluator budget and eight-second TMS timeout are provisional. Target 28 requests per minute per key, including at most 14 for bulk work. Verify throttling, replay expiry, concurrency, webhook delivery and full pagination. Target ₹0 with one Render service and Atlas M0. Connectivity, cold starts and Gemini quotas require testing. Public, demo and evaluation data is synthetic or sanitized.
