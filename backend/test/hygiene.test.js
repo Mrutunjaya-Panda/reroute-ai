@@ -42,7 +42,7 @@ test('tracked paths exclude private data, credentials and generated files', () =
   expect(violations, 'Forbidden tracked paths').toEqual([]);
 });
 
-test('.env.example contains only the ten Phase 1 defaults and placeholders', () => {
+test('.env.example contains only Phase 1 defaults and placeholders plus blank TMS settings', () => {
   const text = readFileSync(new URL('.env.example', root), 'utf8');
   expect(/AIza|sk-|ghp_|-----BEGIN|\.mongodb\.net/i.test(text), 'Sensitive marker in example').toBe(false);
   const expected = {
@@ -51,11 +51,16 @@ test('.env.example contains only the ten Phase 1 defaults and placeholders', () 
     MONGODB_MAX_POOL_SIZE: '10', MONGODB_MIN_POOL_SIZE: '0',
     MONGODB_SERVER_SELECTION_TIMEOUT_MS: '5000', MONGODB_CONNECT_TIMEOUT_MS: '5000',
     LOG_LEVEL: 'info', TRUST_PROXY_HOPS: '1',
+    TMS_ENABLED: '', TMS_DEMO_ENABLED: '', TMS_ENCRYPTION_KEY: '',
+    TMS_FINGERPRINT_KEY: '', DEMO_TMS_API_KEY: '', TMS_BATCH_SIZE: '',
+    TMS_LEASE_MS: '', TMS_CALLER_BUDGET_MS: '', TMS_TIMEOUT_MS: '',
+    TMS_MAX_ATTEMPTS: '', TMS_BACKOFF_BASE_MS: '', TMS_BACKOFF_CAP_MS: '',
+    TMS_TOTAL_PER_MINUTE: '', TMS_BULK_PER_MINUTE: '',
   };
   const seen = new Set();
   for (const line of text.split(/\r?\n/).map(line => line.trim())) {
     if (!line || line.startsWith('#')) continue;
-    const match = /^([A-Z][A-Z0-9_]*)=(.+)$/.exec(line);
+    const match = /^([A-Z][A-Z0-9_]*)=(.*)$/.exec(line);
     if (!match) throw new Error('Malformed environment example assignment');
     const [, key, value] = match;
     expect(Object.hasOwn(expected, key), 'Unexpected environment variable').toBe(true);

@@ -26,6 +26,10 @@ This log records meaningful AI-assisted work on ReRoute AI, the tools used, huma
 
 ## Work Performed
 
+### 2026-12-25 — Phase 2 — Deterministic boundary regression
+
+OpenCode AI assistance covered the guarded TMS adapter, tenant isolation, durable jobs, write reconciliation, synthetic tests and owner smoke runbook. After the first regression failed, the owner authorized test fixes. The executor serialized test files sharing one disposable replica set and extended the exact environment-example allowlist to require blank TMS settings. No test deadlines or concurrent race assertions were relaxed. [Build and regression evidence](phase2-evidence.md): 326/326 passed. Live checks and independent verification remain pending.
+
 ### 2026-12-24 — Phase 1 — Live Render deployment smoke and cold-start evidence
 
 - **Tools and scope:** OpenCode coding-agent environment (model may vary by session). Assisted with authorized HTTPS checks, idle timing, screenshot preparation and documentation using Plan 1.8, `render.yaml`, sanitized observations and the owner's review.
