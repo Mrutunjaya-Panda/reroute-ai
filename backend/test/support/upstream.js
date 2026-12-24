@@ -24,6 +24,7 @@ export function scenario(run) {
     const keys = { encryptionKey: randomBytes(32), fingerprintKey: randomBytes(32) };
     const remote = { now, advance(ms = 61000) { time += ms; }, posts: [], effects: 0, calls: 0,
       shipment: structuredClone(shipment), pin, eligible: () => true };
+    const originals = new Map();
     async function fetchImpl(url, { method, body, headers }) {
       remote.calls++;
       if (method === 'GET') {
@@ -33,6 +34,7 @@ export function scenario(run) {
       const key = headers['Idempotency-Key'];
       const persisted = await reader.db.collection('actions').findOne({ idempotencyKey: key });
       remote.posts.push({ key, body, status: persisted?.status, attempts: persisted?.attempts });
+      if (remote.replay && originals.has(key)) return Response.json(originals.get(key));
       const operation = url.split('/').at(-1);
       const rejected = await remote.reject?.();
       if (rejected) return rejected;
@@ -48,6 +50,7 @@ export function scenario(run) {
       Object.assign(state, changes);
       state.timeline.push({ event, at: new Date(time + ++remote.effects).toISOString(), detail: 'synthetic' });
       const echo = { ...state, payment_link: operation === 'payment-mode' ? 'https://example.invalid/link' : null };
+      originals.set(key, structuredClone(echo));
       return await remote.respond?.() ?? Response.json(echo);
     }
     let tenantId;
@@ -57,9 +60,17 @@ export function scenario(run) {
       const jobs = createJobs({ connection, tenantFor, now });
       await jobs.ensureIndexes();
       const actions = await createActions({ connection, tenantFor, jobs, keys, now });
-      const service = createDispatch({ connection, tenantFor, actions, now, eligible: args => remote.eligible(args) });
+      const observed = { ...actions, async transition(...args) {
+        if (args[2] === 'Verified') await remote.afterRead?.(connection);
+        return actions.transition(...args);
+      } };
+      const service = createDispatch({ connection, tenantFor, actions: observed, now, eligible: args => remote.eligible(args) });
       const adapter = createTmsAdapter(connection, keys, { fetchImpl, now, dbNow: now, wait: async ms => remote.advance(ms),
-        authorizeWrite: service.authorizeWrite });
+        async authorizeWrite(args) {
+          const saved = await service.authorizeWrite(args);
+          if (saved) await remote.beforeSend?.(connection);
+          return saved;
+        } });
       const registration = await createRegistration(connection, { adapter, tenantFor });
       tenantId ??= (await registration.evaluator('synthetic-only', awb)).tenantId;
       const grant = (resource, action) => boundary.workerScope({ tenantId, resource, action });
