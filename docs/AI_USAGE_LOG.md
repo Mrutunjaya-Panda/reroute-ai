@@ -12,7 +12,7 @@ This log records meaningful AI-assisted work on ReRoute AI, the tools used, huma
 - **Author / human owner:** Mrutunjaya Panda.
 - **Context:** Solo entry for India AI Open, Round 2 — Forward Deployed Engineer Build.
 - **Development approach:** GSD (Get Shit Done) workflow adapted for OpenCode, with phase gates and human approval.
-- **Status:** Phase 1 foundation, tests and documentation are in place. Live Render deployment awaits the Plan 1.8 provisioning checkpoint.
+- **Status:** Phase 1 foundation deployed on Render with evidence recorded. Independent Phase 1 verification and later phases remain pending.
 
 ## AI Tools and Roles Used So Far
 
@@ -25,6 +25,14 @@ This log records meaningful AI-assisted work on ReRoute AI, the tools used, huma
 | **Google Gemini API** | Planned runtime AI provider behind a replaceable adapter for sanitized NLU only. | No Gemini API call was made during planning/research. Account-specific availability, quota and privacy policy require Phase 3 verification. Raw PII/pilot transcripts must never be sent. |
 
 ## Work Performed
+
+### 2026-12-24 — Phase 1 — Live Render deployment smoke and cold-start evidence
+
+- **Tools and scope:** OpenCode coding-agent environment (model may vary by session). Assisted with authorized HTTPS checks, idle timing, screenshot preparation and documentation using Plan 1.8, `render.yaml`, sanitized observations and the owner's review.
+- **Artifacts:** [README](../README.md), [provisioning](evidence/phase1-provisioning.md), [deployment evidence](evidence/phase1-deployment.md), [incognito PNG](evidence/phase1-landing.png) and this log.
+- **Verification:** At https://reroute-ai-2jxn.onrender.com, initial `/health` and `/ready` returned 200 `ok` and `ready`; the landing rendered in incognito and `/api/unknown` returned JSON 404 `NOT_FOUND` with HTML Accept. The successful build used Node.js 22.23.1 on one free Render service.
+- **Human review and privacy:** The owner confirmed provisioning, reviewed the landing and Render logs, and approved the deployment evidence including the missing favicon and cold-start GAP. The owner found structured JSON without credentials, URIs, query strings, bodies, PII or stacks. The screenshot shows public content only.
+- **Corrections and limitations:** After 960.070 s of client inactivity, `/health` returned 502 in 632.176 ms and again returned 502 on follow-up. Startup activity around 13:35:11 UTC preceded a `/ready` 200 response (23.436 s to headers) and `/health` 200. These are failure and recovery observations, not cold-start latency. Probe source, free-tier sleep and failure cause remain unconfirmed. Phase 4 cookies and sessions are not implemented; `REQ-ENG-06` is incomplete. Independent verification remains pending.
 
 ### 2026-12-24 — Discovery, architecture and specification
 

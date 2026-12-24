@@ -2,7 +2,7 @@
 
 **AI-assisted failed-delivery recovery for Indian last-mile logistics**
 
-> **Phase 1 foundation implemented and locally testable.** The landing page and service probes work locally. Delivery workflows are planned; live deployment evidence is pending.
+> **Phase 1 foundation deployed on Render.** The landing page and service probes were observed live on 2026-12-24. Independent Phase 1 verification is pending. Delivery workflows are planned.
 
 ReRoute AI is a planned multilingual customer-conversation and operations platform for rescuing failed deliveries after a first delivery attempt. It is being built as a solo entry for **India AI Open, Round 2 — Forward Deployed Engineer Build**.
 
@@ -92,18 +92,30 @@ docs/  evidence/
 | Unknown `/api/*` | 404 `{"error":{"code":"NOT_FOUND","message":"Not found"}}` |
 | `GET /` and eligible client routes | Production only: built HTML via guarded SPA fallback; static assets served same-origin |
 
-## Render deployment (pending)
+## Render deployment
 
 The owner provisions Atlas M0 separately with a least-privilege database user and TLS. Restrict network access where possible. Free Render has no dedicated fixed outbound IP; broader access may be required and leaves residual exposure. Never put secrets in chat, docs or Git.
 
-Connect the repository as a Blueprint using [`render.yaml`](render.yaml). It defines one free Node web service and prompts for `MONGODB_URI` (`sync: false`). Validate the schema and default `region: singapore` at the Plan 1.8 provisioning checkpoint. If validation fails, use this **manual dashboard fallback** instead:
+Connect the repository as a Blueprint using [`render.yaml`](render.yaml). It defines one free Node web service in Singapore and prompts for `MONGODB_URI` (`sync: false`). If validation fails, use this **manual dashboard fallback** instead:
 
 1. Connect the repository and create one Web Service named `reroute-ai` at the repository root. Choose Node, Free and Singapore if available.
-2. Set the Linux build command to `npm ci && npm run build`, start command to `npm start` and health check path to `/health`.
+2. Set the Linux build command to `npm ci --include=dev && npm run build` so Vite is installed, start command to `npm start` and health check path to `/health`.
 3. Configure `NODE_VERSION=22.23.1`, `NODE_ENV=production`, `HOST=0.0.0.0`, `LOG_LEVEL=info` and `TRUST_PROXY_HOPS=1`. Enter `MONGODB_URI` only as a dashboard secret. Render injects these settings and supplies `PORT`; do not override it.
 4. Confirm one free instance and one service. Verify the build log shows Node 22.x (expected 22.23.1), not Node 26. Check `/health`, `/ready` and the landing page in a private window.
 
-Live Atlas/Render connectivity, health and landing smoke checks and cold-start timing are pending Plan 1.8. Offline tests do not prove live infrastructure works.
+## Deployment Evidence
+
+On 2026-12-24, [the live foundation](https://reroute-ai-2jxn.onrender.com) ran on one free Render service in Singapore. The successful Blueprint build used Node.js 22.23.1. The owner restored Atlas M0 connectivity by allowing Render's outbound addresses.
+
+The initial smoke checks returned `/health` 200 `ok`, `/ready` 200 `ready` with Atlas connected, and `/api/unknown` 404 with JSON `NOT_FOUND` even when requesting HTML. The incognito landing page rendered with HTML, CSS and JS all returning 200. Only the missing favicon returned 404 in Chrome. The owner confirmed sanitized JSON request logs.
+
+[Provisioning](docs/evidence/phase1-provisioning.md) · [Smoke and recovery evidence](docs/evidence/phase1-deployment.md) · [Incognito screenshot](docs/evidence/phase1-landing.png)
+
+### Cold-Start Observation
+
+**GAP — cold-start latency was not measured.** After 960.070 seconds without requests from the measuring client, `/health` returned HTML 502 in 632.176 ms and a later check also returned 502. Render showed `npm start` around 13:35:11 UTC (19:05:11 IST). During recovery, `/ready` returned 200 after 23.436 s to headers, then `/health` returned 200.
+
+Repeated health checks appeared internal, but their source, service sleep and the cause of the failures remain unknown. Neither timing measures a successful cold start. A future measurement should confirm more than 15 minutes of service inactivity and correlate the first timed request with Render sleep and wake events.
 
 ## Planned High-Level Architecture
 
