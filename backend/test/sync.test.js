@@ -8,7 +8,7 @@ import { createScopeBoundary } from '../src/security/scope.js';
 import { createTmsAdapter } from '../src/tms/adapter.js';
 import { withMongo } from './support/mongo.js';
 import { syntheticPage } from './support/pages.js';
-import { shipment } from './support/tms.js';
+import { lookup, shipment } from './support/tms.js';
 
 async function setup(a, b) {
   let time = Date.now();
@@ -53,6 +53,39 @@ async function setup(a, b) {
 
 const request = page => `GET /v1/ndr?status=open&page=${page}&per_page=50`;
 const all = Array.from({ length: 40 }, (_, i) => request(i + 1));
+
+const lookupPath = `GET /v1/ndr?awb=${shipment.awb}`;
+const shipmentPath = `GET /v1/shipments/${shipment.awb}`;
+
+it('refresh changes only the requested tenant event and leaves bulk progress untouched', () => withMongo(async (a, b) => {
+  const { one, two, calls, replies, events } = await setup(a, b);
+  await one.start();
+  const before = await one.checkpoint();
+  for (const tenant of [one, two]) {
+    replies.push(lookup, shipment);
+    expect(await tenant.refresh(shipment.awb)).toBe(true);
+  }
+  replies.push({ ...lookup, data: [{ ...lookup.data[0], status: 'closed' }] },
+    { ...shipment, status: 'RTO_CONFIRMED', opted_out: true });
+  expect(await one.refresh(shipment.awb)).toBe(true);
+  expect(await events.findOne({ tenantId: one.tenantId })).toMatchObject({ status: 'closed', shipmentStatus: 'RTO_CONFIRMED', optedOut: true, revision: 2 });
+  expect(await events.findOne({ tenantId: two.tenantId })).toMatchObject({ status: 'open', shipmentStatus: 'NDR', revision: 1 });
+  expect(await events.countDocuments()).toBe(2);
+  expect(await one.checkpoint()).toEqual(before);
+  expect(calls).toEqual(Array(3).fill([lookupPath, shipmentPath]).flat());
+}));
+
+it('refresh fails closed on empty, foreign or mismatched results', () => withMongo(async (a, b) => {
+  const { one, two, calls, replies, events } = await setup(a, b);
+  expect(() => one.bind({ ...one.scopes, credentialScope: two.scopes.credentialScope })).toThrow();
+  expect(await one.refresh({ $ne: null })).toBe(false);
+  replies.push({ ...lookup, data: [], total: 0 }, { ...lookup, data: [{ ...lookup.data[0], awb: 'other' }] },
+    lookup, { ...shipment, awb: 'other' });
+  for (let i = 0; i < 3; i++) expect(await one.refresh(shipment.awb)).toBe(false);
+  expect(calls).toEqual([lookupPath, lookupPath, lookupPath, shipmentPath]);
+  expect(await events.countDocuments()).toBe(0);
+  expect(await a.db.collection('tenants').countDocuments()).toBe(2);
+}));
 
 it('pagination resumes across crashes and duplicate runners and converges across tenants and repeats', { timeout: 120000 }, () => withMongo(async (a, b) => {
   const { one, two, calls, advance, events, restart } = await setup(a, b);
