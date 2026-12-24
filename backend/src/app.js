@@ -5,7 +5,12 @@ import { notFound } from './middleware/notFound.js';
 import { createRequestLogger } from './middleware/requestLogger.js';
 import { createHealthRouter } from './routes/health.js';
 
-export function createApp({ config, db, logger, staticDir } = {}) {
+import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const frontendDist = fileURLToPath(new URL('../../frontend/dist', import.meta.url));
+
+export function createApp({ config, db, logger, staticDir = frontendDist } = {}) {
   if (!Number.isInteger(config?.TRUST_PROXY_HOPS) || !(config.MONGODB_SERVER_SELECTION_TIMEOUT_MS > 0)) {
     throw new TypeError('Validated config is required');
   }
@@ -20,7 +25,21 @@ export function createApp({ config, db, logger, staticDir } = {}) {
   app.use(helmet());
   app.use(createRequestLogger({ logger }));
   app.use(createHealthRouter({ config, db, logger }));
-  // Production staticDir middleware belongs here in Plan 1.5.
+  if (config.NODE_ENV === 'production') {
+    const index = resolve(staticDir, 'index.html');
+    app.use(express.static(staticDir, { redirect: false }));
+    app.use((req, res, next) => {
+      if (req.method !== 'GET' && req.method !== 'HEAD') return next();
+      if (/^\/(api|health|ready|assets)(\/|$)/i.test(req.path)) return next();
+      if (/\.[^/]*\/?$/.test(req.path)) return next();
+
+      const accept = req.get('Accept') ?? '';
+      if (!/(?:^|,)\s*text\/html\s*(?:;|,|$)/i.test(accept) || !req.accepts('html')) return next();
+      res.sendFile(index, err => {
+        if (err) next(err);
+      });
+    });
+  }
   app.use(notFound);
   app.use(createErrorHandler({ logger }));
   return app;
