@@ -8,7 +8,8 @@ const internalError = { code: 'INTERNAL_ERROR', message: 'Internal server error'
 
 export function createErrorHandler({ logger }) {
   return (err, req, res, next) => {
-    if (res.headersSent) return next(err);
+    // Express's final handler can print the original exception to stderr.
+    if (res.headersSent) return res.destroy ? res.destroy() : next(err);
 
     const status = [err?.status, err?.statusCode].find(value =>
       Number.isInteger(value) && value >= 400 && value <= 599);
