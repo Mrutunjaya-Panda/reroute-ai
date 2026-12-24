@@ -3,10 +3,23 @@ import { Types } from 'mongoose';
 import { z } from 'zod';
 import { createVault } from '../security/vault.js';
 import { encodeRequest } from '../tms/contracts.js';
+import { createTimeline } from './timeline.js';
+
+const review = 'Requires human intervention';
+const retry = 'Retry scheduled';
+const allowed = new Map([
+  ['Pending', [retry, 'Failed', review]],
+  ['Submitted', ['Acknowledged', 'Uncertain', retry, 'Failed', review, 'Verified']],
+  ['Acknowledged', ['Uncertain', review, 'Verified']],
+  ['Uncertain', [retry, review, 'Verified', 'Uncertain']],
+  [retry, ['Failed', review, 'Uncertain', 'Verified']],
+]);
+const reasons = new Map([['Acknowledged', 'ACCEPTED'], ['Failed', 'REJECTED'], [retry, 'BACKOFF'],
+  ['Uncertain', 'UNKNOWN_OUTCOME'], [review, 'REVIEW_REQUIRED']]);
 
 const ref = z.string().regex(/^[\w:-]{1,160}$/);
 const deny = () => { throw new Error('Action denied'); };
-const view = ({ _id, status, attempts, version }) => ({ actionId: _id, status, attempts, version });
+const view = ({ _id, status, attempts, version, dueAt }) => ({ actionId: _id, status, attempts, version, dueAt });
 const pack = value => Buffer.from(JSON.stringify(value)).toString('base64');
 function canonical(input) {
   const wire = encodeRequest(input);
@@ -14,7 +27,8 @@ function canonical(input) {
   return { operation: input.operation, awb: input.awb, body: wire.body };
 }
 
-export async function createActions({ connection, tenantFor, jobs, keys, now = Date.now, leaseMs = 30000 }) {
+export async function createActions({ connection, tenantFor, jobs, keys, now = Date.now, leaseMs = 30000, match }) {
+  const timeline = await createTimeline({ connection, tenantFor, now });
   const rows = connection.db.collection('actions');
   const heads = connection.db.collection('action_heads');
   const credentials = connection.db.collection('tms_credentials');
@@ -33,7 +47,7 @@ export async function createActions({ connection, tenantFor, jobs, keys, now = D
     return input;
   }
 
-  async function confirm(scope, jobScope, { confirmationId, version, input }) {
+  async function confirm(scope, jobScope, { confirmationId, version, input, baseline }) {
     const tenantId = tenant(scope);
     if (tenantFor(jobScope, 'jobs', 'write') !== tenantId) deny();
     ref.parse(confirmationId);
@@ -53,7 +67,7 @@ export async function createActions({ connection, tenantFor, jobs, keys, now = D
       }
       const row = { ...key, _id: new Types.ObjectId().toHexString(), operation, awb, version,
         idempotencyKey: randomUUID(), status: 'Pending', attempts: 0, generation: 0,
-        createdAt: new Date(now()), leaseUntil: null };
+        createdAt: new Date(now()), leaseUntil: null, baseline: baseline?.awb === awb ? baseline.timeline : null };
       row.digest = digest(row, request);
       row.payload = vault.seal(binding(row), pack(request));
       const head = await heads.findOneAndUpdate(target, { $inc: { revision: 1 } },
@@ -64,11 +78,13 @@ export async function createActions({ connection, tenantFor, jobs, keys, now = D
       }
       if (head.activeId) {
         if (!stop) deny();
-        await rows.updateOne({ tenantId, _id: head.activeId, attempts: 0 },
-          { $set: { status: 'Failed', reason: 'SUPERSEDED', leaseUntil: null } }, options);
+        const prior = await rows.findOneAndUpdate({ tenantId, _id: head.activeId, attempts: 0 },
+          { $set: { status: 'Failed', reason: 'SUPERSEDED', leaseUntil: null } }, { ...options, returnDocument: 'after' });
+        if (prior) await timeline.append(tx, prior, 'SUPERSEDED');
       }
       await heads.updateOne(target, { $set: stop ? { suppressed: true, stopId: row._id } : { activeId: row._id } }, options);
       await rows.insertOne({ ...row }, options);
+      await timeline.append(tx, row, stop ? 'STOP' : 'CONFIRMED');
       if (!await jobs.enqueue(jobScope, { jobType: stop ? 'optOut' : 'reconcile', deduplicationKey: row._id,
         payload: { ref: row._id }, dueAt: row.createdAt }, options)) deny();
       return view(row);
@@ -99,7 +115,7 @@ export async function createActions({ connection, tenantFor, jobs, keys, now = D
     return connection.transaction(async session => {
       const row = await rows.findOne({ ...fence, leaseUntil: { $gt: new Date(now()) },
         status: { $in: ['Pending', 'Retry scheduled'] }, attempts: { $lt: 5 } }, { session });
-      if (!row || digest(row, canonical(input)) !== row.digest) deny();
+      if (!row || row.dueAt > new Date(now()) || digest(row, canonical(input)) !== row.digest) deny();
       open(row);
       const active = await credentials.findOne({ tenantId: new Types.ObjectId(row.tenantId), version: row.version,
         status: 'active', keyFingerprint: fingerprint }, { session, projection: { _id: 1 } });
@@ -108,13 +124,43 @@ export async function createActions({ connection, tenantFor, jobs, keys, now = D
         : { activeId: row._id, suppressed: { $ne: true } };
       if (!(await heads.updateOne({ tenantId: row.tenantId, awb: row.awb, ...guard },
         { $inc: { revision: 1 } }, { session })).matchedCount) deny();
-      await rows.updateOne(fence, { $inc: { attempts: 1 }, $set: { status: 'Submitted' } }, { session });
+      const sent = await rows.findOneAndUpdate(fence, { $inc: { attempts: 1 }, $set: { status: 'Submitted' } },
+        { session, returnDocument: 'after' });
+      await timeline.append(session, sent, 'DISPATCH');
       return { persisted: true, idempotencyKey: row.idempotencyKey, previousAttempts: row.attempts };
+    });
+  }
+
+  async function transition(permit, from, to, { readBack, dueAt } = {}) {
+    const fence = permits.get(permit);
+    if (!fence || !allowed.get(from)?.includes(to)) deny();
+    return connection.transaction(async session => {
+      const row = await rows.findOne({ ...fence, status: from, leaseUntil: { $gt: new Date(now()) } }, { session });
+      if (!row) deny();
+      const input = open(row);
+      const target = { tenantId: row.tenantId, awb: row.awb };
+      const head = await heads.findOne(target, { session });
+      const changes = { status: to, reason: reasons.get(to), updatedAt: new Date(now()) };
+      if (to === 'Verified') {
+        if (!row.attempts || match?.(input, readBack, head.suppressed) !== true) deny();
+        changes.reason = 'READ_BACK_MATCH';
+      } else if (to === 'Uncertain' && readBack !== undefined) changes.reason = 'READ_BACK_MISMATCH';
+      if (to === retry) {
+        if (row.attempts >= 5 || (head.suppressed && row.operation !== 'opt-out')) deny();
+        changes.dueAt = z.date().parse(dueAt);
+        changes.leaseUntil = null;
+      }
+      if (['Verified', 'Failed'].includes(to) && head.activeId === row._id) {
+        await heads.updateOne(target, { $unset: { activeId: '' } }, { session });
+      }
+      const result = await rows.findOneAndUpdate(fence, { $set: changes }, { session, returnDocument: 'after' });
+      await timeline.append(session, result, changes.reason);
+      return view(result);
     });
   }
 
   async function suppressed(scope, awb) {
     return !!await heads.findOne({ tenantId: tenant(scope), awb: ref.parse(awb), suppressed: true });
   }
-  return Object.freeze({ confirm, claim, authorizeWrite, suppressed });
+  return Object.freeze({ confirm, claim, authorizeWrite, suppressed, transition, history: timeline.list });
 }
