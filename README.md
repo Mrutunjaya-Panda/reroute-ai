@@ -2,7 +2,7 @@
 
 **AI-assisted failed-delivery recovery for Indian last-mile logistics**
 
-> **Status: under active development — pre-implementation.** Planning, specification and initial repository preparation are complete. Application features, tests and deployment are not implemented yet.
+> **Phase 1 foundation implemented and locally testable.** The landing page and service probes work locally. Delivery workflows are planned; live deployment evidence is pending.
 
 ReRoute AI is a planned multilingual customer-conversation and operations platform for rescuing failed deliveries after a first delivery attempt. It is being built as a solo entry for **India AI Open, Round 2 — Forward Deployed Engineer Build**.
 
@@ -42,39 +42,68 @@ ReRoute AI will pair a WhatsApp-style customer web chat with an operations conso
 
 All capabilities above are **planned**. None should be treated as implemented or verified until implementation evidence exists.
 
-## Planned Technology Stack
+## Current Phase 1 Foundation
 
-| Layer | Planned choice |
+The npm workspaces contain an Express backend with validated configuration, sanitized logging and errors, a Mongoose connection lifecycle, health and readiness checks, and a React/Tailwind landing page served by Express in production. The repository includes offline tests, discovery and TMS notes, a hygiene audit and a Render Blueprint.
+
+**Limitations:** Customer chat, operations console, TMS client, Gemini integration, evaluator APIs, durable jobs and authentication are not implemented. Validated configuration sets Express `trust proxy` for proxy awareness. There are no sessions, cookies or CSRF controls yet; secure-cookie verification belongs to Phase 4. Error handling is a foundation; coverage of later error sources remains Phase 3 work (REQ-ENG-06).
+
+## Local setup and commands
+
+Use Node.js **22.23.1** (pinned in `.node-version`; `engines.node` is `>=22.12 <23`) and npm. Run commands from the repository root.
+
+1. Run `npm ci` for a clean lockfile install or `npm install` for development.
+2. Run `npm test` to build the frontend via `pretest` and run backend Vitest/Supertest checks. After a build, `npm test --workspace backend` skips the rebuild. Tests run offline without Atlas, TMS, Gemini or private pilot data.
+3. To start the server, copy `.env.example` to `.env` and replace `MONGODB_URI` with your own Atlas connection string. Never commit `.env`. No Gemini, TMS, session or evaluator credentials are needed.
+4. Run `npm run dev` to start the backend and Vite concurrently. Open the URL printed by Vite. Its development proxy targets `http://127.0.0.1:5000`.
+5. For a local same-origin smoke test, run `npm run build` to generate `frontend/dist`, set `NODE_ENV=production` in the environment or `.env`, then run `npm start`. Check `/` and `/health` on the backend port.
+
+| Variable | Local default / example | Purpose |
+|---|---|---|
+| `NODE_ENV` | `development` | Production enables static serving |
+| `PORT` | `5000` | Render supplies its own port |
+| `HOST` | `0.0.0.0` | Listen address |
+| `MONGODB_URI` | Required; no default | Private Atlas connection string |
+| `MONGODB_MAX_POOL_SIZE` | `10` | Pool ceiling |
+| `MONGODB_MIN_POOL_SIZE` | `0` | Pool floor |
+| `MONGODB_SERVER_SELECTION_TIMEOUT_MS` | `5000` | Server selection deadline in ms |
+| `MONGODB_CONNECT_TIMEOUT_MS` | `5000` | Connection timeout in ms |
+| `LOG_LEVEL` | `info` | Log verbosity |
+| `TRUST_PROXY_HOPS` | `1` | Trusted proxy hop count; match the deployment topology |
+
+## Architecture and HTTP contracts
+
+```text
+package.json  package-lock.json  .node-version  .env.example  render.yaml
+backend/
+  src/  app.js  server.js  config/  db/  routes/  middleware/  utils/
+  test/  fixtures/
+frontend/
+  src/  main.jsx  App.jsx  index.css
+docs/  evidence/
+```
+
+`app.js` builds the Express app independently of `server.js`, which manages startup and shutdown. Configuration validation is pure. Logging uses allowlisted JSON fields; 404 and 500 responses use a sanitized `error` envelope with `code` and `message`, not stacks or secrets. Future backend boundaries `controllers/`, `services/`, `repositories/`, `integrations/` and `policies/` will appear with their first modules, not as empty placeholders.
+
+| Request | Response |
 |---|---|
-| Frontend | React, Vite, Tailwind CSS |
-| Backend | Node.js, Express.js (JavaScript) |
-| Database | MongoDB Atlas with Mongoose |
-| Durable jobs | MongoDB-backed job runner with atomic leases and recovery |
-| AI adapter | Replaceable Google Gemini adapter via official `@google/genai`, env-configurable model, deterministic fallback |
-| Evaluation / testing | Vitest, Supertest, browser end-to-end testing, replay harness |
-| Hosting target | One Render free-tier web service serving API and built frontend same-origin |
-| Optional scheduling | Cloudflare Workers Cron Trigger, only if free-tier and acceptable-use requirements are verified; never a correctness dependency |
-| Cost target | ₹0 free-tier pilot stack |
+| `GET /health` | 200 `{"status":"ok"}` without database access |
+| `GET /ready` | 200 `{"status":"ready"}` or 503 `{"error":{"code":"NOT_READY","message":"Service is not ready"}}` after a failed or timed-out bounded check |
+| Unknown `/api/*` | 404 `{"error":{"code":"NOT_FOUND","message":"Not found"}}` |
+| `GET /` and eligible client routes | Production only: built HTML via guarded SPA fallback; static assets served same-origin |
 
-## Current Development Status
+## Render deployment (pending)
 
-**Completed planning work (not application implementation):**
+The owner provisions Atlas M0 separately with a least-privilege database user and TLS. Restrict network access where possible. Free Render has no dedicated fixed outbound IP; broader access may be required and leaves residual exposure. Never put secrets in chat, docs or Git.
 
-- Discovery findings and finalized project specification in `.gsd/SPEC.md`.
-- Approved architecture decisions D-001–D-011 in `.gsd/DECISIONS.md`.
-- Sanitized technical research and evaluation methodology (kept in local planning notes; not part of the public application repository).
-- Formal requirements in `.gsd/REQUIREMENTS.md` — 78 requirements across 15 categories, mapped to phases, verification methods and the competition rubric.
-- Five-phase implementation roadmap in `.gsd/ROADMAP.md`.
-- Initial repository hygiene, public README and AI usage log.
+Connect the repository as a Blueprint using [`render.yaml`](render.yaml). It defines one free Node web service and prompts for `MONGODB_URI` (`sync: false`). Validate the schema and default `region: singapore` at the Plan 1.8 provisioning checkpoint. If validation fails, use this **manual dashboard fallback** instead:
 
-**Not yet started:**
+1. Connect the repository and create one Web Service named `reroute-ai` at the repository root. Choose Node, Free and Singapore if available.
+2. Set the Linux build command to `npm ci && npm run build`, start command to `npm start` and health check path to `/health`.
+3. Configure `NODE_VERSION=22.23.1`, `NODE_ENV=production`, `HOST=0.0.0.0`, `LOG_LEVEL=info` and `TRUST_PROXY_HOPS=1`. Enter `MONGODB_URI` only as a dashboard secret. Render injects these settings and supplies `PORT`; do not override it.
+4. Confirm one free instance and one service. Verify the build log shows Node 22.x (expected 22.23.1), not Node 26. Check `/health`, `/ready` and the landing page in a private window.
 
-- Application source code and tests.
-- Dependency installation and runtime verification.
-- Infrastructure provisioning or deployment.
-- Live evaluation, accuracy, latency or cost measurements.
-
-No performance numbers, production usage, accuracy results, deployment URL or completed feature claims are made at this stage.
+Live Atlas/Render connectivity, health and landing smoke checks and cold-start timing are pending Plan 1.8. Offline tests do not prove live infrastructure works.
 
 ## Planned High-Level Architecture
 
@@ -110,7 +139,10 @@ The approved roadmap has five phases, each gated by discussion, planning, execut
 
 See [`.gsd/ROADMAP.md`](.gsd/ROADMAP.md) for measurable acceptance criteria and phase gates, and [`.gsd/REQUIREMENTS.md`](.gsd/REQUIREMENTS.md) for requirement traceability.
 
-## Planning Documentation
+## Documentation and evidence
+
+- [Discovery](docs/discovery.md) and [TMS contract notes](docs/tms-contract-notes.md) — sanitized planning evidence, not implemented behavior.
+- [Phase 1 repository hygiene audit](docs/evidence/phase1-hygiene-audit.md) — local checks and limitations.
 
 - [`.gsd/SPEC.md`](.gsd/SPEC.md) — finalized product and engineering specification.
 - [`.gsd/REQUIREMENTS.md`](.gsd/REQUIREMENTS.md) — testable requirements, priorities, phases and rubric traceability.
@@ -120,17 +152,17 @@ See [`.gsd/ROADMAP.md`](.gsd/ROADMAP.md) for measurable acceptance criteria and 
 
 ## AI-Assisted Development Disclosure
 
-AI tools have been used during planning and documentation, including the **OpenCode** AI coding-agent environment for requirements interpretation, architecture planning discussion, workflow configuration, technical research drafting and documentation preparation. All architectural decisions, scope boundaries, requirements, roadmap gates and repository contents are reviewed and approved by the human author. AI-generated suggestions are treated as draft engineering input requiring verification; no AI-generated claim is accepted as proof of implemented behavior.
+AI tools including **OpenCode** assisted planning, implementation, testing and documentation. The author remains responsible for review and approval. AI-generated claims are not proof of implemented behavior.
 
 See [`docs/AI_USAGE_LOG.md`](docs/AI_USAGE_LOG.md) for the work log and the structure for future phase entries. No private conversations, credentials, raw prompts containing sensitive information or customer PII are recorded in the log or repository.
 
 ## Privacy and Security Considerations
 
-- **No real customer data in public demos or fixtures.** Demo and test data will be synthetic or independently sanitized. Raw pilot data remains local, ignored by Git and never committed.
-- **Secrets stay out of Git.** Environment files, API keys, TMS credentials, database connection strings and private keys are ignored; only a sanitized `.env.example` with placeholders will be tracked when application setup is added.
+- **No real customer data in public demos or fixtures.** Test fixtures are synthetic. Raw pilot data stays local and ignored by Git.
+- **Secrets stay out of Git.** Only the placeholder `.env.example` is tracked among environment files.
 - **Sensitive fields stay local.** Customer addresses, PINs, landmarks, phone numbers and names are planned to be processed locally and excluded from third-party AI prompts and logs.
 - **Free-tier AI privacy gate.** Because unpaid Gemini services may use content to improve products and allow human review, raw customer PII, raw pilot transcripts or confidential data must not be sent to the AI provider. Eligible sanitized text may be used for NLU only, with deterministic fallback when uncertain or unavailable.
-- **Deterministic business controls.** The backend, not the AI model, owns state transitions, policy enforcement, confirmations, TMS writes and permissions. Customer-facing promises such as refunds, discounts or free delivery are deterministically prohibited.
+- **Planned business controls.** The backend, not the AI model, will own state transitions, policy enforcement, confirmations, TMS writes and permissions and prohibit promises of refunds, discounts or free delivery.
 - **Reliable external writes.** TMS actions are planned around pre-dispatch idempotency keys, immutable payloads, atomic claims, bounded retries, read-back reconciliation and explicit uncertain/failed states; the system must never claim success without sufficient evidence.
 - **Tenant isolation.** Credentials, quotas, jobs, conversations, actions and evaluation data are designed to be tenant-scoped, with separate evaluator, demo and private access boundaries.
 - **Malformed or sensitive output handling.** Logs and errors are designed to exclude stack traces, credentials, raw request bodies, raw TMS payloads and PII.
