@@ -1,0 +1,19 @@
+{
+  "healthOk": { "status": "ok" },
+  "readyOk": { "status": "ready" },
+  "errorNotReady": { "error": { "code": "NOT_READY", "message": "Service is not ready" } },
+  "errorNotFound": { "error": { "code": "NOT_FOUND", "message": "Not found" } },
+  "errorInternal": { "error": { "code": "INTERNAL_ERROR", "message": "Internal server error" } },
+  "syntheticEventShell": {
+    "fixture_id": "SYNTH-EVENT-001",
+    "synthetic": true,
+    "reason_code": "FUTURE_DELIVERY_REQUESTED",
+    "language": "en",
+    "customer_label": "Synthetic Customer",
+    "phone_placeholder": "SYNTH-PHONE-0001",
+    "address_line": "Synthetic address line 1",
+    "city": "Synthetic City",
+    "pincode": "000000",
+    "awb_placeholder": "SYNTH-AWB-0001"
+  }
+}
