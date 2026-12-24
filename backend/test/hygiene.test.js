@@ -1,0 +1,98 @@
+import { spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { expect, test } from 'vitest';
+import { foundationFixturesSchema } from './fixtures/fixture-schemas.js';
+
+const root = new URL('../../', import.meta.url);
+
+function git(...args) {
+  const result = spawnSync('git', args, { cwd: fileURLToPath(root), encoding: 'utf8' });
+  const allowed = args[0] === 'check-ignore' ? [0, 1] : [0];
+  if (result.error || !allowed.includes(result.status)) {
+    throw new Error(`Repository hygiene requires Git and repository metadata: git ${args[0]} failed`);
+  }
+  return result;
+}
+
+test.each([
+  '.env', '.env.local', '.env.production', 'pilot-data/sample.jsonl', 'data/raw/sample.jsonl',
+  'eval-outputs/report.json', 'local-keys/test.txt', 'sandbox-keys/test.txt', 'secrets/test.txt',
+  'logs/app.log', 'coverage/report.txt', 'tmp/scratch.tmp', 'frontend/dist/index.html',
+  'node_modules/pkg/index.js', '.local-verification/sample.txt',
+])('Git ignores %s', path => {
+  expect(git('check-ignore', '-q', '--', path).status).toBe(0);
+});
+
+test('Git permits the public environment example even without the index', () => {
+  expect(git('check-ignore', '-q', '--', '.env.example').status).toBe(1);
+  expect(git('check-ignore', '--no-index', '-q', '--', '.env.example').status).toBe(1);
+});
+
+test('tracked paths exclude private data, credentials and generated files', () => {
+  const tracked = git('ls-files', '-z').stdout.split('\0').filter(Boolean);
+  expect(tracked).toContain('.env.example');
+  const forbidden = [
+    /(^|\/)\.env(\.|$)/i,
+    /(^|\/)(pilot-data|data\/raw|eval-outputs|local-eval|local-evaluation|\.local-verification)\//i,
+    /(^|\/)(secrets|sandbox-keys|local-keys|keys|logs|coverage|dist|node_modules)\//i,
+    /\.(pem|key|p12|pfx|jks|keystore|log)$/i,
+  ];
+  const violations = tracked.filter(path => path !== '.env.example' && forbidden.some(rule => rule.test(path)));
+  expect(violations, 'Forbidden tracked paths').toEqual([]);
+});
+
+test('.env.example contains only the ten Phase 1 defaults and placeholders', () => {
+  const text = readFileSync(new URL('.env.example', root), 'utf8');
+  expect(/AIza|sk-|ghp_|-----BEGIN|\.mongodb\.net/i.test(text), 'Sensitive marker in example').toBe(false);
+  const expected = {
+    NODE_ENV: 'development', PORT: '5000', HOST: '0.0.0.0',
+    MONGODB_URI: 'mongodb+srv://USERNAME:PASSWORD@CLUSTER_HOST/DATABASE',
+    MONGODB_MAX_POOL_SIZE: '10', MONGODB_MIN_POOL_SIZE: '0',
+    MONGODB_SERVER_SELECTION_TIMEOUT_MS: '5000', MONGODB_CONNECT_TIMEOUT_MS: '5000',
+    LOG_LEVEL: 'info', TRUST_PROXY_HOPS: '1',
+  };
+  const seen = new Set();
+  for (const line of text.split(/\r?\n/).map(line => line.trim())) {
+    if (!line || line.startsWith('#')) continue;
+    const match = /^([A-Z][A-Z0-9_]*)=(.+)$/.exec(line);
+    if (!match) throw new Error('Malformed environment example assignment');
+    const [, key, value] = match;
+    expect(Object.hasOwn(expected, key), 'Unexpected environment variable').toBe(true);
+    expect(seen.has(key), `Duplicate ${key}`).toBe(false);
+    expect(value === expected[key], `Unexpected value for ${key}`).toBe(true);
+    seen.add(key);
+  }
+  expect(seen).toEqual(new Set(Object.keys(expected)));
+});
+
+const forbiddenKeys = new Set([
+  'phone', 'name', 'address', 'customer', 'email', 'password', 'secret', 'token',
+  'api_key', 'apiKey', 'authorization', 'courier_remark',
+]);
+
+function audit(value) {
+  if (typeof value === 'string') {
+    const sensitive = /mongodb(?:\+srv)?:\/\/|-----BEGIN|Bearer\s|@|\d{10}/i;
+    expect(sensitive.test(value), 'Sensitive marker in fixture').toBe(false);
+  } else if (value && typeof value === 'object') {
+    for (const [key, child] of Object.entries(value)) {
+      expect(forbiddenKeys.has(key), 'Forbidden fixture key').toBe(false);
+      audit(child);
+    }
+  }
+}
+
+test('published fixtures contain only synthetic identifiers and safe fields', () => {
+  const file = new URL('./fixtures/foundation-fixtures.json', import.meta.url);
+  const fixtures = JSON.parse(readFileSync(file, 'utf8'));
+  audit(fixtures);
+  expect(foundationFixturesSchema.safeParse(fixtures).success).toBe(true);
+  const shell = fixtures.syntheticEventShell;
+  for (const key of ['fixture_id', 'phone_placeholder', 'awb_placeholder']) {
+    expect(shell[key].startsWith('SYNTH-'), key).toBe(true);
+  }
+  for (const key of ['customer_label', 'address_line', 'city']) {
+    expect(shell[key].startsWith('Synthetic '), key).toBe(true);
+  }
+});
