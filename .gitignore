@@ -27,6 +27,7 @@ pnpm-debug.log*
 tmp/
 temp/
 .tmp/
+/.local-verification/
 *.tmp
 *.temp
 *.bak
