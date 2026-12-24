@@ -10,7 +10,7 @@
     "node": ">=22.12 <23"
   },
   "scripts": {
-    "dev": "concurrently -k -n backend,frontend \"npm run dev --workspace backend\" \"npm run dev --workspace frontend\"",
+    "dev": "node node_modules/concurrently/dist/bin/index.js -k -n backend,frontend \"npm run dev --workspace backend\" \"npm run dev --workspace frontend\"",
     "build": "npm run build --workspace frontend",
     "pretest": "npm run build",
     "test": "npm run test --workspace backend",
