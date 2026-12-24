@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { loadTmsConfig } from './tms.js';
 
 const CONFIG_KEYS = Object.freeze([
   'NODE_ENV',
@@ -105,5 +106,6 @@ export function loadConfig(env = process.env) {
     throw formatValidationError(parsed.error);
   }
 
+  Object.defineProperty(parsed.data, 'tms', { value: loadTmsConfig(source) });
   return Object.freeze(parsed.data);
 }

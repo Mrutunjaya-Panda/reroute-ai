@@ -3,6 +3,7 @@ import { createApp } from './app.js';
 import { loadConfig } from './config/index.js';
 import { createMongoConnection } from './db/mongoose.js';
 import { createLogger } from './utils/logger.js';
+import { createRuntime } from './runtime.js';
 
 export async function startServer({
   env = process.env, loggerStream = process.stdout, appFactory = createApp,
@@ -12,7 +13,17 @@ export async function startServer({
   const config = loadConfig(env);
   const logger = createLogger({ level: config.LOG_LEVEL, stream: loggerStream });
   const db = mongoFactory({ config, logger });
-  const app = appFactory({ config, db, logger, staticDir });
+  let runtime;
+  if (config.tms.enabled) {
+    try {
+      await db.connect();
+      runtime = await createRuntime({ config: config.tms, logger });
+    } catch {
+      await db.disconnect();
+      throw Error('Runtime startup failed');
+    }
+  }
+  const app = appFactory({ config, db, logger, staticDir, runtime });
   const server = app.listen(config.PORT, config.HOST, () => {
     // The shared request logger excludes runtime fields. Allow only these startup fields.
     if (!['debug', 'info'].includes(config.LOG_LEVEL)) return;
@@ -36,7 +47,7 @@ export async function startServer({
       logger.error('connect_failed', { component: 'db', event: 'connect_failed' });
     }
   }
-  void connect();
+  if (!runtime) void connect();
 
   async function closeWithinLimit(component, close) {
     let timer;
@@ -61,8 +72,9 @@ export async function startServer({
       server.close(err => err ? reject(err) : resolve());
     }));
     if (!drained) server.closeAllConnections?.();
+    const stopped = !runtime || await closeWithinLimit('server', runtime.stop);
     const disconnected = await closeWithinLimit('db', () => db.disconnect());
-    if (!drained || !disconnected) processLike.exitCode = 1;
+    if (!drained || !stopped || !disconnected) processLike.exitCode = 1;
   }
   let stopping;
   function shutdown(signal) {
