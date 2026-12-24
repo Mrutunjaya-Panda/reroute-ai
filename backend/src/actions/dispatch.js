@@ -1,5 +1,5 @@
 import { validateIntent } from '../tms/intent.js';
-import { matchEvidence } from './evidence.js';
+import { matchEvidence, snapshot } from './evidence.js';
 import { loadTmsConfig } from '../config/tms.js';
 
 const denied = { ok: false, status: 'Unavailable' };
@@ -37,7 +37,7 @@ export function createDispatch({ connection, tenantFor, actions, eligible, now =
       status: 1, dueAt: 1, leaseUntil: 1, baseline: 1, linkPresent: 1, attempts: 1,
     } });
 
-    async function process(actionId, { deadlineMs, signal, guard = () => true }) {
+    async function process(actionId, { deadlineMs, signal, guard = () => true, final = false }) {
       const current = await inspect(actionId);
       if (!current || terminal.has(current.status) || current.dueAt > new Date(now())) return;
       const claim = await actions.claim(actionScope, actionId);
@@ -52,44 +52,58 @@ export function createDispatch({ connection, tenantFor, actions, eligible, now =
       }
       async function call(request) {
         if (signal?.aborted || now() >= deadlineMs || !await guard()) return denied;
-        return registration.dispatch(credentialScope, { tenantId, version }, {
-          input: request, deadlineMs, signal, permit,
-        });
+        try {
+          return await registration.dispatch(credentialScope, { tenantId, version }, {
+            input: request, deadlineMs, signal, permit,
+          });
+        } catch { return { ...denied, unavailable: true }; }
       }
       const read = () => call({ operation: 'shipment', awb });
       async function allowed() {
         if (!await guard() || signal?.aborted) return false;
         if (!stop && await eligible({ tenantId, actionId, awb, operation }) !== true) return false;
-        if (operation === 'reattempt') normalize({ operation, confirmed: true, date: body.date, slot: body.slot }, now);
+        if (operation === 'reattempt' && !validateIntent({ operation, confirmed: true, date: body.date, slot: body.slot },
+          { now: () => new Date(now()) }).ok) return false;
         return now() < deadlineMs;
       }
 
+      const unavailable = result => {
+        if (final || result.unavailable || [401, 404, 422].includes(result.status)) return move(review);
+      };
       if (status === 'Pending' || status === 'Retry scheduled') {
         const baseline = await read();
-        if (!baseline.ok) return;
+        if (!baseline.ok) return unavailable(baseline);
         if (!claim.hasBaseline) await actions.captureBaseline(permit, baseline.data);
+        else if ((await inspect(actionId)).baseline.hash !== snapshot(awb, baseline.data)?.hash) return move(review);
         if (!stop && (baseline.data.opted_out || baseline.data.status !== 'NDR' ||
             (operation === 'payment-mode' && baseline.data.payment_mode !== 'COD'))) return move('Failed');
         if (operation === 'address') {
           const pin = await call({ operation: 'pin', pincode: body.pincode });
-          if (!pin.ok) return;
+          if (!pin.ok) return unavailable(pin);
           if (!pin.data.valid || !pin.data.serviceable || pin.data.pincode !== body.pincode) return move('Failed');
         }
         guards.set(permit, allowed);
         let result;
         try { result = await call(input); } finally { guards.delete(permit); }
-        if ((await inspect(actionId)).status !== 'Submitted') return;
+        if ((await inspect(actionId)).status !== 'Submitted') return unavailable(result);
         status = 'Submitted';
         if (result.ok) await move('Acknowledged', { acknowledgement: result.data });
-        else if ([401, 404, 422].includes(result.status)) return move('Failed');
+        else if (result.status === 429) {
+          if (final || result.retry.action === 'stop' || (!stop && await actions.suppressed(actionScope, awb))) {
+            return move(review);
+          }
+          return move('Retry scheduled', { dueAt: new Date(result.retry.notBeforeMs) });
+        } else if ([401, 404, 422].includes(result.status)) return move('Failed');
         else await move('Uncertain');
       }
 
-      const readBack = (await read()).data;
+      const evidence = await read();
+      const readBack = evidence.data;
       const row = await inspect(actionId);
       const suppressed = await actions.suppressed(actionScope, awb);
       const verified = matchEvidence(input, row.baseline, readBack, { suppressed, linkPresent: row.linkPresent });
       await move(verified ? 'Verified' : 'Uncertain', { readBack });
+      if (!verified) await unavailable(evidence);
     }
 
     async function dispatch({ awb, intent, confirmationId, version, deadlineMs = Infinity, signal }) {
@@ -102,7 +116,7 @@ export function createDispatch({ connection, tenantFor, actions, eligible, now =
         return { ok: status === 'Verified' && now() < end && !signal?.aborted, actionId, status };
       } catch { return { ...denied }; }
     }
-    return { dispatch, process, inspect };
+    return { dispatch, process, inspect, now, config };
   }
   return { authorizeWrite, bind };
 }

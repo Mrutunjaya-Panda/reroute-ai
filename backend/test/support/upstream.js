@@ -50,6 +50,7 @@ export function scenario(run) {
       const echo = { ...state, payment_link: operation === 'payment-mode' ? 'https://example.invalid/link' : null };
       return await remote.respond?.() ?? Response.json(echo);
     }
+    let tenantId;
     async function graph(connection) {
       const boundary = createScopeBoundary({ demoTenantId: 'demo', resolveWorker: claim => claim });
       const { tenantFor } = boundary;
@@ -60,7 +61,7 @@ export function scenario(run) {
       const adapter = createTmsAdapter(connection, keys, { fetchImpl, now, dbNow: now, wait: async ms => remote.advance(ms),
         authorizeWrite: service.authorizeWrite });
       const registration = await createRegistration(connection, { adapter, tenantFor });
-      const { tenantId } = await registration.evaluator('synthetic-only', awb);
+      tenantId ??= (await registration.evaluator('synthetic-only', awb)).tenantId;
       const grant = (resource, action) => boundary.workerScope({ tenantId, resource, action });
       const scopes = { actionScope: await grant('actions', 'write'), credentialScope: await grant('credentials', 'use'),
         jobScope: await grant('jobs', 'write') };
