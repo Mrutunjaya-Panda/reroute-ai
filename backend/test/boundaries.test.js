@@ -74,7 +74,7 @@ it('rejects foreign operator access before credential use, jobs, quota or shipme
   const fetchImpl = vi.fn(async url => Response.json(url.includes('ndr') ? lookup : shipment));
   const runtime = await createRuntime({ config, connection, fetchImpl, authenticate: () => principal, intervalMs: 60000 });
   try {
-    expect(Object.keys(runtime).sort()).toEqual(['consoleMiddleware', 'demoMiddleware', 'evaluator', 'stop']);
+    expect(Object.keys(runtime).sort()).toEqual(['consoleMiddleware', 'conversation', 'demoMiddleware', 'evaluator', 'stop']);
     const a = await runtime.evaluator('synthetic-a', awb);
     const b = await runtime.evaluator('synthetic-b', awb);
     const [owner, foreign] = (await connection.db.collection('tenants').find().sort({ _id: 1 }).toArray()).map(t => String(t._id));

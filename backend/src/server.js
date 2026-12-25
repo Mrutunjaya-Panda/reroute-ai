@@ -7,7 +7,8 @@ import { createRuntime } from './runtime.js';
 
 export async function startServer({
   env = process.env, loggerStream = process.stdout, appFactory = createApp,
-  mongoFactory = createMongoConnection, registerSignals = true, processLike = process,
+  mongoFactory = createMongoConnection, runtimeFactory = createRuntime,
+  registerSignals = true, processLike = process,
   shutdownTimeoutMs = 5000, staticDir,
 } = {}) {
   const config = loadConfig(env);
@@ -17,7 +18,13 @@ export async function startServer({
   if (config.tms.enabled) {
     try {
       await db.connect();
-      runtime = await createRuntime({ config: config.tms, logger });
+      runtime = await runtimeFactory({
+        config: config.tms,
+        gemini: config.gemini,
+        conversation: config.conversation,
+        evalTurnBudgetMs: config.EVAL_TURN_BUDGET_MS,
+        logger,
+      });
     } catch {
       await db.disconnect();
       throw Error('Runtime startup failed');
