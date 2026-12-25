@@ -8,7 +8,7 @@ deadline: 2026-12-27T23:59:00+05:30
 # ROADMAP.md — ReRoute AI
 
 > **Current Phase:** Phase 2 — Reliable TMS Integration and Durable Processing
-> **Status:** Planned; awaiting execution approval.
+> **Status:** Phase 2 verified; stopped for owner review before Phase 3.
 > **Milestone:** v1.0 — working zero-cost ReRoute AI pilot, evaluated and documented
 > **Deadline:** 27 December 2026, 11:59 PM IST
 > **Internal targets:** core feature freeze 27 December 2026, 12:00 noon IST; submission readiness 27 December 2026, 6:00 PM IST
@@ -104,7 +104,7 @@ Every phase follows **DISCUSS → PLAN → EXECUTE → VERIFY → REVIEW**:
 
 ### Phase 2: Reliable TMS Integration and Durable Processing
 
-**Status:** Planned — 11 plans, 6 waves; execution pending approval.
+**Status:** ✅ Complete — [independent verification](phases/2/VERIFICATION.md) passed all 10 criteria. [Evidence](../docs/phase2-evidence.md) maps 17 requirements to tests and controlled sandbox observations.
 **Workflow gate:** DISCUSS → PLAN → EXECUTE → VERIFY → REVIEW
 **Objective:** Build tenant-scoped, rate-limited, durable TMS integration and verified write-back with idempotency, atomic job processing and reconciliation so external effects happen exactly once and status is truthful.
 **Depends on:** Phase 1 complete and approved. Uses pre-provisioned demo/research-safe sandbox credentials configured via env; never auto-creates tenants per request/restart and never creates new research tenants.
@@ -387,11 +387,11 @@ Every phase follows **DISCUSS → PLAN → EXECUTE → VERIFY → REVIEW**:
 | Phase | Status | Requirements | Plans | Complete | Verification |
 |---|---|---:|---|---|---|
 | 1 — Discovery Evidence, Foundation and Early Deployment | ✅ | 8 | 8 | 8/8 | PASS |
-| 2 — Reliable TMS Integration and Durable Processing | Planned | 17 | 11 | 0/17 | — |
+| 2 — Reliable TMS Integration and Durable Processing | ✅ | 17 | 11 | 17/17 | PASS |
 | 3 — AI Conversation Engine and Evaluator APIs | ⬜ | 27 | Not yet created | 0/27 | — |
 | 4 — Customer Experience and Operations Platform | ⬜ | 20 | Not yet created | 0/20 | — |
 | 5 — Reliability Hardening, Evaluation and Submission | ⬜ | 6 | Not yet created | 0/6 | — |
-| **Total** | **1/5 phases complete** | **78** | **19** | **8/78** | **Phase 1 PASS** |
+| **Total** | **2/5 phases complete** | **78** | **19** | **25/78** | **Phases 1–2 PASS** |
 
 ---
 
