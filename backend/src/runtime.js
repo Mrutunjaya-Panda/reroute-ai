@@ -18,7 +18,7 @@ import { createOrchestrator } from './conversation/orchestrator.js';
 
 // Composition inputs are trusted server dependencies, never request options.
 export async function createRuntime({ config, connection = mongoose.connection, logger, fetchImpl,
-  authenticate = () => null, eligible = () => true, bootstrapDemo = false, intervalMs = 5000,
+  authenticate = req => req.browserPrincipal, eligible = () => true, bootstrapDemo = false, intervalMs = 5000,
   now = Date.now, autoDrain = true, gemini = { enabled: false },
   conversation: conversationConfig = { reminderDelayMs: 600000, handoffDelayMs: 600000 },
   evalTurnBudgetMs = 25000 }) {
@@ -146,7 +146,7 @@ export async function createRuntime({ config, connection = mongoose.connection, 
     current?.stop();
     await running;
   }
-  return Object.freeze({ evaluator, consoleMiddleware: () => operator('PRIVATE_OPERATOR'),
+  return Object.freeze({ evaluator, demoTenantId: demo?.tenantId, consoleMiddleware: () => operator('PRIVATE_OPERATOR'),
     demoMiddleware: () => operator('DEMO_OPERATOR'),
     conversation: Object.freeze({ start: conversationStart, message: conversationMessage }), stop });
 }

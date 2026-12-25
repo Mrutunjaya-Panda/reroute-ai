@@ -31,7 +31,7 @@ export function createChatRouter({ browserSecurity, runtime } = {}) {
     });
   });
 
-  router.post('/start', browserSecurity.csrfProtection, async (req, res, next) => {
+  router.post('/start', async (req, res, next) => {
     try {
       const parsed = startSchema.safeParse(req.body ?? {});
       if (!parsed.success) {
@@ -53,7 +53,7 @@ export function createChatRouter({ browserSecurity, runtime } = {}) {
     }
   });
 
-  router.post('/messages', browserSecurity.csrfProtection, async (req, res, next) => {
+  router.post('/messages', async (req, res, next) => {
     try {
       const parsed = messageSchema.safeParse(req.body);
       if (!parsed.success || !req.session?.conversationId) {
