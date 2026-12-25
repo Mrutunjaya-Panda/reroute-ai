@@ -65,7 +65,7 @@ export function createDispatch({ connection, tenantFor, actions, eligible, now =
         if (!stop && current.confirmationId?.startsWith('confirm:')) {
           const conversationId = current.confirmationId.split(':')[1];
           if (!await connection.db.collection('conversations').findOne({ tenantId, conversationId,
-            takeover: false, suppressed: false, step: 'DISPATCH' })) return false;
+            takeover: false, suppressed: false, step: { $in: ['DISPATCH', 'PENDING'] } })) return false;
         }
         if (operation === 'reattempt' && !validateIntent({ operation, confirmed: true, date: body.date, slot: body.slot },
           { now: () => new Date(now()) }).ok) return false;

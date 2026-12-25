@@ -81,6 +81,13 @@ export async function createDemoPool(connection, tenantFor, { demoTenantId, now 
       for await (const row of pool.find({ tenantId, initializing: true, expires: { $lte: now() } })) await finish(row);
       await pool.updateMany({ tenantId, current: true, expires: { $lte: now() } }, [{ $set: { current: false,
         status: { $cond: [{ $eq: ['$status', 'CLAIMED'] }, 'RETIRED', '$status'] } } }]);
+      for await (const row of pool.find({ tenantId, status: 'PENDING_RECONCILIATION' })) {
+        const effect = await connection.db.collection('actions').findOne({ tenantId, awb: row.awb }, { sort: { createdAt: -1 } });
+        if (['Verified', 'Failed', 'Requires human intervention'].includes(effect?.status)) {
+          await pool.updateOne({ ...key(row), status: 'PENDING_RECONCILIATION' },
+            { $set: { status: effect.status === 'Verified' ? 'COMPLETED' : 'RETIRED' } });
+        }
+      }
     }
     const begin = (ownerHash, conversationId) => pool.findOneAndUpdate({ ...live(ownerHash), conversationId,
       busy: { $ne: true } }, { $set: { busy: true, touched: true } });

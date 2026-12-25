@@ -1,4 +1,9 @@
 import mongoose from 'mongoose';
+import { browserServices, confirmedIntent } from './browser/services.js';
+import { createLimits } from './browser/limits.js';
+import { createDemoPool } from './db/demoPool.js';
+import { maintainDemo } from './jobs/demo.js';
+import { eligible as eligibleDemo } from './demo/allocation.js';
 import { createActions } from './db/actions.js';
 import { createJobs } from './db/jobs.js';
 import { createDispatch } from './actions/dispatch.js';
@@ -19,7 +24,7 @@ import { createOrchestrator } from './conversation/orchestrator.js';
 // Composition inputs are trusted server dependencies, never request options.
 export async function createRuntime({ config, connection = mongoose.connection, logger, fetchImpl,
   authenticate = req => req.browserPrincipal, eligible = () => true, bootstrapDemo = false, intervalMs = 5000,
-  now = Date.now, autoDrain = true, gemini = { enabled: false },
+  now = Date.now, autoDrain = true, gemini = { enabled: false }, browser = {},
   conversation: conversationConfig = { reminderDelayMs: 600000, handoffDelayMs: 600000 },
   evalTurnBudgetMs = 25000 }) {
   if (!config.enabled) return null;
@@ -30,15 +35,22 @@ export async function createRuntime({ config, connection = mongoose.connection, 
   const { batchSize: limit, leaseMs } = config;
   // Only verified identities and the active-tenant cursor can reach this private issuer.
   const { tenantFor, workerScope } = createScopeBoundary({ demoTenantId: 'unused', resolveWorker: claim => claim });
-  const common = { connection, tenantFor, leaseMs };
+  const common = { connection, tenantFor, leaseMs, now };
   const jobs = createJobs(common);
   await jobs.ensureIndexes();
   const actions = await createActions({ ...common, jobs, keys: config });
-  const service = createDispatch({ ...common, actions, eligible, config });
-  const adapter = createTmsAdapter(connection, config, { fetchImpl, config, authorizeWrite: service.authorizeWrite });
+  const service = createDispatch({ ...common, actions, config, eligible: async request => {
+    if (!await eligible(request)) return false;
+    if (request.tenantId !== demo?.tenantId || !pool) return true;
+    const { tenantId, awb } = request;
+    return !!await connection.db.collection('demoPool').findOne({ tenantId, awb, current: true, expires: { $gt: now() } });
+  } });
+  const adapter = createTmsAdapter(connection, config, { fetchImpl, config, now, authorizeWrite: service.authorizeWrite });
   const registration = await createRegistration(connection, { adapter, tenantFor, DEMO_TMS_API_KEY: config.demoApiKey });
   const syncFor = await createSync({ ...common, jobs, registration });
   const demo = bootstrapDemo ? await registration.demo() : null;
+  const pool = demo && browser.enabled && await createDemoPool(connection, tenantFor, { ...browser, demoTenantId: demo.tenantId, now });
+  const rateLimit = pool && await createLimits(connection, { ...browser, now });
   const boundary = createScopeBoundary({ authenticate, demoTenantId: demo?.tenantId ?? 'disabled' });
   const convCrypto = createConversationCrypto(config.encryptionKey);
   const convStore = await createConversationStore(connection, convCrypto, tenantFor, { now });
@@ -55,32 +67,62 @@ export async function createRuntime({ config, connection = mongoose.connection, 
     if (identity.isDemo && !config.demoEnabled) return null;
     const jobScope = await grant('jobs');
     const scopes = { credentialScope, jobScope };
-    const sync = syncFor({ ...scopes, ndrScope: await grant('ndr') });
+    const inventory = pool && identity.isDemo && tenantId === demo.tenantId ? pool.scoped(await grant('demoPool')) : null;
+    const sync = syncFor({ ...scopes, inventory, ndrScope: await grant('ndr') });
     const dispatch = service.bind({ ...scopes, registration, actionScope: await grant('actions') });
     const timeline = await grant('timeline', 'read');
-    const facade = Object.freeze({ version: identity.version, refresh: sync.refresh,
-      startSync: sync.start, dispatch: dispatch.dispatch, history: awb => actions.history(timeline, awb) });
     const convScope = await grant('conversation');
-    const readTms = ({ operation, awb, deadlineMs, signal }) =>
-      registration.dispatch(credentialScope, { operation, awb }, deadlineMs, signal);
-    const orchestrator = createOrchestrator({
-      conversations: convStore,
-      contextLoader: createContextLoader(readTms),
-      nlu,
-      dispatch: ({ confirmationId, version, intent, deadlineMs, signal }) =>
-        dispatch.dispatch({ confirmationId, version, intent, deadlineMs, signal }),
-      jobs,
-      conversationConfig,
-      version: identity.version,
-      now,
-      deadlineMs: evalTurnBudgetMs,
-    });
-    return { facade, identity, orchestrator, convScope, runner: createRunner({ jobs, scope: jobScope, limit,
+    const read = (input, options) => registration.dispatch(credentialScope, identity, { input, ...options });
+    async function context(awb, options) {
+      const lookup = await read({ operation: 'lookup', awb }, options);
+      if (!lookup.ok) throw Error('Lookup unavailable');
+      const shipment = await read({ operation: 'shipment', awb }, options);
+      if (!shipment.ok) throw Error('Shipment unavailable');
+      return { event: lookup.data.data[0], shipment: shipment.data };
+    }
+    function engine(generation = 0, allocation) {
+      const repo = convStore.scoped(convScope, identity.isDemo ? 'sandbox' : 'official', generation);
+      const api = createOrchestrator({ conversations: { scoped: () => repo },
+        contextLoader: { async load({ awb, ndrId, deadlineMs, signal }) {
+          const { event, shipment } = await context(awb, { deadlineMs, signal });
+          if (identity.isDemo && (!allocation || !eligibleDemo(allocation, event, shipment))) throw Error('Ineligible');
+          return createContextLoader(({ operation }) => operation === 'ndr-lookup' ? [event] :
+            { shipment: { ...shipment, preferred_language: event.customer.preferred_language, city: shipment.address.city } })
+            .load({ awb, ndrId });
+        } }, nlu, jobs, jobScope, conversationConfig, version: identity.version, now, deadlineMs: evalTurnBudgetMs,
+        async dispatch({ awb, confirmationId, version, intent, deadlineMs, signal }) {
+          const result = await dispatch.dispatch({ awb, confirmationId, version, intent: confirmedIntent(intent), deadlineMs, signal });
+          return { ...result, status: result.ok ? 'verified' : result.status === 'Failed' ? 'failed'
+            : ['Pending', 'Retry scheduled'].includes(result.status) ? 'pending' : 'uncertain' };
+        },
+      });
+      return { api, repo, scope: convScope };
+    }
+    const services = browserServices({ connection, tenantId, inventory, engine, read, limit: rateLimit, now });
+    const facade = Object.freeze({ version: identity.version, refresh: sync.refresh, ...services.operator,
+      startSync: sync.start, dispatch: dispatch.dispatch, history: awb => actions.history(timeline, awb) });
+    const scheduled = method => async (job, options) => {
+      const target = await services.lookup(job.payload.ref);
+      if (!target) return { action: 'complete' };
+      if (!identity.isDemo) return target.api[method](convScope, job, options);
+      if (!inventory) return { action: 'complete' };
+      return target.api[method](convScope, job, { guard: async session => {
+        if (!await options.guard(session)) return false;
+        const result = await connection.db.collection('demoPool').updateOne({ tenantId,
+          conversationId: job.payload.ref, current: true, expires: { $gt: now() } },
+        { $inc: { scheduledRevision: 1 } }, { session });
+        return !!result.matchedCount;
+      } });
+    };
+    const maintain = inventory && (() => maintainDemo({ connection, repo: inventory, sync, now,
+      enabled: browser.replenish === true, create: reason => registration.createSynthetic(credentialScope, reason),
+      read: awb => context(awb, { background: true }) }));
+    return { facade, maintain, chat: services.chat, identity, orchestrator: engine().api, convScope,
+      runner: createRunner({ jobs, scope: jobScope, limit, now,
       handlers: {
         sync: sync.sync,
         ...createRecovery(dispatch),
-        reminder: job => orchestrator.handleReminderJob(convScope, job),
-        handoff: async () => ({ status: 'completed' }),
+        reminder: scheduled('handleReminderJob'), handoff: scheduled('handleHandoffJob'),
       }, eligible: job => job.tenantId === tenantId }) };
   }
 
@@ -116,6 +158,7 @@ export async function createRuntime({ config, connection = mongoose.connection, 
       throw Object.assign(new Error('Not found'), { code: 'NOT_FOUND' });
     }
     const res = await bound.orchestrator.turn(bound.convScope, { conversationId, text, signal });
+    if (res.dispatch && !res.dispatch.ok) throw Object.assign(Error('Write unresolved'), { code: 'EVAL_WRITE_UNRESOLVED' });
     return { messages: res.messages };
   }
 
@@ -126,7 +169,9 @@ export async function createRuntime({ config, connection = mongoose.connection, 
     for (const id of ids) {
       if (stopped) break;
       try {
-        current = (await bind(id))?.runner;
+        const bound = await bind(id);
+        current = bound?.runner;
+        if (bound?.maintain) await bound.maintain();
         if (!stopped && current && (await current.tick()).interrupted) failed();
       } catch { failed(); } finally { current = undefined; }
     }
@@ -149,7 +194,12 @@ export async function createRuntime({ config, connection = mongoose.connection, 
     current?.stop();
     await running;
   }
-  return Object.freeze({ evaluator, demoTenantId: demo?.tenantId, consoleMiddleware: () => operator('PRIVATE_OPERATOR'),
+  const chat = pool ? Object.fromEntries(['start', 'message', 'history'].map(method => [method, async args => {
+    const bound = await bind(demo.tenantId);
+    if (!bound?.identity.isDemo) return null;
+    return bound.chat[method](args);
+  }])) : undefined;
+  return Object.freeze({ evaluator, chat, tick: drain, demoTenantId: demo?.tenantId, consoleMiddleware: () => operator('PRIVATE_OPERATOR'),
     demoMiddleware: () => operator('DEMO_OPERATOR'),
     conversation: Object.freeze({ start: conversationStart, message: conversationMessage }), stop });
 }

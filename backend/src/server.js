@@ -20,6 +20,8 @@ export async function startServer({
       await db.connect();
       runtime = await runtimeFactory({
         config: config.tms,
+        browser: config.browser,
+        bootstrapDemo: config.browser.enabled && config.tms.demoEnabled,
         gemini: config.gemini,
         conversation: config.conversation,
         evalTurnBudgetMs: config.EVAL_TURN_BUDGET_MS,

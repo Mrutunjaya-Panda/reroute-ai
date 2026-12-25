@@ -16,7 +16,13 @@ export function createChatRouter({ browserSecurity, runtime }) {
     return async (req, res) => {
       const { conversationId, alias } = req.session;
       const ownerHash = hashOwner(req.sessionID);
-      const args = { ownerHash, conversationId: conversationId ?? null };
+      const args = { ownerHash, ipHash: hashOwner(req.ip), conversationId: conversationId ?? null };
+      const requestId = req.body?.requestId;
+      if (requestId !== undefined) {
+        if (typeof requestId !== 'string' || !/^[\w-]{8,80}$/.test(requestId)) return reject(res);
+        args.requestId = requestId;
+        delete req.body.requestId;
+      }
       if (operation === 'start') {
         const parsed = startSchema.safeParse(req.body);
         if (!parsed.success) return reject(res);
@@ -32,15 +38,19 @@ export function createChatRouter({ browserSecurity, runtime }) {
       }
       if (!runtime?.chat?.[operation]) return res.status(503).json({ error: { code: 'CHAT_UNAVAILABLE' } });
       const row = await runtime.chat[operation](args);
+      if (row?.limited) return res.status(429).json({ error: { code: 'RATE_LIMITED' } });
+      if (!row && operation === 'start') return res.status(409).json({ error: { code: 'POOL_UNAVAILABLE' } });
       if (!row || row.ownerHash !== ownerHash || typeof row.conversationId !== 'string' || !row.conversationId ||
-          (conversationId && !args.startOver && row.conversationId !== conversationId)) {
+          (operation !== 'start' && row.conversationId !== conversationId)) {
         return res.status(404).json({ error: { code: 'NOT_FOUND' } });
       }
       if (operation === 'start' && (!alias || conversationId !== row.conversationId)) {
         req.session.conversationId = row.conversationId;
         req.session.alias = randomBytes(32).toString('base64url');
       }
-      res.json(customerView(row, req.session.alias));
+      res.json({ ...customerView(row, req.session.alias), ...(Number.isSafeInteger(row.revision) && {
+        revision: row.revision, status: ['VERIFIED', 'FAILED', 'PENDING', 'UNCERTAIN'].includes(row.status) ? row.status : null,
+      }) });
     };
   }
   router.post('/start', handle('start'));
