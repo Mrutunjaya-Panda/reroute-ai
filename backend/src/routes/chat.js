@@ -1,90 +1,50 @@
 import express from 'express';
-import { z } from 'zod';
+import { randomBytes } from 'node:crypto';
 import { hashOwner } from '../security/browser.js';
+import { startSchema, messageSchema, syntheticDraft } from '../browser/input.js';
+import { customerView } from '../browser/projections.js';
 
-const startSchema = z.strictObject({
-  reasonCode: z.enum([
-    'CUSTOMER_NOT_REACHABLE',
-    'ADDRESS_ISSUE',
-    'FUTURE_DELIVERY_REQUESTED',
-    'CUSTOMER_REFUSED',
-    'COD_NOT_READY',
-  ]).optional(),
-  startOver: z.boolean().optional(),
-});
-
-const messageSchema = z.strictObject({
-  text: z.string().trim().min(1).max(2000),
-  addressDraft: z.record(z.string(), z.unknown()).optional(),
-  serviceabilityEvidence: z.record(z.string(), z.unknown()).optional(),
-});
-
-export function createChatRouter({ browserSecurity, runtime } = {}) {
+export function createChatRouter({ browserSecurity, runtime }) {
   const router = express.Router();
-  router.use(express.json({ limit: '16kb', strict: true }));
+  router.use(express.json({ limit: '8kb' }));
+  const reject = res => res.status(400).json({ error: { code: 'INVALID_REQUEST' } });
+  router.use((req, res, next) => Object.keys(req.query).length ? reject(res) : next());
+  router.get('/session', (req, res) => res.json({ csrfToken: browserSecurity.generateToken(req),
+    conversationId: req.session.alias ?? null }));
 
-  router.get('/session', (req, res) => {
-    res.set('Cache-Control', 'no-store');
-    res.status(200).json({
-      csrfToken: browserSecurity.generateToken(req),
-      conversationId: req.session?.conversationId ?? null,
-    });
-  });
-
-  router.post('/start', async (req, res, next) => {
-    try {
-      const parsed = startSchema.safeParse(req.body ?? {});
-      if (!parsed.success) {
-        return res.status(400).json({ error: { code: 'INVALID_REQUEST', message: 'Invalid request' } });
-      }
-      if (!runtime?.chat?.start) {
-        return res.status(503).json({ error: { code: 'CHAT_UNAVAILABLE', message: 'Chat unavailable' } });
-      }
+  function handle(operation) {
+    return async (req, res) => {
+      const { conversationId, alias } = req.session;
       const ownerHash = hashOwner(req.sessionID);
-      const result = await runtime.chat.start({
-        ownerHash,
-        conversationId: parsed.data.startOver ? null : (req.session.conversationId ?? null),
-        reasonCode: parsed.data.reasonCode,
-      });
-      req.session.conversationId = result.conversationId;
-      res.status(200).json(result);
-    } catch (err) {
-      next(err);
-    }
-  });
-
-  router.post('/messages', async (req, res, next) => {
-    try {
-      const parsed = messageSchema.safeParse(req.body);
-      if (!parsed.success || !req.session?.conversationId) {
-        return res.status(400).json({ error: { code: 'INVALID_REQUEST', message: 'Invalid request' } });
+      const args = { ownerHash, conversationId: conversationId ?? null };
+      if (operation === 'start') {
+        const parsed = startSchema.safeParse(req.body);
+        if (!parsed.success) return reject(res);
+        Object.assign(args, parsed.data);
+      } else {
+        if (!conversationId || !alias) return res.status(404).json({ error: { code: 'NOT_FOUND' } });
+        if (operation === 'message') {
+          const parsed = messageSchema.safeParse(req.body);
+          if (!parsed.success) return reject(res);
+          args.text = parsed.data.text;
+          args.addressDraft = syntheticDraft(parsed.data.addressAlias);
+        }
       }
-      if (!runtime?.chat?.message) {
-        return res.status(503).json({ error: { code: 'CHAT_UNAVAILABLE', message: 'Chat unavailable' } });
+      if (!runtime?.chat?.[operation]) return res.status(503).json({ error: { code: 'CHAT_UNAVAILABLE' } });
+      const row = await runtime.chat[operation](args);
+      if (!row || row.ownerHash !== ownerHash || typeof row.conversationId !== 'string' || !row.conversationId ||
+          (conversationId && !args.startOver && row.conversationId !== conversationId)) {
+        return res.status(404).json({ error: { code: 'NOT_FOUND' } });
       }
-      const result = await runtime.chat.message({
-        conversationId: req.session.conversationId,
-        text: parsed.data.text,
-        addressDraft: parsed.data.addressDraft,
-        serviceabilityEvidence: parsed.data.serviceabilityEvidence,
-      });
-      res.status(200).json(result);
-    } catch (err) {
-      next(err);
-    }
-  });
-
-  router.get('/messages', async (req, res, next) => {
-    try {
-      if (!req.session?.conversationId || !runtime?.chat?.history) {
-        return res.status(200).json({ conversationId: null, messages: [] });
+      if (operation === 'start' && (!alias || conversationId !== row.conversationId)) {
+        req.session.conversationId = row.conversationId;
+        req.session.alias = randomBytes(32).toString('base64url');
       }
-      const messages = await runtime.chat.history(req.session.conversationId);
-      res.status(200).json({ conversationId: req.session.conversationId, messages });
-    } catch (err) {
-      next(err);
-    }
-  });
-
+      res.json(customerView(row, req.session.alias));
+    };
+  }
+  router.post('/start', handle('start'));
+  router.post('/messages', handle('message'));
+  router.get('/messages', handle('history'));
   return router;
 }

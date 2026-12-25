@@ -110,8 +110,11 @@ export async function createRuntime({ config, connection = mongoose.connection, 
   async function conversationMessage({ conversationId, text, signal } = {}) {
     if (stopped) throw Error('Runtime stopped');
     const resolved = await convStore.resolve(conversationId);
-    if (!resolved) throw Object.assign(new Error('Not found'), { code: 'NOT_FOUND' });
+    if (!resolved || resolved.tenantId === demo?.tenantId) throw Object.assign(new Error('Not found'), { code: 'NOT_FOUND' });
     const bound = await bind(resolved.tenantId);
+    if (!bound || bound.identity.isDemo || (await convStore.scoped(bound.convScope).load(conversationId))?.state?.mode !== 'official') {
+      throw Object.assign(new Error('Not found'), { code: 'NOT_FOUND' });
+    }
     const res = await bound.orchestrator.turn(bound.convScope, { conversationId, text, signal });
     return { messages: res.messages };
   }

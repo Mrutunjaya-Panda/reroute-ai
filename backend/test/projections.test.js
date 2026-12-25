@@ -1,0 +1,29 @@
+import { it, expect } from 'vitest';
+import { browserText, messageSchema } from '../src/browser/input.js';
+import { customerView, operatorView, opaqueAlias } from '../src/browser/projections.js';
+
+it('bounds multilingual input, rejects likely contacts, credentials, addresses and caller evidence', () => {
+  for (const text of ['Please try tomorrow!', 'STOP', 'कल सुबह', 'நாளை காலை', '2027-01-04 evening']) {
+    expect(browserText.safeParse(text).success).toBe(true);
+  }
+  for (const text of ['a@b.test', '९८७६५४', 'AWB-ABC', 'Test Street', 'फोन', 'தெரு', '9 8 7 6 5', 'api key', 'https://example.test']) {
+    expect(browserText.safeParse(text).success).toBe(false);
+  }
+  expect(messageSchema.safeParse({ text: 'yes', serviceabilityEvidence: {} }).success).toBe(false);
+});
+
+it('projects distinct closed DTOs with masked nested text, localized confirmation and scoped alias', () => {
+  const alias = opaqueAlias('fixture','one','internal');
+  expect(alias).not.toBe(opaqueAlias('fixture','two','internal'));
+  const row = { language: 'ta', tenantId: 'CANARY', intent: 'CONFIRM', reason: 'ADDRESS_ISSUE', pinState: 'CHECKING',
+    allowedActions: ['UPDATE_ADDRESS', 'CANARY'], pendingAction: { action: 'UPDATE_ADDRESS', secret: 'CANARY' },
+    messages: [{ role: 'customer', at: 1, text: 'STOP', nested: { secret: 'CANARY' } },
+      { role: 'operator', at: 'CANARY', text: 'AWB-CANARY' }, { role: 'assistant', text: { key: 'CANARY' } }] };
+  for (const view of [customerView(row, alias), operatorView(row, alias)]) {
+    expect(JSON.stringify(view)).not.toMatch(/CANARY|internal/);
+    expect(view.confirmation).toMatch(/தயவுசெய்து/);
+    expect(view.messages.map(m => m.text)).toEqual(['STOP', '[masked]', '[masked]']);
+  }
+  expect(customerView(row, alias)).not.toHaveProperty('intent');
+  expect(operatorView(row, alias).intent).toBe('CONFIRM');
+});
