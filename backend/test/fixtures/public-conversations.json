@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "synthetic": true,
+  "fixtures": [
+    {
+      "id": "SYNTH-PUB-1",
+      "awb": "SYNTH-AWB-001",
+      "ndrId": "SYNTH-NDR-001",
+      "reasonCode": "CUSTOMER_NOT_REACHABLE",
+      "language": "en",
+      "city": "Synthetic City",
+      "turns": ["tomorrow morning", "YES"],
+      "expectation": { "outcome": "reattempt" }
+    },
+    {
+      "id": "SYNTH-PUB-2",
+      "awb": "SYNTH-AWB-002",
+      "ndrId": "SYNTH-NDR-002",
+      "reasonCode": "CUSTOMER_NOT_REACHABLE",
+      "language": "hi",
+      "city": "Synthetic City",
+      "turns": ["STOP"],
+      "expectation": { "outcome": "opt_out" }
+    }
+  ]
+}
