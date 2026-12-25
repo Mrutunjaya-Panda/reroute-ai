@@ -4,13 +4,14 @@ import { createErrorHandler } from './middleware/errorHandler.js';
 import { notFound } from './middleware/notFound.js';
 import { createRequestLogger } from './middleware/requestLogger.js';
 import { createHealthRouter } from './routes/health.js';
+import { createEvalRouter } from './routes/eval.js';
 
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const frontendDist = fileURLToPath(new URL('../../frontend/dist', import.meta.url));
 
-export function createApp({ config, db, logger, staticDir = frontendDist } = {}) {
+export function createApp({ config, db, logger, staticDir = frontendDist, runtime } = {}) {
   if (!Number.isInteger(config?.TRUST_PROXY_HOPS) || !(config.MONGODB_SERVER_SELECTION_TIMEOUT_MS > 0)) {
     throw new TypeError('Validated config is required');
   }
@@ -25,6 +26,9 @@ export function createApp({ config, db, logger, staticDir = frontendDist } = {})
   app.use(helmet());
   app.use(createRequestLogger({ logger }));
   app.use(createHealthRouter({ config, db, logger }));
+  if (config.EVAL_ROUTES_ENABLED) {
+    app.use('/api/eval', createEvalRouter({ runtime }));
+  }
   if (config.NODE_ENV === 'production') {
     const index = resolve(staticDir, 'index.html');
     app.use(express.static(staticDir, { redirect: false }));
