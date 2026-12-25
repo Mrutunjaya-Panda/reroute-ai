@@ -5,6 +5,11 @@ import { notFound } from './middleware/notFound.js';
 import { createRequestLogger } from './middleware/requestLogger.js';
 import { createHealthRouter } from './routes/health.js';
 import { createEvalRouter } from './routes/eval.js';
+import { createBrowserSecurity } from './security/browser.js';
+import { createSessionRouter } from './routes/session.js';
+import { createChatRouter } from './routes/chat.js';
+import { createOpsRouter } from './routes/ops.js';
+import { createLabRouter } from './routes/lab.js';
 
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -29,6 +34,19 @@ export function createApp({ config, db, logger, staticDir = frontendDist, runtim
   if (config.EVAL_ROUTES_ENABLED) {
     app.use('/api/eval', createEvalRouter({ runtime }));
   }
+  const browserSecurity = createBrowserSecurity({
+    browserConfig: config.browser,
+    isProduction: config.NODE_ENV === 'production',
+  });
+  app.use('/api/chat', browserSecurity.chatSession, createChatRouter({ browserSecurity, runtime }));
+  app.use(
+    '/api/ops',
+    browserSecurity.opsSession,
+    browserSecurity.enforceAbsoluteExpiry,
+    createSessionRouter({ browserSecurity, browserConfig: config.browser }),
+    createLabRouter(),
+    createOpsRouter({ browserSecurity, runtime })
+  );
   if (config.NODE_ENV === 'production') {
     const index = resolve(staticDir, 'index.html');
     app.use(express.static(staticDir, { redirect: false }));
