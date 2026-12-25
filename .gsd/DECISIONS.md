@@ -589,4 +589,12 @@ At the SPEC approval gate the user authorized creation and finalization of `.gsd
 - Reuse Phase 2 TMS adapter/actions/jobs/tenant isolation and existing config/logger/error middleware; no new research tenants; no raw pilot data or gold labels tracked; targeted per-task tests and consolidated regression plus independent verification at phase boundary; PII/secret/gold leak scans required.
 - Deadline pressure (27 Dec 2026): P0 end-to-end recovery first; manual transcript review of four languages/scripts, replay report review and sanitized evaluator/smoke evidence required before phase closure.
 
+## Phase 4 Decisions
+
+**Scope:** Owner authorized discussion and planning. Proposed execution covers all 20 platform requirements, including cost analytics and the protected aggregate report. Phase 3 PASS at `756e4d2` is the baseline. Implementation awaits approval.
+
+**Approach:** Use the [UI specification](phases/4/UI-SPEC.md) and existing React/Tailwind stack. Keep customer ownership independent of operator login on the same browser. Mount browser session/CSRF handling only on browser routes. Reuse conversation, safety, job, action, brand and tenant services behind separate allowlisted projections. Preserve evaluator wire contracts. Use revision-aware, non-overlapping same-origin polling of local state, immediate refresh after changes and bounded backoff. Keep takeover authoritative at dispatch, not just in the UI.
+
+**Constraints:** Demo-only eligible inventory first; deny unsafe reuse and keep evaluator capacity separate. No private pilot data in the public demo or free model. Use synthetic tests and owner-controlled live sandbox verification. Preserve all human and independent verification gates; no automatic P1 deferrals.
+
 *Last updated: 2026-12-25*

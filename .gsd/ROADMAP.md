@@ -7,8 +7,8 @@ deadline: 2026-12-27T23:59:00+05:30
 
 # ROADMAP.md — ReRoute AI
 
-> **Current Phase:** Phase 2 — Reliable TMS Integration and Durable Processing
-> **Status:** Phase 2 verified; stopped for owner review before Phase 3.
+> **Current Phase:** Phase 4 — Customer Experience and Operations Platform
+> **Status:** Planned; awaiting execution approval.
 > **Milestone:** v1.0 — working zero-cost ReRoute AI pilot, evaluated and documented
 > **Deadline:** 27 December 2026, 11:59 PM IST
 > **Internal targets:** core feature freeze 27 December 2026, 12:00 noon IST; submission readiness 27 December 2026, 6:00 PM IST
@@ -164,7 +164,7 @@ Every phase follows **DISCUSS → PLAN → EXECUTE → VERIFY → REVIEW**:
 
 ### Phase 3: AI Conversation Engine and Evaluator APIs
 
-**Status:** ⬜ Not Started
+**Status:** ✅ Complete — [verification report](phases/3/VERIFICATION.md), published at `756e4d2`.
 **Workflow gate:** DISCUSS → PLAN → EXECUTE → VERIFY → REVIEW
 **Objective:** Deliver the multilingual five-reason conversation engine, deterministic-first Gemini-assisted NLU with strict privacy and fallback, policy/opt-out/scheduling behavior, exact evaluator APIs, initial 300-conversation replay evaluation and prioritized PIN/native-script bonus evidence.
 **Depends on:** Phase 2 complete and approved. Before official pilot-turn replay, confirm the strict Gemini privacy-gate policy and verify account-specific Gemini model availability/free-tier quota with a sanitized synthetic smoke call; otherwise only sanitized public fixtures/fallback may be used and official replay is blocked until resolved. No dependency on paid AI tier; optional Gemini missing key still allows fallback.
@@ -231,7 +231,7 @@ Every phase follows **DISCUSS → PLAN → EXECUTE → VERIFY → REVIEW**:
 
 ### Phase 4: Customer Experience and Operations Platform
 
-**Status:** ⬜ Not Started
+**Status:** Planned — [UI specification](phases/4/UI-SPEC.md), 18 plans in 10 waves. Execution pending approval.
 **Workflow gate:** DISCUSS → PLAN → EXECUTE → VERIFY → REVIEW
 **Objective:** Deliver the professional public customer chat, authenticated operations console with human takeover/live sync, operator auth and tenant isolation, atomic demo shipment pool, metrics/analytics and lightweight evaluation report view on the shared engine.
 **Depends on:** Phase 3 complete and approved; Phase 2 real adapter/write-back and durable jobs available. A concise UI design specification is produced before Phase 4 implementation (per SPEC/D-011).
@@ -388,10 +388,10 @@ Every phase follows **DISCUSS → PLAN → EXECUTE → VERIFY → REVIEW**:
 |---|---|---:|---|---|---|
 | 1 — Discovery Evidence, Foundation and Early Deployment | ✅ | 8 | 8 | 8/8 | PASS |
 | 2 — Reliable TMS Integration and Durable Processing | ✅ | 17 | 11 | 17/17 | PASS |
-| 3 — AI Conversation Engine and Evaluator APIs | ⬜ | 27 | Not yet created | 0/27 | — |
-| 4 — Customer Experience and Operations Platform | ⬜ | 20 | Not yet created | 0/20 | — |
+| 3 — AI Conversation Engine and Evaluator APIs | ✅ | 27 | 16 | 27/27 | PASS |
+| 4 — Customer Experience and Operations Platform | Planned | 20 | 18 | 0/20 | — |
 | 5 — Reliability Hardening, Evaluation and Submission | ⬜ | 6 | Not yet created | 0/6 | — |
-| **Total** | **2/5 phases complete** | **78** | **19** | **25/78** | **Phases 1–2 PASS** |
+| **Total** | **3/5 phases complete** | **78** | **53** | **52/78** | **Phases 1–3 PASS** |
 
 ---
 
