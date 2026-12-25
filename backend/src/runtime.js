@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { liveGuard } from './demo/liveGuard.js';
 import { workerRecorder } from './db/operations.js';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { GoogleGenAI } from '@google/genai';
@@ -31,7 +32,10 @@ export async function createRuntime({ config, connection = mongoose.connection, 
   now = Date.now, autoDrain = true, gemini = { enabled: false }, browser = {},
   conversation: conversationConfig = { reminderDelayMs: 600000, handoffDelayMs: 600000 },
   evalTurnBudgetMs = 25000 }) {
+  const smoke = browser.smoke;
+  if (smoke && (!config.enabled || !bootstrapDemo || gemini.enabled || browser.replenish)) throw Error('Unsafe smoke configuration');
   if (!config.enabled) return null;
+  fetchImpl = await liveGuard(connection.db, smoke, config.demoApiKey, fetchImpl, now);
   if (bootstrapDemo && !config.demoEnabled) throw Error('Demo disabled');
   if (!Number.isInteger(evalTurnBudgetMs) || evalTurnBudgetMs < 1000 || evalTurnBudgetMs > 25000) {
     throw Error('Invalid eval turn budget');
@@ -45,6 +49,7 @@ export async function createRuntime({ config, connection = mongoose.connection, 
   await jobs.ensureIndexes();
   const actions = await createActions({ ...common, jobs, keys: config });
   const service = createDispatch({ ...common, actions, config, eligible: async request => {
+    if (smoke && (request.tenantId !== demo?.tenantId || request.awb !== smoke.awb)) return false;
     if (!await eligible(request)) return false;
     if (request.tenantId !== demo?.tenantId || !pool) return true;
     const { tenantId, awb } = request;
@@ -88,7 +93,9 @@ export async function createRuntime({ config, connection = mongoose.connection, 
     const jobScope = await grant('jobs');
     const scopes = { credentialScope, jobScope };
     const inventory = pool && identity.isDemo && tenantId === demo.tenantId ? pool.scoped(await grant('demoPool')) : null;
-    const sync = syncFor({ ...scopes, inventory, ndrScope: await grant('ndr') });
+    const syncInventory = inventory && smoke ? { tenantId, materialize: (rows, session) =>
+      inventory.materialize(rows.filter(row => row.awb === smoke.awb), session) } : inventory;
+    const sync = syncFor({ ...scopes, inventory: syncInventory, ndrScope: await grant('ndr') });
     const dispatch = service.bind({ ...scopes, registration, actionScope: await grant('actions') });
     const timeline = await grant('timeline', 'read');
     const convScope = await grant('conversation');

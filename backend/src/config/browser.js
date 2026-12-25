@@ -27,6 +27,13 @@ export function loadBrowserConfig(env = {}) {
     lockoutWindowMs: 900000, // 15 minutes
   };
 
+  if (flag(env.OWNER_SMOKE_ENABLED)) {
+    const start = Date.parse(env.OWNER_SMOKE_START), end = Date.parse(env.OWNER_SMOKE_END);
+    if (!enabled || !flag(env.TMS_DEMO_ENABLED) || flag(env.EVAL_ROUTES_ENABLED) || env.GEMINI_API_KEY ||
+        !(end > start && end - start <= 900000) || ![env.OWNER_SMOKE_START,env.OWNER_SMOKE_END].every(v=>v.endsWith('Z'))) invalid();
+    Object.defineProperty(config, 'smoke', { value: Object.freeze({ start, end,
+      awb: nonEmpty(env.OWNER_SMOKE_AWB), date: nonEmpty(env.OWNER_SMOKE_DATE), slot: nonEmpty(env.OWNER_SMOKE_SLOT) }) });
+  }
   if (enabled) {
     if (env.COST_MODEL) {
       const { COST_MODEL: model, COST_AS_OF: date } = env;

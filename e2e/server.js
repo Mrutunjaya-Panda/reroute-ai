@@ -17,12 +17,19 @@ async function main() {
   const { setup,config } = await import('../backend/test/support/browser.js');
   const { createApp } = await import('../backend/src/app.js');
   await withMongo(async connection => {
-    const { runtime } = await setup(connection,false,3);
+    const { runtime, posts, advance } = await setup(connection,false,4);
     const options = {config,connection,runtime,logger:{info(){},warn(){},error(){}},db:{checkReadiness(){}}};
     const api = createApp(options);
     // Keep HTTP-only loopback session cookies while exercising production SPA fallback.
     const spa = createApp({...options,config:{...config,NODE_ENV:'production',browser:{enabled:false}}});
-    const server = require('node:http').createServer((req,res) => (req.url.startsWith('/api/') ? api : spa)(req,res));
+    const server = require('node:http').createServer(async (req,res) => {
+      // Loopback harness only. No API interception or production test routes.
+      if (req.url==='/fixture/tick' && req.method==='POST') {
+        advance(600001); await runtime.tick(); return res.end(String(posts.length));
+      }
+      if (req.url==='/fixture/count') return res.end(String(posts.length));
+      (req.url.startsWith('/api/') ? api : spa)(req,res);
+    });
     try {
       server.listen(42619,'127.0.0.1');
       await once(server,'listening');
