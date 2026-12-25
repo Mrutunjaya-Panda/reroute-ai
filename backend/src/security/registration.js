@@ -30,6 +30,10 @@ export async function createRegistration(connection, { adapter, tenantFor, DEMO_
 
   const { bootstrap, workers, scoped } = await createIdentityRegistry(connection, { tenantFor, vault, verify });
   return Object.freeze({
+    async createSynthetic(scope, reason) {
+      if (!(await scoped.reference(scope)).isDemo) throw Error('Demo only');
+      return adapter.createSynthetic(DEMO_TMS_API_KEY, reason);
+    },
     evaluator: (key, awb, deadlineMs) => context.run({ awb, deadlineMs }, () => bootstrap.register(key, 'EVALUATOR')),
     demo: deadlineMs => context.run({ deadlineMs }, () => bootstrap.register(DEMO_TMS_API_KEY, 'DEMO')),
     rotate(scope, { tenantId, version }, { key, owner, awb, deadlineMs }) {

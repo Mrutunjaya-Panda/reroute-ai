@@ -3,7 +3,7 @@ import { createNdrStore } from '../db/ndr.js';
 
 export async function createSync({ connection, jobs, registration, tenantFor, now = Date.now }) {
   const store = await createNdrStore(connection, tenantFor);
-  return ({ ndrScope, jobScope, credentialScope }) => {
+  return ({ ndrScope, jobScope, credentialScope, inventory }) => {
     const db = store(ndrScope);
     if (tenantFor(jobScope, 'jobs', 'write') !== db.tenantId ||
         tenantFor(credentialScope, 'credentials', 'use') !== db.tenantId) throw new Error('Forbidden scope');
@@ -39,6 +39,9 @@ export async function createSync({ connection, jobs, registration, tenantFor, no
         if (!await guard(session)) throw new Error('Lost lease');
         await db.advance(current, result.data, session);
         await db.save(result.data.data, session);
+        if (inventory && identity.isDemo && inventory.tenantId === db.tenantId) {
+          await inventory.materialize(result.data.data, session);
+        }
         if (result.data.next_page) await enqueue(current.run, result.data.next_page, session);
       });
       return { action: 'complete' };

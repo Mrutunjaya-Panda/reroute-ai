@@ -24,6 +24,8 @@ const event = z.object({
   items: z.array(z.union([text, itemObject])).transform(items => items.filter(item => item !== null)),
 });
 const page = z.int().positive();
+export const syntheticReason = event.shape.reason_code;
+export const syntheticEvent = event;
 const list = z.object({ data: z.array(event).max(50), page, per_page: z.literal(50), total: z.int().nonnegative(), next_page: page.nullable() })
   .refine(row => {
     const remaining = row.total - (row.page - 1) * 50;

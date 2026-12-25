@@ -1,7 +1,7 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import { createVault } from '../security/vault.js';
 import { loadTmsConfig } from '../config/tms.js';
-import { decodeResponse, encodeRequest } from './contracts.js';
+import { decodeResponse, encodeRequest, syntheticReason, syntheticEvent } from './contracts.js';
 import { canStartAttempt, decideRetry } from './retry.js';
 import { createScheduler } from './scheduler.js';
 
@@ -24,6 +24,11 @@ async function exchange(fetchImpl, wire, headers, input, timeoutMs, signal) {
     try { json = await response.json(); } catch (error) {
       // Status (especially 429) remains authoritative even if its body fails.
       if (status === 200 && (controller.signal.aborted || !(error instanceof SyntaxError))) throw error;
+    }
+    if (wire.path === '/v1/sandbox/ndr' && status === 201) {
+      const parsed = syntheticEvent.safeParse(json);
+      return parsed.success && parsed.data.reason_code === wire.body.reason_code ?
+        { ok: true, data: parsed.data } : denied('MALFORMED_SUCCESS');
     }
     const result = decodeResponse(input, status, json);
     return result.ok ? result : { ...result, status, kind: status === 200 ? 'schema' : 'http', retryAfter };
@@ -49,7 +54,7 @@ export function createTmsAdapter(connection, keys, {
     let post = false;
     try {
       if (typeof key !== 'string' || !/^[A-Za-z0-9._~+/-]+=*$/.test(key)) return denied('INVALID_CREDENTIAL');
-      const { input: raw, deadlineMs = now() + config.callerBudgetMs, signal, permit, ...extra } = options;
+      const { input: raw, deadlineMs = now() + config.callerBudgetMs, signal, permit, background, ...extra } = options;
       if (Object.keys(extra).length) return denied('INVALID_REQUEST');
       const input = structuredClone(raw);
       const wire = encodeRequest(input);
@@ -70,7 +75,7 @@ export function createTmsAdapter(connection, keys, {
       } : undefined;
       while (canStartAttempt({ ...policy, attempts })) {
         const result = await schedule({
-          token, bulk: input.operation === 'open', latestMs: deadlineMs - config.timeoutMs - config.cleanupMs,
+          token, bulk: background === true || input.operation === 'open', latestMs: deadlineMs - config.timeoutMs - config.cleanupMs,
           signal, guard,
         }, async cooldown => {
           sent = true;
@@ -93,8 +98,22 @@ export function createTmsAdapter(connection, keys, {
     }
   }
 
+  async function createSynthetic(key, reasonCode) {
+    if (!key || key !== config.demoApiKey || !syntheticReason.safeParse(reasonCode).success) return denied('WRITE_DENIED');
+    const wire = { method: 'POST', path: '/v1/sandbox/ndr', body: {
+      reason_code: reasonCode, language: 'en', customer_name: 'Demo Customer',
+    } };
+    return schedule({ token: vault.budgetToken(key), bulk: true,
+      latestMs: now() + config.callerBudgetMs - config.timeoutMs - config.cleanupMs }, async cooldown => {
+      const result = await exchange(fetchImpl, wire, { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+        {}, config.timeoutMs);
+      if (result.status === 429) cooldown(decideRetry({ method: 'POST', failure: result, attempts: 1,
+        now, random, config, deadlineMs: now() + config.callerBudgetMs }).delayMs);
+      return result;
+    });
+  }
   // Bootstrap proves access only, never tenant association for rotation.
-  return Object.freeze({ vault, bootstrap: (key, deadlineMs) => dispatch(key, {
+  return Object.freeze({ vault, createSynthetic, bootstrap: (key, deadlineMs) => dispatch(key, {
     input: { operation: 'open', page: 1 }, deadlineMs,
   }).then(result => result.ok) });
 }
