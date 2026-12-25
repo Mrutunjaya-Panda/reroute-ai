@@ -15,4 +15,10 @@ No arguments means offline. Never put secrets, identifiers, payloads or screensh
 
    Require `verified`, 4 attempts, 1 post: list bootstrap, unchanged baseline, acknowledged reattempt, matching new timeline evidence and shipment state. Privately review logs for leaks, limiter counts, leases, action status and one synthetic effect. Report only date/time zone, category/counts and review attestations. Remove private environment settings afterwards.
 
-The CLI composes the runtime's synchronous services without its auto-start runner. Both calls use the fixed-host adapter and same durable ledger; one attempt per operation, no retries. Majority-journaled singleton reservations cap the session at 9 attempts and one POST even across competing processes or crashes. **Stop on any other result**, interruption, uncertainty, 429 or mismatch. Never rerun, start a drain or infer failure from missing acknowledgement. Preserve the isolated guard and pending work for owner review; missing evidence blocks verification.
+The CLI uses synchronous runtime services without the auto-start runner, a fixed-host adapter and the same durable ledger. No retries. Majority-journaled singleton reservations cap a normal session at 9 attempts and one POST across processes and restarts. **Stop on any other result**, interruption, uncertainty, 429 or mismatch. Never rerun, start a drain or infer failure from missing acknowledgement. Preserve the isolated guard and pending work for owner review; missing evidence blocks verification.
+
+### Legacy recovery — closed, do not repeat
+
+`--recover-read` is not a retry for current preflights. It requires explicit owner attestation, the same binding, a four-field legacy `reading` guard reserving five attempts and empty tenant, credential and action collections. A transaction claims recovery once, reserving six read attempts including the prior list attempt. The guard cannot prove that attempt's status or cause; never substitute diagnostic results for it.
+
+The [completed checkpoint](phase2-evidence.md) used **10 smoke attempts** (1 earlier list + 5 reads + 4 write-stage attempts, including the only POST). Two diagnostic GETs and provisioning were separate. No further requests.

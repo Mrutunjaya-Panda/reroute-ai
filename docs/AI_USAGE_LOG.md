@@ -26,6 +26,10 @@ This log records meaningful AI-assisted work on ReRoute AI, the tools used, huma
 
 ## Work Performed
 
+### 2026-12-25 — Phase 2 — Owner checkpoint
+
+The owner supplied diagnostic observations and ran the live checks. AI assisted with object-item handling, one-time guard recovery (55/55 affected tests), and [sanitized evidence review](phase2-evidence.md). The earlier failed list status remains unknown. No AI access to private logs or credentials.
+
 ### 2026-12-25 — Phase 2 — Deterministic boundary regression
 
 OpenCode AI assistance covered the guarded TMS adapter, tenant isolation, durable jobs, write reconciliation, synthetic tests and owner smoke runbook. After the first regression failed, the owner authorized test fixes. The executor serialized test files sharing one disposable replica set and extended the exact environment-example allowlist to require blank TMS settings. No test deadlines or concurrent race assertions were relaxed. [Build and regression evidence](phase2-evidence.md): 326/326 passed. Live checks and independent verification remain pending.

@@ -1,6 +1,16 @@
-# Phase 2 Plan 11 — owner checkpoint (2/3)
+---
+phase: 2
+plan: 11
+completed_at: 2026-12-25
+---
+# Owner-controlled smoke and boundary evidence
 
-1. `25ab8ea` (confirmed with `git log -1 --oneline`): owner-only smoke CLI, injected tests and runbook. `npm test -w backend -- smoke.test.js`: 7/7 passed in 4.47 s. The CLI composes the synchronous runtime services directly because the server runtime always starts drains. The synthetic session used five reads followed by four attempts including one verified POST, with competing clients and restart protection. No live evidence.
-2. `npm test` failed: backend 256 passed, 70 failed (326), files 14 passed, 19 failed (33), 103.87 s. Multiple integration tests exceeded their timeouts, contention did not observe the expected waiter, and the Phase 1 hygiene check reported a malformed environment example assignment. Root cause not established. No Task 2 commit or passing regression claim. Stop per plan; investigate the hygiene contract and disposable replica set under full-suite concurrency before resuming Task 2 and rerunning `npm test`.
-   Resumed with owner authorization. Two blocking test fixes in this Task 2 commit: `backend/vitest.config.js` serializes files (69 failures across 18 disposable DB files); `backend/test/hygiene.test.js` retains strict defaults, duplicate and marker checks and requires 14 blank TMS entries (one failure). Existing guarded cleanup passed, no timeout changes. Focused 27/27 in 12.17 s. Root `npm test`: Vite build 402 ms; 33/33 files, 326/326 tests in 90.43 s. See `docs/phase2-evidence.md` and `docs/AI_USAGE_LOG.md`. The initial stop above is resolved.
-3. STOP for owner-only session per `docs/tms-smoke.md`. Private provisioning and exclusive quiet window required before authorized reads, then separate approval for one synthetic write only after safe validation. Await sanitized dated evidence and manual review, not secrets. No live calls, production DB, credentials or push. Independent verification pending.
+3/3 tasks completed:
+
+1. `25ab8ea` — offline-by-default CLI, injected smoke tests and owner runbook.
+2. `9b33113` — root build and 326/326 tests across 33 files after correcting the placeholder assertion and serializing contending test files. Recorded requirement mapping and AI usage.
+3. This commit — owner reviewed the read result and completed the write. One verified synthetic reattempt, 10 guarded attempts including the earlier failed list, one POST. See [evidence](../../../docs/phase2-evidence.md) for counts and review limits.
+
+**Deviation (Rule 1):** `d3c5982` handled object items and added single-use legacy recovery; 55/55 affected tests passed. Separate diagnostic GETs do not establish the original HTTP status.
+
+Next: independent `/verify 2` without further live calls. Phase 3 requires independent PASS and explicit owner approval.

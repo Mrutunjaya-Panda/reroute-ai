@@ -1,6 +1,6 @@
 # Phase 2 boundary evidence — 2026-12-25
 
-Deterministic regression only. Node 22.23.1, local single-member `rerouteTest`, synthetic transport. Sanitized excerpts from root `npm test` (pretest builds the frontend):
+Deterministic regression (before recovery fix): Node 22.23.1, local single-member `rerouteTest`, synthetic transport. Sanitized excerpts from root `npm test` (pretest builds the frontend):
 
 ```text
 vite v8.4.5 building client environment for production...
@@ -37,7 +37,18 @@ AC numbers follow ROADMAP lines 124–133. Names refer to `backend/test/<name>.t
 | 7 | REQ-AUTH-03, REQ-AUTH-04, REQ-WB-07 | identity, vault, isolation, boundaries: encryption, rotation, scoped queries, foreign access denied before I/O |
 | 8 | REQ-TMS-01, REQ-TMS-07, REQ-AUTH-03 | adapter, registration, runtime: fixed transport, proof before registration, restart and shared quota |
 | 9 | REQ-TMS-06, REQ-WB-06, REQ-WB-07 | privacy, hygiene, timeline: synthetic leak markers, safe reasons, projections, tracked paths and exact blank placeholders |
-| 1–10 | REQ-EVAL-02 | Root regression above; smoke tests cover guard behavior only. Live proof pending. |
-| 10 | REQ-TMS-01, REQ-WB-01 | smoke: injected five reads then four attempts including one verified POST; competing clients and restart guard. **Owner session pending.** |
+| 1–10 | REQ-EVAL-02 | Root regression above and separate owner evidence below. |
+| 10 | REQ-TMS-01, REQ-WB-01 | smoke: injected transport, competing clients and restart guard; owner-verified synthetic reattempt below. |
 
-No inference about live replay, throttling or external effects. Follow [owner runbook](tms-smoke.md) privately after exclusive quiet window and cooldown. Separate read approval and validation from write approval. Record only dated sanitized counts, verified effect and manual log, limiter, lease and status review. Independent `/verify 2` remains required.
+## AC10 — owner-run sandbox checkpoint (UTC)
+
+The owner confirmed completion of the read, review and separately approved write. Sanitized results:
+
+```text
+2026-12-25T01:18:31.495Z negative target-validated attempts 5 posts 0
+2026-12-25T01:19:21.793Z read-back verified attempts 4 posts 1
+```
+
+One earlier failed list attempt (HTTP status unknown) brings the guarded smoke total to **10 attempts, 1 POST**, with one synthetic reattempt verified by read-back. Two separate owner diagnostic GETs returned HTTP 200 and showed object items; neither establishes the failed request's status. Diagnostics and provisioning are outside the smoke count. The object-item and guard recovery fix (`d3c5982`) passed 55/55 affected tests.
+
+Manual review: the supplied output contains only timestamps, categories and counts. The read stage made no POST; the write stage reported verified, not merely acknowledged. The limiter maxima and priority, lease fencing and single claim, audit history and privacy checks above and in the [runtime review](../.gsd/phases/2/10-SUMMARY.md) are deterministic evidence, not live telemetry. No private logs, ledger, leases or audit rows were inspected here. No claim about live replay or throttling. Preserve the [guard](tms-smoke.md); independent `/verify 2` must not repeat the session.
