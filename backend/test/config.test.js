@@ -33,7 +33,10 @@ describe('loadConfig', () => {
       MONGODB_CONNECT_TIMEOUT_MS: 5000,
       LOG_LEVEL: 'info',
       TRUST_PROXY_HOPS: 1,
+      EVAL_ROUTES_ENABLED: false,
+      EVAL_TURN_BUDGET_MS: 25000,
     });
+    expect(Object.keys(config)).toHaveLength(12);
   });
 
   it('returns a frozen config object', () => {
@@ -70,6 +73,8 @@ describe('loadConfig', () => {
       MONGODB_CONNECT_TIMEOUT_MS: 7000,
       LOG_LEVEL: 'warn',
       TRUST_PROXY_HOPS: 0,
+      EVAL_ROUTES_ENABLED: false,
+      EVAL_TURN_BUDGET_MS: 25000,
     });
   });
 
@@ -78,13 +83,17 @@ describe('loadConfig', () => {
     const config = loadConfig({
       MONGODB_URI: SYNTHETIC_MONGODB_URI,
       GEMINI_API_KEY: unusedSecret,
+      GEMINI_MODEL: 'synthetic-model',
       TMS_API_KEY: unusedSecret,
     });
 
-    expect(Object.keys(config)).toHaveLength(10);
+    expect(Object.keys(config)).toHaveLength(12);
     expect(JSON.stringify(config)).not.toContain(unusedSecret);
     expect(config).not.toHaveProperty('GEMINI_API_KEY');
     expect(config).not.toHaveProperty('TMS_API_KEY');
+    expect(config.gemini.enabled).toBe(true);
+    expect(config.gemini.apiKey).toBe(unusedSecret);
+    expect(Object.keys(config.gemini)).not.toContain('apiKey');
   });
 
   it('rejects a missing MONGODB_URI', () => {

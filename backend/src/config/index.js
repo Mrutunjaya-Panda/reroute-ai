@@ -1,5 +1,7 @@
 import { z } from 'zod';
 import { loadTmsConfig } from './tms.js';
+import { loadGeminiConfig } from './gemini.js';
+import { loadConversationConfig } from './conversation.js';
 
 const CONFIG_KEYS = Object.freeze([
   'NODE_ENV',
@@ -12,6 +14,8 @@ const CONFIG_KEYS = Object.freeze([
   'MONGODB_CONNECT_TIMEOUT_MS',
   'LOG_LEVEL',
   'TRUST_PROXY_HOPS',
+  'EVAL_ROUTES_ENABLED',
+  'EVAL_TURN_BUDGET_MS',
 ]);
 
 const BASE10_INTEGER_PATTERN = /^\d+$/;
@@ -68,6 +72,17 @@ const configSchema = z
       })
       .default('info'),
     TRUST_PROXY_HOPS: integerEnvVar({ defaultValue: 1, min: 0 }),
+    EVAL_ROUTES_ENABLED: z
+      .enum(['', 'false', 'true'], {
+        error: 'must be true, false or blank',
+      })
+      .optional()
+      .transform((value) => value === 'true')
+      .default(false),
+    EVAL_TURN_BUDGET_MS: z
+      .union([z.literal(''), integerEnvVar({ defaultValue: 25000, min: 1000, max: 25000 })])
+      .optional()
+      .transform((value) => (value === '' || value === undefined ? 25000 : value)),
   })
   .superRefine((config, context) => {
     if (config.MONGODB_MIN_POOL_SIZE > config.MONGODB_MAX_POOL_SIZE) {
@@ -106,6 +121,10 @@ export function loadConfig(env = process.env) {
     throw formatValidationError(parsed.error);
   }
 
-  Object.defineProperty(parsed.data, 'tms', { value: loadTmsConfig(source) });
+  Object.defineProperties(parsed.data, {
+    tms: { value: loadTmsConfig(source) },
+    gemini: { value: loadGeminiConfig(source) },
+    conversation: { value: loadConversationConfig(source) },
+  });
   return Object.freeze(parsed.data);
 }

@@ -26,7 +26,7 @@ function violations(file, source) {
   if (/\/v1\/tenants|\bprovisionTenant\b/.test(source) ||
       (file !== 'db/identity.js' && /tenants\.insert/.test(source))) errors.push('provisioning');
   if (/\.model\s*\(|\.models\b|\.findById|\.deleteMany|\.updateMany|\.estimatedDocumentCount/.test(source)) errors.push('model');
-  if (!/^db\/(actions|budget|jobs|identity|ndr|timeline)\.js$/.test(file) && file !== 'actions/dispatch.js' &&
+  if (!/^db\/(actions|budget|conversations|jobs|identity|ndr|timeline)\.js$/.test(file) && file !== 'actions/dispatch.js' &&
       /\.collection\s*\(/.test(source)) errors.push('collection');
   if (!runtime && /\bcreateTmsAdapter\s*\(/.test(source) && !adapter) errors.push('composition');
   if (runtime && (source.match(/\bexport\b/g)?.length !== 1 || !source.includes('export async function createRuntime(') ||
@@ -45,6 +45,8 @@ function violations(file, source) {
     if (file === 'db/actions.js' && /^(?:key,|target,|filter[),]|fence,|\{ \.\.\.(?:row \}|fence,))/.test(arg)) continue;
     if (file === 'db/jobs.js' && /^(key,|\{ \.\.\.lease.parse\(job\), tenantId:)/.test(arg)) continue;
     if (file === 'db/scoped.js' && /^(match,|filter\(scope,|\[\{ \$match: \{ tenantId \})/.test(arg)) continue;
+    if (file === 'db/conversations.js' && object === 'conversations' && method === 'findOne' &&
+        arg.startsWith('{ conversationId }, { projection: { tenantId: 1')) continue;
     errors.push(`${object}.${method}`);
   }
   return errors;

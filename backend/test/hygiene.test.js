@@ -56,6 +56,10 @@ test('.env.example contains only Phase 1 defaults and placeholders plus blank TM
     TMS_LEASE_MS: '', TMS_CALLER_BUDGET_MS: '', TMS_TIMEOUT_MS: '',
     TMS_MAX_ATTEMPTS: '', TMS_BACKOFF_BASE_MS: '', TMS_BACKOFF_CAP_MS: '',
     TMS_TOTAL_PER_MINUTE: '', TMS_BULK_PER_MINUTE: '',
+    EVAL_ROUTES_ENABLED: '', EVAL_TURN_BUDGET_MS: '',
+    GEMINI_API_KEY: '', GEMINI_MODEL: 'gemini-3.5-flash-lite',
+    GEMINI_TIMEOUT_MS: '', GEMINI_MAX_ATTEMPTS: '', GEMINI_CIRCUIT_COOLDOWN_MS: '',
+    REMINDER_DELAY_MS: '', HANDOFF_DELAY_MS: '',
   };
   const seen = new Set();
   for (const line of text.split(/\r?\n/).map(line => line.trim())) {
