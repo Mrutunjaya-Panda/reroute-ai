@@ -563,4 +563,30 @@ At the SPEC approval gate the user authorized creation and finalization of `.gsd
 ### Constraints
 - Preserve Phase 1 evidence. Use focused behavior tests per task and consolidated regression plus independent verification at the phase boundary. Use synthetic data with isolated storage. Require owner-designated existing demo credentials and synthetic shipment for bounded live checks; no new research tenants. Model recommendations are advisory.
 
-*Last updated: 2026-12-24*
+---
+
+## Phase 3 Decisions
+
+**Date:** 2026-12-25
+
+### Scope
+- All 27 ROADMAP Phase 3 requirements are in scope, P0 first: 20 P0 requirements for the persistent backend conversation state machine, five reason workflows, English/Hinglish/Devanagari Hindi/native Tamil templates and switching, structured capture/confirmation/correction, deterministic-first layered NLU with replaceable `@google/genai` adapter, privacy gate, date/slot and address/PIN/city policies, COD/prepaid, refusal/RTO/abuse, silence reminder/handoff, deadline-bounded evaluator writes, evaluator route gating, prohibited-promise safety guard, durable STOP suppression, replay harness and initial aggregate report, evaluator contract suite and centralized sanitized errors/logging.
+- After P0: prioritized P1 bonus evidence (`REQ-BON-01` B2 PIN serviceability, `REQ-BON-02` B3 native scripts), then lightweight `REQ-GTH-02` G2 brand configuration. No deferral unless execution pressure requires explicit owner approval.
+- No Phase 3 code, dependencies, plans or infrastructure changes were made during discussion.
+
+### Approach
+- Chose: one backend conversation orchestrator shared by evaluator routes (and later console/public chat): deterministic Layer 1 → privacy-gated Gemini NLU only for sanitized complex/ambiguous text → Layer 3 strict Zod schema plus deterministic business validation → Layer 4 localized clarification/escalation. Final replies come from reviewed templates; model output cannot mutate state, execute actions or bypass policy.
+- Reason: honors D-002, D-008 and D-010 with one policy/safety/validation path and no duplicate engines or model authority over state or TMS actions.
+- Gemini integration uses `@google/genai` behind a replaceable adapter; model selected via `GEMINI_MODEL` env (provisional candidate `gemini-3.5-flash-lite` in `.env.example`; no hardcoded model in business logic); no paid tier; bounded timeout/brief transient retry/circuit and deterministic fallback; sanitized route/latency/token/fallback metadata only.
+- Privacy is local-first: addresses, PINs, landmarks, phone numbers and names processed locally; address turns bypass Gemini; bypass or redact before inference/logging whenever sensitive content is present or safe redaction is uncertain.
+- Replay harness: in-process deterministic TMS adapter behind the Phase 2 adapter interface recording calls/idempotency, synthetic isolated fixtures, frozen Monday IST reference clock, gold labels loaded only into a separate scorer outside runtime, deterministic-only and privacy-gated hybrid modes on the same fixtures, aggregate-only sanitized outputs.
+- Brand configuration is lightweight validated per-brand config (tone, allowed languages, allowed actions, default fallback); mandatory safety policies always override brand settings.
+
+### Constraints
+- **Strict Gemini privacy gate (owner confirmed 2026-12-25):** all official pilot utterance text is treated as confidential client data. Zero official pilot turns may be sent to free-tier Gemini. The official 300-conversation replay runs deterministic/privacy-gated only (all official turns bypass Gemini). Full hybrid Gemini behavior is exercised only on independently authored sanitized public fixtures/paraphrases. Reports show privacy-gated results and AI-eligible subset coverage separately, including `gemini_attempt_rate`, `privacy_bypass_rate` and fallback metrics. Never send raw pilot text, PII, addresses, PINs, landmarks, names, phones, AWBs or gold labels to Gemini, prompts, logs or reports.
+- **Live Gemini smoke (owner confirmed 2026-12-25):** owner will provide `GEMINI_API_KEY` privately in local `.env` and deployment environment for a bounded sanitized synthetic-only smoke recording model ID, date, latency, tokens and account free-tier limits. Missing-key, 401/403, 429, 503, timeout, malformed and invalid-schema fallback tests remain mandatory; no paid tier.
+- D-010 evaluator semantics remain approved assumptions codified in contract tests: exact §7.4 paths/methods/schemas, turn-scoped ordered `messages`, `messages: []` on suppression, repeated init/new NDR rules, stateful duplicate handling, HTTP 200 conversational vs sanitized non-success, synchronous required TMS writes within the configurable 25s budget, no evaluator body logging and no `tms_api_key` echo.
+- Reuse Phase 2 TMS adapter/actions/jobs/tenant isolation and existing config/logger/error middleware; no new research tenants; no raw pilot data or gold labels tracked; targeted per-task tests and consolidated regression plus independent verification at phase boundary; PII/secret/gold leak scans required.
+- Deadline pressure (27 Dec 2026): P0 end-to-end recovery first; manual transcript review of four languages/scripts, replay report review and sanitized evaluator/smoke evidence required before phase closure.
+
+*Last updated: 2026-12-25*
