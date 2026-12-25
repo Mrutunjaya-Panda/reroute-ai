@@ -1,6 +1,6 @@
 export const ROUTE_TYPES = Object.freeze(['local', 'gemini', 'fallback']);
 
-export function createUsageRecorder() {
+export function createUsageRecorder(persist) {
   const counts = { local: 0, gemini: 0, fallback: 0 };
   let totalLatencyMs = 0;
   let totalInputTokens = 0;
@@ -22,7 +22,7 @@ export function createUsageRecorder() {
     if (Number.isInteger(inputTokens)) totalInputTokens += inputTokens;
     if (Number.isInteger(outputTokens)) totalOutputTokens += outputTokens;
 
-    return Object.freeze({
+    const meta = Object.freeze({
       route,
       model: model ?? null,
       latencyMs: Math.max(0, Math.round(Number(latencyMs) || 0)),
@@ -34,6 +34,8 @@ export function createUsageRecorder() {
       actualChargeInr: 0,
       estimatedPaidEquivalentInr: null,
     });
+    if (persist) void Promise.resolve().then(() => persist(meta)).catch(() => {});
+    return meta;
   }
 
   function snapshot() {

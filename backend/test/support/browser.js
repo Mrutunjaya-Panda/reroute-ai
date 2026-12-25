@@ -11,9 +11,10 @@ export const config = loadConfig({ MONGODB_URI: 'mongodb://localhost/test', TMS_
   DEMO_OPERATOR_USER: 'demo', DEMO_OPERATOR_PASS_HASH: hashPassword('sample'), PRIVATE_OPERATOR_USER: 'private',
   PRIVATE_OPERATOR_PASS_HASH: hashPassword('second'), PRIVATE_TENANT_ACL: 'one' });
 
-export async function setup(connection, lost = false, copies = 1) {
-  let at = Date.now();
+export async function setup(connection, lost = false, copies = 1, clock = Date.now(), language = null) {
+  let at = clock;
   const data = Array.from({ length: copies * reasons.length }, (_, i) => ({ ...event, awb: `DEMO${i}`, ndr_id: `N${i}`,
+    customer: { ...event.customer, preferred_language: language },
     attempted_at: new Date(at - i * 60000).toISOString(), reason_code: reasons[i % reasons.length] }));
   const posts = [];
   const fetchImpl = async (url, { method, headers, body }) => {

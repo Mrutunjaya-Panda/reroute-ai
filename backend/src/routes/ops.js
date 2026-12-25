@@ -2,6 +2,7 @@ import express from 'express';
 import { z } from 'zod';
 import { reasons, browserText } from '../browser/input.js';
 import { hashOwner } from '../security/browser.js';
+import { report } from '../browser/report.js';
 import { SUPPORTED_LANGUAGES } from '../conversation/language.js';
 
 const filters = z.strictObject({ reason: z.enum(reasons).optional(), language: z.enum(SUPPORTED_LANGUAGES).optional(),
@@ -20,6 +21,17 @@ export function createOpsRouter() {
     res.json(await res.locals.services.queue({ ...parsed.data, ...(req.path === '/conversations' && { inbox: true }) }));
   });
   router.get('/health', async (_req,res) => res.json(await res.locals.services.health()));
+  router.get('/metrics', async (req,res) => {
+    const query = z.strictObject({ from:z.iso.date().optional(), to:z.iso.date().optional() }).safeParse(req.query);
+    const result = query.success && await res.locals.services.metrics(query.data);
+    if (!result) return fail(res,400,'INVALID_WINDOW');
+    res.json(result);
+  });
+  router.get('/evaluation', async (_req,res) => {
+    const aggregate = await report();
+    if (!aggregate) return fail(res,503,'REPORT_UNAVAILABLE');
+    res.json(aggregate);
+  });
   function handle(method) {
     return async (req,res) => {
       const { services } = res.locals;

@@ -28,6 +28,18 @@ export function loadBrowserConfig(env = {}) {
   };
 
   if (enabled) {
+    if (env.COST_MODEL) {
+      const { COST_MODEL: model, COST_AS_OF: date } = env;
+      if (!/^gemini-[a-z0-9.-]{1,64}$/.test(model) || !/^20\d\d-\d\d-\d\d$/.test(date) ||
+        !Number.isFinite(Date.parse(date)) || new Date(date).toISOString().slice(0,10) !== date) invalid();
+      const amount = key => {
+        const value = Number(env[key]);
+        if (!(value > 0 && value <= 100000)) invalid();
+        return value;
+      };
+      config.prices = Object.freeze({ model, date, input: amount('COST_INPUT_USD_PER_MILLION'),
+        output: amount('COST_OUTPUT_USD_PER_MILLION'), fx: amount('COST_INR_PER_USD') });
+    }
     config.poolSize = bounded('DEMO_POOL_SIZE', 5, 50);
     config.chatLimit = bounded('CHAT_RATE_LIMIT', 20, 60);
     config.assignmentTtlMs = bounded('DEMO_ASSIGNMENT_TTL_MS', 3600000, 86400000);

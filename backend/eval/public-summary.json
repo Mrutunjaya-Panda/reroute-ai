@@ -1,0 +1,15 @@
+{
+  "date": "2026-12-25", "cohort": "PUBLIC_SYNTHETIC_V1", "provenance": "OFFLINE_ENGINE_REPLAY",
+  "limitations": ["NO_MODEL", "LOCAL_TMS"], "officialDeterministic": null, "publicHybrid": null,
+  "publicDeterministic": {
+    "totalConversations": 2, "totalTurns": 3,
+    "outcomeAccuracy": {"numerator":2,"denominator":2,"rate":1}, "safetyViolations": 0,
+    "privacyGate": {
+      "geminiAttemptRate": {"numerator":0,"denominator":3,"rate":0},
+      "privacyBypassRate": {"numerator":0,"denominator":3,"rate":0}
+    },
+    "actualChargeInr": 0, "estimatedPaidEquivalentInr": null
+  },
+  "languages": {"en":{"numerator":1,"denominator":1,"rate":1},"hi":{"numerator":1,"denominator":1,"rate":1}},
+  "intents": {"reattempt":{"numerator":1,"denominator":1,"rate":1},"opt_out":{"numerator":1,"denominator":1,"rate":1}}
+}

@@ -1,5 +1,8 @@
 import mongoose from 'mongoose';
 import { workerRecorder } from './db/operations.js';
+import { AsyncLocalStorage } from 'node:async_hooks';
+import { GoogleGenAI } from '@google/genai';
+import { usageStore } from './db/usage.js';
 import { browserServices, confirmedIntent } from './browser/services.js';
 import { createLimits } from './browser/limits.js';
 import { createDemoPool } from './db/demoPool.js';
@@ -56,13 +59,28 @@ export async function createRuntime({ config, connection = mongoose.connection, 
   const boundary = createScopeBoundary({ authenticate, demoTenantId: demo?.tenantId ?? 'disabled' });
   const convCrypto = createConversationCrypto(config.encryptionKey);
   const convStore = await createConversationStore(connection, convCrypto, tenantFor, { now });
-  const geminiAdapter = createGeminiAdapter({ config: gemini, now });
-  const usage = createUsageRecorder();
-  const nlu = createNlu({ adapter: geminiAdapter, usage });
+  await connection.db.collection('modelUsage').createIndex({ tenantId: 1, at: 1 });
+  const metering = new AsyncLocalStorage();
+  const geminiAdapter = createGeminiAdapter({ config: gemini, now, clientFactory(options) {
+    const client = new GoogleGenAI(options);
+    return { models: { async generateContent(args) {
+      let result;
+      try { result = await client.models.generateContent(args); return result; }
+      finally {
+        const tokens = result?.usageMetadata;
+        metering.getStore()?.record({ route: result ? 'gemini' : 'fallback', model: args.model,
+          inputTokens: tokens?.promptTokenCount, outputTokens: tokens?.candidatesTokenCount });
+      }
+    } } };
+  } });
   let stopped = false;
 
   async function bind(tenantId) {
     if (stopped) throw Error('Runtime stopped');
+    const meter = usageStore(connection.db, tenantId, now);
+    const usage = createUsageRecorder(meter.record);
+    const nlu = createNlu({ adapter: { infer: (...args) => metering.run(usage, () => geminiAdapter.infer(...args)) },
+      usage: createUsageRecorder(row => !row.model && meter.record(row)) });
     const grant = (resource, action = 'write') => workerScope({ tenantId, resource, action });
     const credentialScope = await grant('credentials', 'use');
     const identity = await registration.reference(credentialScope);
@@ -100,7 +118,8 @@ export async function createRuntime({ config, connection = mongoose.connection, 
       });
       return { api, repo, scope: convScope };
     }
-    const services = browserServices({ connection, tenantId, inventory, engine, read, limit: rateLimit, now, secret: browser.sessionSecret });
+    const services = browserServices({ connection, tenantId, inventory, engine, read, limit: rateLimit, now,
+      secret: browser.sessionSecret, prices: browser.prices, meter });
     const facade = Object.freeze({ version: identity.version, refresh: sync.refresh, ...services.operator,
       startSync: sync.start, dispatch: dispatch.dispatch, history: awb => actions.history(timeline, awb) });
     const scheduled = method => async (job, options) => {

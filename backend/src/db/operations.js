@@ -42,8 +42,8 @@ export function operations({ db, tenantId, demo, secret, detail, now }) {
   const alias = id => opaqueAlias(secret, tenantId, id);
   const scope = { tenantId, source: demo ? 'sandbox' : 'official', active: true };
   // Bound decryption work; never present a partial queue as complete.
-  async function active() {
-    const ids = demo ? await db.collection('demoPool').distinct('conversationId', { tenantId, current: true, expires: { $gt: now() } }) : null;
+  async function active(history = false) {
+    const ids = demo && !history ? await db.collection('demoPool').distinct('conversationId', { tenantId, current: true, expires: { $gt: now() } }) : null;
     const rows = await db.collection('conversations').find({ ...scope, ...(ids && { conversationId: { $in: ids } }) },
       { projection: { conversationId: 1 } }).limit(501).toArray();
     if (rows.length > 500) throw Error('Queue capacity');
@@ -58,13 +58,15 @@ export function operations({ db, tenantId, demo, secret, detail, now }) {
     return { ...operatorView(row, key), status: row.status, decision: row.decision, revision: row.revision,
       timeline: row.timeline, mine: owner === row.operatorId, assigned: !!row.operatorId };
   }
-  async function cohort() {
+  async function cohort(window) {
     const cases = new Map();
-    const events = await db.collection('ndrEvents').find({ tenantId }).sort({ attempted_at: 1, ndr_id: 1 }).limit(501).toArray();
+    const range = window ? { attempted_at: { $gte: new Date(window.start - 86400000).toISOString(),
+      $lt: new Date(window.end + 86400000).toISOString() } } : {};
+    const events = await db.collection('ndrEvents').find({ tenantId, ...range }).sort({ attempted_at: 1, ndr_id: 1 }).limit(501).toArray();
     if (events.length > 500) throw Error('Queue capacity');
-    for (const e of events) cases.set(e.ndr_id, { attemptedAt: e.attempted_at, reason: e.reason_code,
+    for (const e of events) cases.set(e.ndr_id, { ndrId: e.ndr_id, attemptedAt: e.attempted_at, reason: e.reason_code,
       shipment: e.shipmentStatus, resolved: e.status === 'resolved', key: alias(`event:${e.ndr_id}`) });
-    for (const id of await active()) {
+    for (const id of await active(!!window)) {
       const row = await detail(id);
       if (!row) continue;
       const event = cases.get(row.ndrId);

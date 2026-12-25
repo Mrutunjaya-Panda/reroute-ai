@@ -1,5 +1,7 @@
 import { allocate } from '../demo/allocation.js';
 import { evidenceFor, operations } from '../db/operations.js';
+import { metrics } from './metrics.js';
+import { dateWindow } from '../db/metrics.js';
 import { isStopCommand } from '../policies/stop.js';
 
 export function confirmedIntent(intent) {
@@ -12,7 +14,7 @@ export function confirmedIntent(intent) {
 }
 
 const actionName = { reattempt: 'REATTEMPT', rto: 'RTO', 'payment-mode': 'PREPAID' };
-export function browserServices({ connection, tenantId, inventory, engine, read, limit, now, secret }) {
+export function browserServices({ connection, tenantId, inventory, engine, read, limit, now, secret, meter, prices }) {
   async function lookup(conversationId) {
     const doc = await connection.db.collection('conversations').findOne({ tenantId, conversationId,
       source: inventory ? 'sandbox' : 'official' });
@@ -39,7 +41,11 @@ export function browserServices({ connection, tenantId, inventory, engine, read,
       messages: await bound.repo.readMessages(conversationId) };
   }
   const ops = operations({ db: connection.db, tenantId, demo: !!inventory, secret, detail, now });
-  const operator = { ...ops, detail, async takeover(id, args) {
+  const operator = { ...ops, detail, async metrics(query) {
+    const window = dateWindow(query, now());
+    if (!window) return null;
+    return metrics(await ops.cohort(window), window, await meter.totals(window), prices);
+  }, async takeover(id, args) {
     const bound = await lookup(id);
     return bound?.api.takeover(bound.scope, id, args);
   }, async reply(id, args) {
