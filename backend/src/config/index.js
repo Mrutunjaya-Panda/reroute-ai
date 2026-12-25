@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { loadTmsConfig } from './tms.js';
 import { loadGeminiConfig } from './gemini.js';
 import { loadConversationConfig } from './conversation.js';
+import { loadBrowserConfig } from './browser.js';
 
 const CONFIG_KEYS = Object.freeze([
   'NODE_ENV',
@@ -125,6 +126,7 @@ export function loadConfig(env = process.env) {
     tms: { value: loadTmsConfig(source) },
     gemini: { value: loadGeminiConfig(source) },
     conversation: { value: loadConversationConfig(source) },
+    browser: { value: loadBrowserConfig(source) },
   });
   return Object.freeze(parsed.data);
 }
