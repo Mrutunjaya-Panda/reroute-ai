@@ -25,7 +25,8 @@ function violations(file, source) {
       source.match(/fetchImpl\s*\(/g)?.length !== 1)) errors.push('host');
   if (/\/v1\/tenants|\bprovisionTenant\b/.test(source) ||
       (file !== 'db/identity.js' && /tenants\.insert/.test(source))) errors.push('provisioning');
-  if (/\.model\s*\(|\.models\b|\.findById|\.deleteMany|\.updateMany|\.estimatedDocumentCount/.test(source)) errors.push('model');
+  if (/\.model\s*\(|(?<!ai)\.models\b|\.findById|\.deleteMany|\.updateMany|\.estimatedDocumentCount/.test(source) &&
+      !(file === 'ai/gemini.js' && /\.models\.generateContent/.test(source))) errors.push('model');
   if (!/^db\/(actions|budget|conversations|jobs|identity|ndr|timeline)\.js$/.test(file) && file !== 'actions/dispatch.js' &&
       /\.collection\s*\(/.test(source)) errors.push('collection');
   if (!runtime && /\bcreateTmsAdapter\s*\(/.test(source) && !adapter) errors.push('composition');

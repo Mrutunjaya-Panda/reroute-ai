@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 
 const reference = z.string().regex(/^[\w:-]{1,160}$/);
-const type = z.enum(['sync', 'retry', 'optOut', 'reconcile']);
+const type = z.enum(['sync', 'retry', 'optOut', 'reconcile', 'reminder', 'handoff']);
 const input = z.strictObject({
   jobType: type, deduplicationKey: reference, payload: z.strictObject({ ref: reference }),
   dueAt: z.date(), maxAttempts: z.number().int().min(1).max(5).default(5),
@@ -58,7 +58,29 @@ export function createJobs({ connection, tenantFor, now = Date.now, leaseMs = 30
     }, [{ $set: { updatedAt: at, ...changes(at) } }], { ...after, session });
   }
 
-  return Object.freeze({ ensureIndexes, enqueue, claim, leaseMs,
+  async function cancelByRef(scope, ref, types = ['reminder', 'handoff']) {
+    const tenantId = tenant(scope);
+    const parsedRef = reference.parse(ref);
+    const parsedTypes = z.array(type).parse(types);
+    const pending = await rows.find({
+      tenantId,
+      jobType: { $in: parsedTypes },
+      'payload.ref': parsedRef,
+      status: 'pending',
+    }).toArray();
+    let cancelled = 0;
+    const at = date();
+    for (const row of pending) {
+      const res = await rows.updateOne(
+        { tenantId, _id: row._id, status: 'pending' },
+        { $set: { status: 'cancelled', updatedAt: at } }
+      );
+      if (res.modifiedCount === 1) cancelled += 1;
+    }
+    return cancelled;
+  }
+
+  return Object.freeze({ ensureIndexes, enqueue, claim, cancelByRef, leaseMs,
     renew: (scope, job, session) => advance(scope, job, at => ({ leaseUntil: until(at) }), session),
     complete: (scope, job, session) => advance(scope, job, () => ({ ...release, status: 'completed' }), session),
     cancel: (scope, job) => advance(scope, job, () => ({ ...release, status: 'cancelled' })),

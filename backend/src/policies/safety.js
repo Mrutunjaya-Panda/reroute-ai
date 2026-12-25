@@ -1,0 +1,43 @@
+import { renderTemplate } from '../conversation/templates.js';
+
+const BANNED_PATTERNS = [
+  /\b(?:full|instant|guaranteed)?\s*refund\b/i,
+  /\b(?:discount|cashback|coupon|compensation)\b/i,
+  /\bfree\s+delivery\b/i,
+  /\b(?:muft|free)\s+shipping\b/i,
+  /\b(?:undo|revert|cancel)\s+(?:already\s+)?dispatched\b/i,
+  /रिफंड|मुफ़्त\s+डिलीवरी|छूट/,
+  /பணம்\s+திரும்ப|இலவச\s+டெலிவரி|தள்ளுபடி/,
+];
+
+const ABUSE_RE = /\b(?:idiot|stupid|scam|fraud|cheat|bastard|fuck|shit)\b/i;
+const OFF_TOPIC_RE = /\b(?:weather|cricket|movie|recipe|joke|stock\s+price)\b/i;
+
+export function scanViolations(text = '') {
+  if (typeof text !== 'string' || !text) return [];
+  const hits = [];
+  for (const re of BANNED_PATTERNS) {
+    if (re.test(text)) hits.push(re.source);
+  }
+  return hits;
+}
+
+export function assertSafeReply(text, language = 'en') {
+  if (scanViolations(text).length > 0) {
+    return renderTemplate('clarification', language);
+  }
+  return text;
+}
+
+export function classifySafetyInput(text = '') {
+  if (typeof text !== 'string' || !text.trim()) {
+    return { safe: true, category: 'ok' };
+  }
+  if (ABUSE_RE.test(text)) {
+    return { safe: false, category: 'abuse' };
+  }
+  if (OFF_TOPIC_RE.test(text)) {
+    return { safe: false, category: 'off_topic' };
+  }
+  return { safe: true, category: 'ok' };
+}
