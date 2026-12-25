@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { safeText } from '../browser/input.js';
 import { selectInitialLanguage, switchLanguage } from './language.js';
 import { renderTemplate } from './templates.js';
 import { STATES, applyCorrection, createInitialState, transitionState } from './state.js';
@@ -15,6 +16,7 @@ export function createOrchestrator({
   nlu,
   dispatch,
   jobs = null,
+  jobScope,
   conversationConfig = { reminderDelayMs: 600000, handoffDelayMs: 600000 },
   version = 1,
   now = Date.now,
@@ -28,7 +30,7 @@ export function createOrchestrator({
 
   async function init(scope, { awb, ndrId = null, mode = 'sandbox', signal } = {}) {
     const repo = conversations.scoped(scope);
-    const ctx = await contextLoader.load({ awb, ndrId, deadlineMs, signal });
+    const ctx = await contextLoader.load({ awb, ndrId, deadlineMs: now() + deadlineMs, signal });
 
     const existing = await repo.findActive({ awb: ctx.awb, ndrId: ctx.ndrId });
     if (existing) {
@@ -70,12 +72,20 @@ export function createOrchestrator({
       await repo.appendMessage(conversationId, { role: 'assistant', text, at: now() });
     }
 
+    if (jobScope) await scheduleSilenceReminder(scope, conversationId);
     return { conversationId, reused: false, messages };
   }
 
-  async function turn(scope, { conversationId, text = '', addressDraft = null, serviceabilityEvidence = null, signal } = {}) {
-    const repo = conversations.scoped(scope);
+  async function turn(scope, { conversationId, text = '', requestId, addressDraft = null, serviceabilityEvidence = null, signal } = {}) {
+    const base = conversations.scoped(scope);
     const owner = randomUUID();
+    const end = now() + deadlineMs;
+    const repo = { ...base,
+      saveState: (id, state, seq) => base.saveState(id, state, seq, owner),
+      appendMessage: async (id, msg, opts) => {
+        const saved = await base.appendMessage(id, msg, { owner, ...opts });
+        if (saved === false) throw Error('Publication fenced');
+      } };
     const acquired = await repo.acquireTurn(conversationId, owner, deadlineMs);
     if (!acquired) {
       throw new Error('Conversation turn busy');
@@ -88,14 +98,14 @@ export function createOrchestrator({
       let state = loaded.state;
       let stateSeq = loaded.stateSeq;
 
-      await repo.appendMessage(conversationId, { role: 'customer', text, at: now() });
+      await repo.appendMessage(conversationId, { role: 'customer', text, at: now() }, { requestId });
 
-      if (loaded.suppressed || state.suppressed || loaded.takeover || state.takeover) {
+      if (loaded.suppressed || state.suppressed || (!isStopCommand(text) && (loaded.takeover || state.takeover || state.confirmed))) {
         return { conversationId, messages: [] };
       }
 
       if (jobs?.cancelByRef) {
-        await jobs.cancelByRef(scope, conversationId, ['reminder', 'handoff']);
+        await jobs.cancelByRef(jobScope ?? scope, conversationId, ['reminder', 'handoff']);
       }
 
       // 1. Deterministic STOP override
@@ -113,14 +123,14 @@ export function createOrchestrator({
             confirmationId,
             version,
             intent: stopDecision.intent,
-            deadlineMs,
+            awb: state.context.awb, deadlineMs: end,
             signal,
           });
         }
 
-        const messages = stopDecision.ack ? [safeReply('stop_ack', state.language)] : [];
+        const messages = !loaded.takeover && stopDecision.ack ? [safeReply('stop_ack', state.language)] : [];
         for (const msg of messages) {
-          await repo.appendMessage(conversationId, { role: 'assistant', text: msg, at: now() });
+          await repo.appendMessage(conversationId, { role: 'assistant', text: msg, at: now() }, { ack: true });
         }
         return { conversationId, messages };
       }
@@ -147,6 +157,10 @@ export function createOrchestrator({
         signal,
       });
       const decision = nluRes.decision;
+      if ((await repo.load(conversationId))?.takeover) return { conversationId, messages: [] };
+      if (state.step === STATES.LANGUAGE_CHOICE && decision.intent !== 'SWITCH_LANGUAGE') {
+        state = transitionState(state, STATES.CAPTURE, { trusted: true });
+      }
 
       if (decision.intent === 'SWITCH_LANGUAGE' && decision.language) {
         const nextLang = switchLanguage({ current: state.language, explicit: decision.language });
@@ -170,7 +184,7 @@ export function createOrchestrator({
           confirmationId,
           version,
           intent: state.pendingAction,
-          deadlineMs,
+          awb: state.context.awb, deadlineMs: end,
           signal,
         });
 
@@ -294,6 +308,11 @@ export function createOrchestrator({
       const msg = safeReply('clarification', state.language);
       await repo.appendMessage(conversationId, { role: 'assistant', text: msg, at: now() });
       return { conversationId, messages: [msg] };
+    } catch (error) {
+      if (error.message === 'Publication fenced' || (await repo.load(conversationId))?.takeover && !isStopCommand(text)) {
+        return { conversationId, messages: [] };
+      }
+      throw error;
     } finally {
       await repo.releaseTurn(conversationId, owner);
     }
@@ -307,7 +326,9 @@ export function createOrchestrator({
       return false;
     }
     const dueAt = new Date(now() + conversationConfig.reminderDelayMs);
-    return jobs.enqueue(scope, {
+    if (jobScope) await jobs.enqueue(jobScope, { jobType: 'handoff', deduplicationKey: `handoff:${conversationId}`,
+      payload: { ref: conversationId }, dueAt: new Date(+dueAt + conversationConfig.handoffDelayMs) });
+    return jobs.enqueue(jobScope ?? scope, {
       jobType: 'reminder',
       deduplicationKey: `rem:${conversationId}`,
       payload: { ref: conversationId },
@@ -315,43 +336,41 @@ export function createOrchestrator({
     });
   }
 
-  async function handleReminderJob(scope, job) {
+  async function handleReminderJob(scope, job, { guard } = {}) {
     const conversationId = job?.payload?.ref;
     const repo = conversations.scoped(scope);
     const loaded = await repo.load(conversationId);
     if (!loaded || loaded.suppressed || loaded.takeover || loaded.state.reminderSent || loaded.state.confirmed) {
-      return { status: 'cancelled' };
+      return { action: 'complete' };
     }
     const msg = safeReply('reminder', loaded.state.language);
-    await repo.appendMessage(conversationId, { role: 'assistant', text: msg, at: now() });
+    if (+job.dueAt + conversationConfig.handoffDelayMs <= now()) return { action: 'complete' };
+    if (!await repo.appendMessage(conversationId, { role: 'assistant', text: msg, at: now() }, { guard, reminder: true })) return { action: 'complete' };
     if (deliverySink) await deliverySink({ conversationId, type: 'reminder', text: msg });
 
-    const nextState = { ...loaded.state, reminderSent: true };
-    await repo.saveState(conversationId, nextState, loaded.stateSeq);
-
-    if (jobs?.enqueue) {
-      await jobs.enqueue(scope, {
-        jobType: 'handoff',
-        deduplicationKey: `handoff:${conversationId}`,
-        payload: { ref: conversationId },
-        dueAt: new Date(now() + conversationConfig.handoffDelayMs),
-      });
-    }
-    return { status: 'completed' };
+    return { action: 'complete' };
   }
 
-  async function takeover(scope, conversationId, { operatorMessage = null } = {}) {
+  async function handleHandoffJob(scope, job, { guard }) {
+    await conversations.scoped(scope).markTakeover(job.payload.ref, true, { guard,
+      cancel: session => jobs.cancelByRef(jobScope, job.payload.ref, ['reminder'], session) });
+    return { action: 'complete' };
+  }
+
+  async function takeover(scope, conversationId, { operatorId } = {}) {
     const repo = conversations.scoped(scope);
     const loaded = await repo.load(conversationId);
     if (!loaded) throw new Error('Conversation not found');
-    if (jobs?.cancelByRef) {
-      await jobs.cancelByRef(scope, conversationId, ['reminder', 'handoff']);
-    }
-    await repo.markTakeover(conversationId, true);
-    if (operatorMessage) {
-      await repo.appendMessage(conversationId, { role: 'operator', text: operatorMessage, at: now() });
-    }
+    if (jobScope && !operatorId) throw Error('Operator required');
+    if (!await repo.markTakeover(conversationId, true, { operatorId,
+      cancel: session => jobs?.cancelByRef(jobScope ?? scope, conversationId, ['reminder', 'handoff'], session) }) &&
+      loaded.operatorId !== operatorId) throw Error('Owner conflict');
     return { conversationId, takeover: true };
+  }
+
+  async function reply(scope, conversationId, { operatorId, requestId, text }) {
+    if (!safeText(text) || !classifySafetyInput(text).safe) return false;
+    return conversations.scoped(scope).appendMessage(conversationId, { role: 'operator', text, at: now() }, { operatorId, requestId });
   }
 
   return Object.freeze({
@@ -359,6 +378,7 @@ export function createOrchestrator({
     turn,
     scheduleSilenceReminder,
     handleReminderJob,
+    handleHandoffJob, reply,
     takeover,
   });
 }

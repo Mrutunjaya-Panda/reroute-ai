@@ -58,26 +58,17 @@ export function createJobs({ connection, tenantFor, now = Date.now, leaseMs = 30
     }, [{ $set: { updatedAt: at, ...changes(at) } }], { ...after, session });
   }
 
-  async function cancelByRef(scope, ref, types = ['reminder', 'handoff']) {
+  async function cancelByRef(scope, ref, types = ['reminder', 'handoff'], session) {
     const tenantId = tenant(scope);
     const parsedRef = reference.parse(ref);
     const parsedTypes = z.array(type).parse(types);
-    const pending = await rows.find({
+    const result = await rows.updateMany({
       tenantId,
       jobType: { $in: parsedTypes },
       'payload.ref': parsedRef,
-      status: 'pending',
-    }).toArray();
-    let cancelled = 0;
-    const at = date();
-    for (const row of pending) {
-      const res = await rows.updateOne(
-        { tenantId, _id: row._id, status: 'pending' },
-        { $set: { status: 'cancelled', updatedAt: at } }
-      );
-      if (res.modifiedCount === 1) cancelled += 1;
-    }
-    return cancelled;
+      status: { $in: ['pending', 'running'] },
+    }, { $set: { ...release, status: 'cancelled', updatedAt: date() } }, { session });
+    return result.modifiedCount;
   }
 
   return Object.freeze({ ensureIndexes, enqueue, claim, cancelByRef, leaseMs,

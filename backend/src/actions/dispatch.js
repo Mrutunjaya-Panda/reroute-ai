@@ -34,7 +34,7 @@ export function createDispatch({ connection, tenantFor, actions, eligible, now =
         tenantFor(jobScope, 'jobs', 'write') !== tenantId) throw Error('Scope mismatch');
     // Only the evidence and lifecycle metadata omitted by the public action view.
     const inspect = _id => rows.findOne({ tenantId, _id }, { projection: {
-      status: 1, dueAt: 1, leaseUntil: 1, baseline: 1, linkPresent: 1, attempts: 1,
+      status: 1, dueAt: 1, leaseUntil: 1, baseline: 1, linkPresent: 1, attempts: 1, confirmationId: 1,
     } });
 
     async function process(actionId, { deadlineMs, signal, guard = () => true, final = false }) {
@@ -62,6 +62,11 @@ export function createDispatch({ connection, tenantFor, actions, eligible, now =
       async function allowed() {
         if (!await guard() || signal?.aborted) return false;
         if (!stop && await eligible({ tenantId, actionId, awb, operation }) !== true) return false;
+        if (!stop && current.confirmationId?.startsWith('confirm:')) {
+          const conversationId = current.confirmationId.split(':')[1];
+          if (!await connection.db.collection('conversations').findOne({ tenantId, conversationId,
+            takeover: false, suppressed: false, step: 'DISPATCH' })) return false;
+        }
         if (operation === 'reattempt' && !validateIntent({ operation, confirmed: true, date: body.date, slot: body.slot },
           { now: () => new Date(now()) }).ok) return false;
         return now() < deadlineMs;
