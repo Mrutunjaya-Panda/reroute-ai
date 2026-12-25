@@ -28,10 +28,54 @@ function fixture(connection) {
     return Response.json(state);
   });
   return { remote, fetchImpl,
+    recover: (client = connection, overrides) => smoke(['--recover-read'], { ...env,
+      SMOKE_RECOVERY_ATTESTATION: 'exclusive-same-binding-one-list-200-items-failure-zero-posts', ...overrides },
+    { connection: client, fetchImpl }),
     read: overrides => smoke(['--live-read'], { ...env, ...overrides }, { connection, fetchImpl }),
     write: (client = connection, overrides) => smoke(['--live-write'],
       { ...env, SMOKE_APPROVAL: 'confirm-one-reattempt', ...overrides }, { connection: client, fetchImpl }) };
 }
+
+async function legacyFailure(a) {
+  const f = fixture(a);
+  f.fetchImpl.mockResolvedValueOnce(Response.json({ data: [] }));
+  expect(await f.read()).toEqual({ category: 'stopped', attempts: 1, posts: 0 });
+  expect((await f.recover()).attempts).toBe(0); // current sessions never qualify
+  // Model the pre-fix phase name in this disposable fixture only.
+  await a.db.collection('smokeGuard').updateOne({ phase: 'preflight' }, { $set: { phase: 'reading' } });
+  return f;
+}
+
+it('reserves one attested recovery across clients and counts the original GET', () => withMongo(async (a,b) => {
+  const { recover, read, write, fetchImpl } = await legacyFailure(a);
+  for (const override of [{ SMOKE_RECOVERY_ATTESTATION: '' }, { SMOKE_AWB: 'other' }, { DEMO_TMS_API_KEY: 'other' }]) {
+    expect((await recover(b, override)).attempts).toBe(0);
+  }
+  const results = await Promise.all([recover(a), recover(b)]);
+  expect(results).toContainEqual({ category: 'target-validated', attempts: 5, posts: 0 });
+  expect(fetchImpl).toHaveBeenCalledTimes(6);
+  expect((await recover()).attempts).toBe(0);
+  expect((await write(b)).category).toBe('verified');
+  for (const run of [read, recover, write]) expect((await run()).attempts).toBe(0);
+  expect(fetchImpl).toHaveBeenCalledTimes(10);
+  expect(fetchImpl.mock.calls.filter(([,o]) => o.method === 'POST')).toHaveLength(1);
+  expect(await a.db.collection('smokeGuard').findOne()).toMatchObject({ phase: 'spent', reserved: 10, postReserved: true });
+}));
+
+it('burns recovery even on another failed bootstrap', () => withMongo(async a => {
+  const { recover, write, fetchImpl } = await legacyFailure(a);
+  fetchImpl.mockResolvedValueOnce(Response.json({ data: [] }));
+  expect((await recover()).attempts).toBe(1);
+  expect((await recover()).attempts).toBe(0);
+  expect((await write()).attempts).toBe(0);
+}));
+
+it.each(['tenants', 'tms_credentials', 'actions', 'smokeGuard'])('rejects prior state in %s', name => withMongo(async a => {
+  const { recover } = await legacyFailure(a);
+  if (name === 'smokeGuard') await a.db.collection(name).updateOne({}, { $set: { postReserved: true } });
+  else await a.db.collection(name).insertOne({});
+  expect((await recover()).attempts).toBe(0);
+}));
 
 it('defaults offline and rejects incomplete or unapproved sessions before transport', () => withMongo(async a => {
   const { read, write, fetchImpl } = fixture(a);

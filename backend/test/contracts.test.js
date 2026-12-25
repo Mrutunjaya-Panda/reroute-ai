@@ -18,6 +18,15 @@ it.each([
   expect(decodeResponse(input, 200, json)).toEqual({ ok: true, data: expected });
 });
 
+it.each([[open, last], [find, lookup]])('validates and discards opaque items for %j', (input, response) => {
+  const decode = item => decodeResponse(input, 200, { ...response,
+    data: [{ ...response.data[0], items: ['text', item] }] });
+  expect(decode({ name: 'CANARY', quantity: 2 })).toEqual({ ok: true, data: { ...response,
+    data: [{ ...response.data[0], items: ['text'] }] } });
+  for (const item of [{}, [], null, false, 1, ' ', { name: ' ' }, { nested: {} }, { qty: Infinity },
+    { constructor: 'x' }, { ['__proto__']: 'x' }, { '$key': 1 }]) expect(decode(item)).toEqual(malformed);
+});
+
 it('checks continuation metadata', () => {
   const first = { ...last, total: 51, next_page: 2, data: Array.from({ length: 50 }, (_, i) => ({ ...event, ndr_id: `N${i}` })) };
   expect(decodeResponse(open, 200, first).data).toEqual(first);

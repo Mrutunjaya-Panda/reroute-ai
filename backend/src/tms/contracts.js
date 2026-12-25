@@ -9,11 +9,19 @@ const address = z.strictObject({ line1: text, landmark: text, city: text, pincod
 const existingAddress = z.object({ ...address.shape, landmark: z.string().nullish(), city: z.string().nullable() });
 const payment = z.enum(['COD', 'PREPAID', 'PREPAID_PENDING']);
 const common = { awb, brand: text, payment_mode: payment, cod_amount: z.number().nonnegative(), address: existingAddress };
+// Object items are opaque. Accept only nonempty flat records and keep no fields.
+const itemObject = z.custom(value => {
+  if (!value || typeof value !== 'object' || Object.getPrototypeOf(value) !== Object.prototype) return false;
+  const fields = Object.entries(value);
+  return fields.length > 0 && fields.every(([key, field]) =>
+    /^[A-Za-z][A-Za-z0-9_-]*$/.test(key) && !['constructor', 'prototype'].includes(key)
+    && (typeof field === 'string' ? field.trim().length > 0 : Number.isFinite(field) || typeof field === 'boolean'));
+}).transform(() => null);
 const event = z.object({
   ...common, ndr_id: text, attempt_no: z.int().positive(), attempted_at: timestamp,
   reason_code: z.enum(['CUSTOMER_NOT_REACHABLE', 'ADDRESS_ISSUE', 'FUTURE_DELIVERY_REQUESTED', 'CUSTOMER_REFUSED', 'COD_NOT_READY']),
   courier_remark: z.string(), customer: z.object({ name: text, phone: text, preferred_language: text.nullable() }),
-  items: z.array(text),
+  items: z.array(z.union([text, itemObject])).transform(items => items.filter(item => item !== null)),
 });
 const page = z.int().positive();
 const list = z.object({ data: z.array(event).max(50), page, per_page: z.literal(50), total: z.int().nonnegative(), next_page: page.nullable() })

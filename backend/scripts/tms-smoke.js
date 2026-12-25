@@ -14,7 +14,7 @@ function check(ok) { if (!ok) throw Error('Stopped'); }
 
 // Compose only the synchronous runtime services. Starting the server runtime
 // would unconditionally wake its runner, including on a Mongo reconnect.
-async function session(connection, config, fetchImpl, target, write, counts) {
+async function session(connection, config, fetchImpl, target, write, recover, counts) {
   const { awb, missing, pincode, intent } = target;
   const sign = value => createHmac('sha256', config.fingerprintKey).update(JSON.stringify(value)).digest('hex');
   const binding = sign([target, config.demoApiKey, config.encryptionKey]);
@@ -24,11 +24,24 @@ async function session(connection, config, fetchImpl, target, write, counts) {
   // or rolls back on failure. Only one process can consume each stage.
   let approved;
   if (write) {
-    approved = await guard.findOneAndUpdate({ _id, binding, phase: 'ready' },
-      { $set: { phase: 'spent', reserved: 9, postReserved: true } }, { includeResultMetadata: false });
+    approved = await guard.findOneAndUpdate({ _id, binding, phase: 'ready', postReserved: { $exists: false },
+      $or: [{ reserved: 5, recovered: { $exists: false } }, { reserved: 6, recovered: true }] },
+      { $set: { phase: 'spent', postReserved: true }, $inc: { reserved: 4 } }, { includeResultMetadata: false });
     check(approved);
+  } else if (recover) {
+    // Only the legacy four-field guard is eligible. Its failure cause and
+    // completed attempt count were not stored, so require owner attestation.
+    await connection.transaction(async session => {
+      const claim = await guard.updateOne({ _id, binding, phase: 'reading', reserved: 5,
+        $expr: { $eq: [{ $size: { $objectToArray: '$$ROOT' } }, 4] } },
+      { $set: { phase: 'recovering', recovered: true, reserved: 6 } }, { session });
+      check(claim.modifiedCount === 1);
+      for (const name of ['tenants', 'tms_credentials', 'actions']) {
+        check(!await connection.db.collection(name).findOne({}, { session, projection: { _id: 1 } }));
+      }
+    }, { readConcern: { level: 'snapshot' }, writeConcern: { w: 'majority', j: true } });
   } else {
-    await guard.insertOne({ _id, binding, phase: 'reading', reserved: 5 });
+    await guard.insertOne({ _id, binding, phase: 'preflight', reserved: 5 });
   }
 
   const { tenantFor, workerScope } = createScopeBoundary({ demoTenantId: 'unused', resolveWorker: claim => claim });
@@ -63,7 +76,7 @@ async function session(connection, config, fetchImpl, target, write, counts) {
     check(pin.ok && pin.data.valid && pin.data.serviceable);
     const absent = await read({ operation: 'shipment', awb: missing });
     check(absent.status === 404 && absent.code === 'NOT_FOUND' && counts.attempts === 5);
-    const update = await guard.updateOne({ _id, binding, phase: 'reading' },
+    const update = await guard.updateOne({ _id, binding, phase: recover ? 'recovering' : 'preflight' },
       { $set: { phase: 'ready', baseline: sign([tenantId, row]) } });
     check(update.modifiedCount === 1);
     return 'target-validated';
@@ -94,7 +107,9 @@ export async function smoke(args, env, { connection, fetchImpl = globalThis.fetc
   let category = 'stopped';
   try {
     const write = args[0] === '--live-write';
-    check(args.length === 1 && (write || args[0] === '--live-read'));
+    const recover = args[0] === '--recover-read';
+    check(args.length === 1 && (write || recover || args[0] === '--live-read'));
+    if (recover) check(env.SMOKE_RECOVERY_ATTESTATION === 'exclusive-same-binding-one-list-200-items-failure-zero-posts');
     check(env.SMOKE_APPROVAL === (write ? 'confirm-one-reattempt' : 'read-only'));
     const { SMOKE_AWB: awb, SMOKE_MISSING_AWB: missing, SMOKE_PIN: pincode } = env;
     const intent = { operation: 'reattempt', confirmed: true, date: env.SMOKE_DATE, slot: env.SMOKE_SLOT };
@@ -106,7 +121,7 @@ export async function smoke(args, env, { connection, fetchImpl = globalThis.fetc
       owned = mongoose.createConnection(env.SMOKE_MONGODB_URI, { dbName: 'reroute_phase2_smoke', serverSelectionTimeoutMS: 5000 });
       connection = await owned.asPromise();
     }
-    category = await session(connection, config, fetchImpl, { awb, missing, pincode, intent }, write, counts);
+    category = await session(connection, config, fetchImpl, { awb, missing, pincode, intent }, write, recover, counts);
   } catch { category = 'stopped'; }
   finally { try { await owned?.close(); } catch { category = 'stopped'; } }
   return { category, ...counts };
