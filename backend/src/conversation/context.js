@@ -31,7 +31,7 @@ export function createContextLoader(readTms) {
         : Array.isArray(lookupRes) ? lookupRes : [];
 
     const event = ndrId
-      ? events.find((e) => e?.ndr_id === ndrId || e?.ndrId === ndrId)
+      ? events.find(e => e?.ndr_id === ndrId || e?.ndrId === ndrId)
       : events[0];
 
     if (!event) {

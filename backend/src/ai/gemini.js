@@ -52,9 +52,9 @@ export function createGeminiAdapter({
           model: config.model,
           contents: JSON.stringify(envelope),
           config: {
+            systemInstruction: "Classify the delivery utterance into strict JSON with keys: intent ('RESCHEDULE'|'CONFIRM'|'REJECT_OR_CORRECT'|'SWITCH_LANGUAGE'|'CANCEL_ORDER'|'HUMAN_HANDOFF'|'CLARIFY'|'OFF_TOPIC'), optional language ('en'|'hinglish'|'hi'|'ta'), optional confirmation (boolean), optional selectedOption (1-10), optional date ('YYYY-MM-DD'), optional slot ('morning'|'afternoon'|'evening'). No other keys.",
             responseMimeType: 'application/json',
             temperature: 0,
-            thinkingConfig: { thinkingBudget: 0 },
           },
         });
 
