@@ -19,7 +19,8 @@ export async function setup(connection, lost = false, copies = 1, clock = Date.n
   const posts = [];
   const fetchImpl = async (url, { method, headers, body }) => {
     if (headers.Authorization !== 'Bearer synthetic') throw Error('Wrong key');
-    if (url.includes('560001') || url.includes('600001')) return Response.json({ valid: true, serviceable: true });
+    const pincode = url.match(/560001|600001/)?.[0];
+    if (pincode) return Response.json({ pincode, valid: true, serviceable: pincode === '560001' });
     const row = data.find(d => url.match(/DEMO\d+/)?.[0] === d.awb);
     if (!row) return Response.json({ data, total: data.length, page: 1, per_page: 50, next_page: null });
     if (url.includes('?awb=')) return Response.json({ ...lookup, data: [{ ...row, status: 'open' }] });

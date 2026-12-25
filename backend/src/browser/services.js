@@ -14,6 +14,11 @@ export function confirmedIntent(intent) {
 }
 
 const actionName = { reattempt: 'REATTEMPT', rto: 'RTO', 'payment-mode': 'PREPAID' };
+// Only exact synthetic phrases, after safety/STOP checks. Keep the customer's
+// original script in history. Never turn partial matches into confirmations.
+const phrases = new Map([['हाँ','yes'],['ஆம்','yes'],['नहीं','no'],['வேண்டாம்','no'],
+  ['कल सुबह','tomorrow morning'],['நாளை காலை','tomorrow morning'],['आज शाम','today evening'],['இன்று மாலை','today evening']]);
+export const sandboxNlu = nlu => ({ interpret: args => nlu.interpret({ ...args, text: phrases.get(args.text.trim()) ?? args.text }) });
 export function browserServices({ connection, tenantId, inventory, engine, read, limit, now, secret, meter, prices }) {
   async function lookup(conversationId) {
     const doc = await connection.db.collection('conversations').findOne({ tenantId, conversationId,

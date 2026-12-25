@@ -1,204 +1,146 @@
-import { useEffect, useState } from 'react';
-import { apiFetch } from '../api.js';
+import { useEffect, useRef, useState } from 'react';
+import { api, problem } from '../api.js';
+import { useLive } from '../useLive.js';
+import { Brand } from './Landing.jsx';
+import { alias, Banner, Composer, Fresh, languages, reasons, Thread, time } from './Chat.jsx';
 
-export default function Ops({ navigate }) {
-  const [session, setSession] = useState({ authenticated: false, role: null, csrfToken: '' });
-  const [username, setUsername] = useState('');
-  const [password, setPassword] = useState('');
-  const [tab, setTab] = useState('overview');
-  const [overview, setOverview] = useState(null);
-  const [conversations, setConversations] = useState([]);
-  const [evalReport, setEvalReport] = useState(null);
-  const [error, setError] = useState('');
+const stamp=at=>at ? new Date(at).toLocaleDateString('en-IN',{timeZone:'Asia/Kolkata',day:'numeric',month:'short'})+' · '+time(at) : 'Not recorded';
+const statuses=['AUTOMATED','WAITING','HUMAN','STOPPED','PENDING','SUBMITTED','ACKNOWLEDGED','RETRY','VERIFIED','FAILED','UNCERTAIN','REQUIRES_HUMAN','RESOLVED'];
+const title=code=>code?.toLowerCase().replaceAll('_',' ') || 'Not recorded';
 
-  async function refreshSession() {
-    const s = await apiFetch('/api/ops/session');
-    setSession(s);
-    if (s.authenticated) {
-      const [ov, convs] = await Promise.all([
-        apiFetch('/api/ops/overview'),
-        apiFetch('/api/ops/conversations'),
-      ]);
-      setOverview(ov);
-      setConversations(convs.conversations ?? []);
-    }
-  }
-
-  useEffect(() => {
-    refreshSession().catch((e) => setError(e.message));
-    apiFetch('/api/ops/evaluation').then(setEvalReport).catch(() => {});
-  }, []);
-
-  async function handleLogin(e) {
-    e.preventDefault();
-    setError('');
+export default function Ops() {
+  const session=useLive('ops/session');
+  const [error,setError]=useState(''), [busy,setBusy]=useState(false);
+  const identity=session.data;
+  function reset(){session.clear();session.refresh();}
+  useEffect(()=>{
+    function restored(e){if(e.persisted) location.reload();}
+    window.addEventListener('pageshow',restored);
+    return ()=>window.removeEventListener('pageshow',restored);
+  },[]);
+  async function change(path,body={}) {
+    setError('');setBusy(true);
+    session.clear();
     try {
-      await apiFetch('/api/ops/login', {
-        method: 'POST',
-        csrfToken: session.csrfToken,
-        body: { username, password },
-      });
-      setPassword('');
-      await refreshSession();
-    } catch (err) {
-      setError(err.message);
-    }
+      const result=await api('ops/'+path,{token:identity.csrfToken,body});
+      if(path==='logout') session.refresh(); else session.update(result);
+    } catch(e){setError(e.status===401?'Sign-in failed. Check your details.':problem(e));session.refresh();}
+    finally {setBusy(false);}
   }
-
-  async function handleLogout() {
-    await apiFetch('/api/ops/logout', { method: 'POST', csrfToken: session.csrfToken });
-    setSession({ authenticated: false, role: null, csrfToken: '' });
-    await refreshSession();
-  }
-
-  async function handleTakeover(id) {
+  if(identity?.authenticated && !busy) return <Workspace key={identity.csrfToken} {...{identity,change,reset,error}}/>;
+  return <main className="gate"><Brand/><section className="panel"><p className="eyebrow">Operations console</p><h1>Sign in</h1>
+    <p>Use your assigned operator account. Customer chat stays open in its own tab.</p>
+    {error && <p role="alert">{error}</p>}
+    {!identity ? busy ? <p>Updating session…</p> : <Fresh live={session}/> : <form onSubmit={e=>{
+      e.preventDefault();const body=Object.fromEntries(new FormData(e.currentTarget));e.currentTarget.reset();change('login',body);
+    }}><label>Username<input name="username" required autoComplete="username"/></label>
+      <label>Password<input name="password" type="password" required autoComplete="current-password"/></label>
+      <button disabled={busy||!identity.csrfToken} className="primary">Sign in</button></form>}
+  </section></main>;
+}
+function Workspace({identity,change,reset,error}) {
+  const [tab,setTab]=useState('Inbox');
+  return <main className="workspace"><header><Brand/><nav>{['Inbox','Queue','Metrics','Evaluation'].map(t=>
+    <button key={t} aria-pressed={tab===t} onClick={()=>setTab(t)}>{t}</button>)}</nav>
+    <span className="badge">{identity.role==='DEMO_OPERATOR'?'Sandbox':'Private'}</span>
+    {identity.tenants.length>1 && <select aria-label="Workspace" value={identity.tenant} onChange={e=>change('tenant',{tenant:e.target.value})}>
+      {identity.tenants.map(t=><option key={t}>{t}</option>)}</select>}
+    <button className="plain" onClick={()=>change('logout')}>Sign out</button></header>
+    {error && <p role="alert">{error}</p>}
+    {tab==='Metrics'?<Metrics reset={reset}/>:tab==='Evaluation'?<Report reset={reset}/>:<Inbox key={tab} {...{identity,reset,tab}}/>}</main>;
+}
+function Inbox({identity,reset,tab}) {
+  const [filters,set]=useState({}), [key,select]=useState('');
+  const last=useRef(null);
+  const list=useLive(`ops/${tab==='Inbox'?'conversations':'queue'}?${new URLSearchParams(filters)}`,10000,reset);
+  const health=useLive('ops/health',10000,reset);
+  const page=filters.page??1;
+  function update(next){set(next);select('');}
+  function dropdown(name,options){return <select aria-label={name} value={filters[name]??''} onChange={e=>{
+    const next={...filters,page:1};if(e.target.value) next[name]=e.target.value;else delete next[name];update(next);
+  }}><option value="">Any {name}</option>{Object.entries(options).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select>;}
+  const active=key || list.data?.items.find(r=>r.inbox)?.key;
+  return <section className={'panes '+(key?'selected':'')}>
+    <aside className="list panel"><div className="bar"><h1>{tab}</h1><span className="badge">{list.data?.total??'…'} cases</span></div>
+      <Fresh live={list}/><div className="filters">{dropdown('language',languages)}{dropdown('status',Object.fromEntries(statuses.map(s=>[s,title(s)])))}
+        {dropdown('reason',Object.fromEntries(Object.entries(reasons).map(([s,[label]])=>[s,label])))}<button onClick={()=>update({})}>Clear</button></div>
+      <small>Earliest contact deadline first</small>
+      {list.data?.items.map(r=><button className="case" disabled={!r.inbox} key={r.key} aria-pressed={active===r.key} onClick={e=>{last.current=e.currentTarget;select(r.key);}}>
+        <strong>{reasons[r.reason]?.[0]??'Delivery issue'}</strong><small>{alias(r.key)} · {languages[r.language]??'Unknown language'}</small>
+        <span className="badge">{title(r.status)}</span><small>{stamp(r.deadline)}</small>
+        {!!r.overdue && <small className="late">Overdue by {Math.ceil(r.overdue/60000)} min</small>}</button>)}
+      {list.data?.items.length===0 && <p>No matches yet. Clear filters or start a <a href="/chat" target="_blank" rel="noopener">customer chat ↗</a> and refresh.</p>}
+      {list.data && (page>1||list.data.total>20) && <div className="bar"><button disabled={page===1} onClick={()=>update({...filters,page:page-1})}>Previous</button>
+        {page}<button disabled={page*20>=list.data.total} onClick={()=>update({...filters,page:page+1})}>Next</button></div>}
+      <Health live={health}/></aside>
+    {active?<Case key={active} {...{identity,reset,list}} id={active} back={()=>{select('');requestAnimationFrame(()=>last.current?.focus());}}/>:
+      <div className="empty panel"><h2>Conversation</h2><p>Select a case with an active chat. Waiting shipments have no transcript.</p></div>}
+  </section>;
+}
+function Health({live}) {
+  const h=live.data;
+  return <details><summary>Worker health · {h?.scheduler??'Unavailable'}</summary><Fresh live={live}/>{h && <>
+    <small>Last tick {stamp(h.lastRun)} · Last success {stamp(h.lastSuccess)} · Last failure {stamp(h.lastFailure)}</small>
+    <small>Last completed sync {stamp(h.lastSync)}</small><p>{h.pending} pending · {h.failed} failed · {h.overdue} overdue · {h.retrying} retrying</p></>}</details>;
+}
+function Case({identity,reset,id,list,back}) {
+  const path='ops/conversations/'+id;
+  const live=useLive(path,3000,reset);
+  const row=live.data;
+  const [busy,setBusy]=useState(false), [error,setError]=useState('');
+  async function write(action,body={}) {
+    if(busy)return false;
+    setBusy(true);setError('');
     try {
-      await apiFetch(`/api/ops/conversations/${id}/takeover`, {
-        method: 'POST',
-        csrfToken: session.csrfToken,
-        body: { operatorMessage: 'Operator assumed control' },
-      });
-      await refreshSession();
-    } catch (err) {
-      setError(err.message);
-    }
+      const result=await api(path+'/'+action,{body,token:identity.csrfToken});
+      live.update(result);list.refresh();return true;
+    } catch(e){if([401,403].includes(e.status)) reset();else {setError(problem(e));live.refresh();}return false;}
+    finally{setBusy(false);}
   }
-
-  return (
-    <div className="min-h-screen bg-slate-950 text-slate-100">
-      <header className="border-b border-slate-800 px-6 py-4 flex items-center justify-between">
-        <div className="flex items-center gap-4">
-          <button onClick={() => navigate('/')} className="text-sm text-slate-400 hover:text-white">
-            ← Home
-          </button>
-          <h1 className="font-semibold text-lg">Operations Console</h1>
-        </div>
-        {session.authenticated && (
-          <div className="flex items-center gap-3 text-sm">
-            <span className="text-xs px-2 py-1 rounded bg-slate-800 text-emerald-400">{session.role}</span>
-            <button onClick={handleLogout} className="text-slate-400 hover:text-white">
-              Logout
-            </button>
-          </div>
-        )}
-      </header>
-
-      <main className="max-w-5xl mx-auto p-6 space-y-6">
-        <div className="flex gap-2 border-b border-slate-800 pb-3">
-          <button
-            onClick={() => setTab('overview')}
-            className={`px-3 py-1.5 rounded-lg text-sm ${tab === 'overview' ? 'bg-slate-800 text-white' : 'text-slate-400'}`}
-          >
-            Queue &amp; Recovery
-          </button>
-          <button
-            onClick={() => setTab('lab')}
-            className={`px-3 py-1.5 rounded-lg text-sm ${tab === 'lab' ? 'bg-slate-800 text-white' : 'text-slate-400'}`}
-          >
-            AI Evaluation Lab
-          </button>
-        </div>
-
-        {error && (
-          <div className="p-3 rounded-lg bg-rose-950/60 border border-rose-800 text-rose-200 text-sm">
-            {error}
-          </div>
-        )}
-
-        {tab === 'lab' && evalReport && (
-          <section className="space-y-4">
-            <div className="grid sm:grid-cols-3 gap-4">
-              <div className="p-4 rounded-xl border border-slate-800 bg-slate-900/60">
-                <p className="text-xs text-slate-400">Official Deterministic Replay</p>
-                <p className="text-2xl font-bold mt-1">
-                  {evalReport.officialDeterministic?.totalConversations ?? 0} convs
-                </p>
-              </div>
-              <div className="p-4 rounded-xl border border-slate-800 bg-slate-900/60">
-                <p className="text-xs text-slate-400">Official Gemini Attempt Rate</p>
-                <p className="text-2xl font-bold mt-1 text-emerald-400">
-                  {evalReport.officialDeterministic?.privacyGate?.geminiAttemptRate?.rate ?? 0}
-                </p>
-              </div>
-              <div className="p-4 rounded-xl border border-slate-800 bg-slate-900/60">
-                <p className="text-xs text-slate-400">Actual AI Charge (INR)</p>
-                <p className="text-2xl font-bold mt-1">₹{evalReport.officialDeterministic?.actualChargeInr ?? 0}</p>
-              </div>
-            </div>
-            <div className="p-4 rounded-xl border border-slate-800 bg-slate-900/60 space-y-2">
-              <h2 className="font-semibold text-sm">Documented Limitations</h2>
-              <ul className="list-disc list-inside text-sm text-slate-400 space-y-1">
-                {(evalReport.limitations ?? []).map((l, i) => <li key={i}>{l}</li>)}
-              </ul>
-            </div>
-          </section>
-        )}
-
-        {tab === 'overview' && !session.authenticated && (
-          <form onSubmit={handleLogin} className="max-w-sm p-6 rounded-xl border border-slate-800 bg-slate-900/60 space-y-4">
-            <h2 className="font-semibold">Operator Sign In</h2>
-            <input
-              value={username}
-              onChange={(e) => setUsername(e.target.value)}
-              placeholder="Username"
-              className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm"
-            />
-            <input
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="Password"
-              className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm"
-            />
-            <button
-              type="submit"
-              className="w-full py-2 rounded-lg bg-emerald-500 text-slate-950 font-medium text-sm hover:bg-emerald-400"
-            >
-              Sign In
-            </button>
-          </form>
-        )}
-
-        {tab === 'overview' && session.authenticated && (
-          <section className="space-y-4">
-            {overview && (
-              <div className="grid sm:grid-cols-4 gap-4">
-                {Object.entries(overview).map(([k, v]) => (
-                  <div key={k} className="p-4 rounded-xl border border-slate-800 bg-slate-900/60">
-                    <p className="text-xs text-slate-400">{k}</p>
-                    <p className="text-2xl font-bold mt-1">{String(v)}</p>
-                  </div>
-                ))}
-              </div>
-            )}
-            <div className="rounded-xl border border-slate-800 bg-slate-900/60 overflow-hidden">
-              <div className="px-4 py-3 border-b border-slate-800 font-semibold text-sm">
-                Active Conversations
-              </div>
-              {conversations.length === 0 ? (
-                <p className="p-4 text-sm text-slate-400">No active conversations.</p>
-              ) : (
-                <div className="divide-y divide-slate-800">
-                  {conversations.map((c) => (
-                    <div key={c.conversationId} className="p-4 flex items-center justify-between text-sm">
-                      <div>
-                        <span className="font-mono text-xs text-slate-400">{c.conversationId}</span>
-                        <span className="ml-3 text-slate-200">{c.reasonCode}</span>
-                      </div>
-                      <button
-                        onClick={() => handleTakeover(c.conversationId)}
-                        className="px-3 py-1 rounded border border-amber-600 text-amber-300 text-xs hover:bg-amber-950"
-                      >
-                        Takeover
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          </section>
-        )}
-      </main>
-    </div>
-  );
+  return <><section className="conversation panel"><button className="back" onClick={back}>← Back to list</button>
+    <Fresh live={live}/>{row && <><div className="bar"><div><h2>{alias(id)}</h2><small>{row.brand} · {languages[row.language]}</small></div>
+      {!row.assigned && !row.stopped && <button className="primary" disabled={busy} onClick={()=>write('takeover')}>Take over</button>}
+      {row.assigned && <span className="badge">{row.mine?'Assigned to you':'Another operator'}</span>}</div>
+      <Banner row={row}/><Thread row={row} operator/>
+      {error && <p role="alert">{error}</p>}<small>Sample details only · {row.mine?'Reply as operator':'Take over before replying'}</small>
+      <Composer disabled={!row.mine||row.stopped||busy} label="Operator reply" send={text=>write('reply',{text,requestId:crypto.randomUUID()})}/>
+      <details className="inlineEvidence"><summary>Case evidence</summary><Evidence row={row}/></details></>}</section>
+      <aside className="panel evidence">{row && <Evidence row={row}/>}</aside></>;
+}
+function Evidence({row:r}) {
+  const next=r.stopped?'Do not contact':r.handoff?'Human review':r.confirmation?'Await customer confirmation':r.status==='VERIFIED'?'Review read-back':r.status?'Check carrier evidence':'Await customer reply';
+  return <><p className="eyebrow">Next action</p><h2>{next}</h2><p>{r.confirmation}</p><hr/>
+    <p>{reasons[r.reason]?.[0]}</p><small>Shipment · {r.shipment??'Unknown'}<br/>Intent · {title(r.intent)}<br/>Decision · {title(r.decision)}</small>
+    <details open><summary>Action timeline</summary>{!r.timeline.length && <small>No carrier writes recorded.</small>}
+    {r.timeline.map((e,i)=><article key={i}><strong>{title(e.status)}</strong> · {e.operation}<small>{stamp(e.at)} · attempt {e.attempts}</small></article>)}</details>
+    <small>Verified means matching carrier read-back. A link is not proof of payment.</small></>;
+}
+function Metrics({reset}) {
+  const [query,set]=useState('');
+  const live=useLive('ops/metrics'+query,10000,reset);
+  const d=live.data,c=d?.cost;
+  return <section className="secondary"><h1>Recovery metrics</h1><Fresh live={live}/>
+    <form className="actions" onSubmit={e=>{e.preventDefault();set('?'+new URLSearchParams(new FormData(e.currentTarget)));}}>
+      <label>From<input name="from" type="date" required/></label><label>Until (exclusive)<input name="to" type="date" required/></label><button>Apply</button></form>
+    <small>Attempt date · IST · up to 92 days</small>{live.error?.status===400 && <p role="alert">Choose a valid date range.</p>}
+    {d && <><p>{stamp(d.window.start)} – {stamp(d.window.end)} · as of {stamp(d.window.asOf)} · {d.sample} cases · {d.invalid} invalid timestamps</p>
+    <div className="measures">{d.measures.map(m=><article className="panel" key={m.label}>{m.label}<h2>{m.value==null?'N/A':m.value+' '+m.unit}</h2>
+      <small>{m.reason??(m.numerator==null?'n = '+m.denominator:`${m.numerator} / ${m.denominator} cases`)}</small></article>)}</div>
+    <p>Contact means the first observable assistant message, not a WhatsApp receipt. Recovery means a verified reattempt, address or payment-mode change, not delivery. Resolution also includes returns and terminal outcomes.</p>
+    <article className="panel"><h2>Model cost · INR</h2><p>Token coverage: {c.covered} / {c.calls} recorded provider attempts in this window.</p>
+      <p>Paid equivalent: {c.reason?'N/A · '+c.reason:'₹'+c.estimatedInr.toFixed(2)}</p>
+      <p>Per verified recovery (n = {c.recovered}): {c.perReason?'N/A · '+c.perReason:'₹'+c.perRecovery.toFixed(2)}</p>
+      {c.prices && <p>{c.prices.model} · USD {c.prices.input} input / {c.prices.output} output per million tokens · ₹{c.prices.fx}/USD · {c.prices.date}</p>}
+      {c.perRecovery>10 && <p>Above ₹10: token spend is spread across {c.recovered} verified recoveries.</p>}
+      <small>₹0 actual only within free-tier allowances. Estimates are not billing records.</small></article></>}</section>;
+}
+function Report({reset}) {
+  const live=useLive('ops/evaluation',0,reset),d=live.data,s=d?.publicDeterministic;
+  return <section className="secondary"><h1>Evaluation</h1><Fresh live={live}/>{s && <article className="panel">
+    <p className="eyebrow">Public synthetic · deterministic · {d.date}</p><h2>{s.outcomeAccuracy.numerator} / {s.totalConversations} outcomes matched</h2>
+    <p>{s.totalTurns} turns · offline engine replay · small sample, not pilot performance.</p>
+    {Object.entries({...d.languages,...d.intents}).map(([k,v])=><p key={k}>{languages[k]??title(k)} · {v.numerator} / {v.denominator}</p>)}
+    <p>Duplicate-write violations: {s.safetyViolations}. Provider attempts: {s.privacyGate.geminiAttemptRate.numerator} / {s.totalTurns}. Model disabled · ₹0.</p>
+    <p>Field accuracy, broader safety and failure categories: N/A · not scored. Network latency, model validity, privacy coverage, fallback and estimated cost: N/A · local simulation only.</p>
+    <hr/><p>Official deterministic: N/A · no approved aggregate.</p><p>Public hybrid: N/A · no model run.</p></article>}</section>;
 }

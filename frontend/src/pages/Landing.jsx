@@ -1,69 +1,21 @@
-export default function Landing({ navigate }) {
-  return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col">
-      <header className="border-b border-slate-800 px-6 py-4 flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <span className="h-3 w-3 rounded-full bg-emerald-400" />
-          <span className="font-semibold tracking-tight text-lg">ReRoute AI</span>
-        </div>
-        <nav className="flex gap-3 text-sm">
-          <button
-            onClick={() => navigate('/chat')}
-            className="px-3 py-1.5 rounded-lg bg-emerald-500 text-slate-950 font-medium hover:bg-emerald-400 transition"
-          >
-            Customer Chat
-          </button>
-          <button
-            onClick={() => navigate('/ops')}
-            className="px-3 py-1.5 rounded-lg border border-slate-700 hover:border-slate-500 transition"
-          >
-            Operations Console
-          </button>
-        </nav>
-      </header>
-
-      <main className="flex-1 max-w-4xl mx-auto px-6 py-16 flex flex-col justify-center gap-8">
-        <div className="space-y-4">
-          <p className="text-xs uppercase tracking-widest text-emerald-400 font-semibold">
-            India AI Delivery Recovery
-          </p>
-          <h1 className="text-4xl sm:text-5xl font-bold tracking-tight">
-            Deterministic-first NDR recovery with strict privacy &amp; TMS verification.
-          </h1>
-          <p className="text-slate-400 text-lg max-w-2xl">
-            Resolve failed deliveries across English, Hinglish, Hindi, and Tamil with
-            backend-owned state transitions, PIN serviceability gating, and zero PII leakage.
-          </p>
-        </div>
-
-        <div className="grid sm:grid-cols-2 gap-4">
-          <div className="p-6 rounded-xl border border-slate-800 bg-slate-900/60 space-y-3">
-            <h2 className="font-semibold text-lg">Public Customer Chat</h2>
-            <p className="text-sm text-slate-400">
-              Try the mobile-first recovery flow across all 5 NDR reasons in an isolated demo session.
-            </p>
-            <button
-              onClick={() => navigate('/chat')}
-              className="px-4 py-2 rounded-lg bg-emerald-500 text-slate-950 font-medium text-sm hover:bg-emerald-400 transition"
-            >
-              Open /chat
-            </button>
-          </div>
-
-          <div className="p-6 rounded-xl border border-slate-800 bg-slate-900/60 space-y-3">
-            <h2 className="font-semibold text-lg">Operations &amp; AI Eval Lab</h2>
-            <p className="text-sm text-slate-400">
-              Monitor active recoveries, trigger human takeover, and inspect privacy-gated evaluation metrics.
-            </p>
-            <button
-              onClick={() => navigate('/ops')}
-              className="px-4 py-2 rounded-lg border border-slate-700 hover:border-slate-500 text-sm font-medium transition"
-            >
-              Open /ops
-            </button>
-          </div>
-        </div>
-      </main>
-    </div>
-  );
+export function Brand() {
+  return <a className="brand" href="/"><svg viewBox="0 0 40 40" width="36" aria-hidden="true"><rect width="40" height="40" rx="12" fill="#0f766e"/><path d="M11 29v-8a6 6 0 0 1 6-6h11m-6-6 6 6-6 6" fill="none" stroke="white" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round"/><circle cx="11" cy="29" r="3" fill="#99f6e4"/></svg>ReRoute <span>AI</span></a>;
+}
+const steps = [
+  ['Missed attempt','A delivery needs attention.','M12 21 32 11 52 21v23L32 54 12 44ZM12 21l20 11 20-11M32 32v22M22 16l20 11v9'],
+  ['Customer choice','Ask for a new time or another option.','M9 14h46v31H30L17 55V45H9ZM19 25h26M19 34h15'],
+  ['Verified action','Check the carrier’s response before calling it done.','M32 8 52 16v15q0 14-20 25Q12 45 12 31V16ZM22 31l7 7 13-14'],
+];
+export default function Landing() {
+  return <main className="landing"><header><Brand/><span className="badge">Delivery sandbox</span></header>
+    <section className="hero"><div><p className="eyebrow">Customer recovery · India</p>
+      <h1>Resolve a <em>missed delivery</em></h1>
+      <p>Try a customer conversation and follow the same case in operations, using sample shipments in a sandbox.</p>
+      <div className="actions"><a className="primary" href="/chat">Try Customer Chat <span aria-hidden="true">→</span></a>
+        <a className="button" href="/ops" target="_blank" rel="noopener">Open Operations Console <span aria-hidden="true">↗</span></a></div>
+      <p className="hint">Two-tab tip: keep chat open and sign in to operations in a second tab to take over.</p></div>
+      <aside className="journey"><p className="eyebrow">Illustrative journey</p>{steps.map(([name,desc,d],i)=><div className="step" key={name}>
+        <svg viewBox="0 0 64 64" aria-hidden="true"><path d={d} fill="none" stroke="currentColor" strokeWidth="3" strokeLinejoin="round" strokeLinecap="round"/></svg>
+        <div><small>0{i+1}</small><h2>{name}</h2><p>{desc}</p></div></div>)}</aside></section>
+    <footer>English · हिन्दी · Hinglish · தமிழ்</footer></main>;
 }

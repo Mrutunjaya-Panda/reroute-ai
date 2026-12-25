@@ -3,7 +3,7 @@ import { workerRecorder } from './db/operations.js';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { GoogleGenAI } from '@google/genai';
 import { usageStore } from './db/usage.js';
-import { browserServices, confirmedIntent } from './browser/services.js';
+import { browserServices, confirmedIntent, sandboxNlu } from './browser/services.js';
 import { createLimits } from './browser/limits.js';
 import { createDemoPool } from './db/demoPool.js';
 import { maintainDemo } from './jobs/demo.js';
@@ -109,7 +109,7 @@ export async function createRuntime({ config, connection = mongoose.connection, 
           return createContextLoader(({ operation }) => operation === 'ndr-lookup' ? [event] :
             { shipment: { ...shipment, preferred_language: event.customer.preferred_language, city: shipment.address.city } })
             .load({ awb, ndrId });
-        } }, nlu, jobs, jobScope, conversationConfig, version: identity.version, now, deadlineMs: evalTurnBudgetMs,
+        } }, nlu: inventory ? sandboxNlu(nlu) : nlu, jobs, jobScope, conversationConfig, version: identity.version, now, deadlineMs: evalTurnBudgetMs,
         async dispatch({ awb, confirmationId, version, intent, deadlineMs, signal }) {
           const result = await dispatch.dispatch({ awb, confirmationId, version, intent: confirmedIntent(intent), deadlineMs, signal });
           return { ...result, status: result.ok ? 'verified' : result.status === 'Failed' ? 'failed'
