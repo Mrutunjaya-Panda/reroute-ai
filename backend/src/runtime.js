@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { workerRecorder } from './db/operations.js';
 import { browserServices, confirmedIntent } from './browser/services.js';
 import { createLimits } from './browser/limits.js';
 import { createDemoPool } from './db/demoPool.js';
@@ -37,6 +38,7 @@ export async function createRuntime({ config, connection = mongoose.connection, 
   const { tenantFor, workerScope } = createScopeBoundary({ demoTenantId: 'unused', resolveWorker: claim => claim });
   const common = { connection, tenantFor, leaseMs, now };
   const jobs = createJobs(common);
+  await connection.db.collection('ndrEvents').createIndex({ tenantId: 1, attempted_at: 1, ndr_id: 1 });
   await jobs.ensureIndexes();
   const actions = await createActions({ ...common, jobs, keys: config });
   const service = createDispatch({ ...common, actions, config, eligible: async request => {
@@ -98,7 +100,7 @@ export async function createRuntime({ config, connection = mongoose.connection, 
       });
       return { api, repo, scope: convScope };
     }
-    const services = browserServices({ connection, tenantId, inventory, engine, read, limit: rateLimit, now });
+    const services = browserServices({ connection, tenantId, inventory, engine, read, limit: rateLimit, now, secret: browser.sessionSecret });
     const facade = Object.freeze({ version: identity.version, refresh: sync.refresh, ...services.operator,
       startSync: sync.start, dispatch: dispatch.dispatch, history: awb => actions.history(timeline, awb) });
     const scheduled = method => async (job, options) => {
@@ -118,7 +120,7 @@ export async function createRuntime({ config, connection = mongoose.connection, 
       enabled: browser.replenish === true, create: reason => registration.createSynthetic(credentialScope, reason),
       read: awb => context(awb, { background: true }) }));
     return { facade, maintain, chat: services.chat, identity, orchestrator: engine().api, convScope,
-      runner: createRunner({ jobs, scope: jobScope, limit, now,
+      runner: createRunner({ jobs, scope: jobScope, limit, now, record: workerRecorder(connection.db, tenantId, now),
       handlers: {
         sync: sync.sync,
         ...createRecovery(dispatch),

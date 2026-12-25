@@ -1,4 +1,5 @@
 import { allocate } from '../demo/allocation.js';
+import { evidenceFor, operations } from '../db/operations.js';
 import { isStopCommand } from '../policies/stop.js';
 
 export function confirmedIntent(intent) {
@@ -11,7 +12,7 @@ export function confirmedIntent(intent) {
 }
 
 const actionName = { reattempt: 'REATTEMPT', rto: 'RTO', 'payment-mode': 'PREPAID' };
-export function browserServices({ connection, tenantId, inventory, engine, read, limit, now }) {
+export function browserServices({ connection, tenantId, inventory, engine, read, limit, now, secret }) {
   async function lookup(conversationId) {
     const doc = await connection.db.collection('conversations').findOne({ tenantId, conversationId,
       source: inventory ? 'sandbox' : 'official' });
@@ -24,19 +25,21 @@ export function browserServices({ connection, tenantId, inventory, engine, read,
     const doc = await bound.repo.load(conversationId);
     const { state } = doc;
     const pending = state.step === 'CONFIRMATION' && state.pendingAction;
-    const evidence = await connection.db.collection('actions').findOne({ tenantId, awb: state.context.awb,
-      confirmationId: { $regex: `^confirm:${conversationId}:` } }, { sort: { createdAt: -1 } });
-    const status = evidence?.status === 'Verified' ? 'VERIFIED' : evidence?.status === 'Failed' ? 'FAILED'
-      : ['Uncertain', 'Requires human intervention'].includes(evidence?.status) ? 'UNCERTAIN'
-        : evidence || state.confirmed ? 'PENDING' : null;
-    return { conversationId, revision: doc.revision + (evidence?.attempts ?? 0) + Number(status === 'VERIFIED'),
+    const evidence = await evidenceFor(connection.db, tenantId, state.context.awb, conversationId);
+    const status = evidence.status ?? (state.confirmed ? 'PENDING' : null);
+    return { conversationId, revision: doc.revision + evidence.sequence, decision: evidence.decision, timeline: evidence.timeline,
+      ndrId: state.context.ndrId, attemptedAt: state.context.attemptedAt, brandId: state.context.brand,
+      intent: state.pendingAction?.action ?? actionName[state.pendingAction?.operation], pinState: state.captured?.pin ? 'SERVICEABLE' : null,
       language: state.language, reason: state.reason, suppressed: doc.suppressed, takeover: doc.takeover,
       operatorId: doc.operatorId, status, shipment: state.context.shipmentStatus,
-      allowedActions: doc.takeover ? ['STOP'] : ['REATTEMPT', 'UPDATE_ADDRESS', 'PREPAID', 'RTO', 'STOP'],
+      allowedActions: doc.takeover || state.confirmed ? ['STOP'] : ['REATTEMPT', 'STOP',
+        ...(state.reason === 'ADDRESS_ISSUE' ? ['UPDATE_ADDRESS'] : []), ...(state.reason === 'CUSTOMER_REFUSED' ? ['RTO'] : []),
+        ...(state.reason === 'COD_NOT_READY' && state.context.paymentMode === 'COD' ? ['PREPAID'] : [])],
       pendingAction: pending ? { date: pending.date, slot: pending.slot, action: pending.action ?? actionName[pending.operation] } : null,
       messages: await bound.repo.readMessages(conversationId) };
   }
-  const operator = { detail, async takeover(id, args) {
+  const ops = operations({ db: connection.db, tenantId, demo: !!inventory, secret, detail, now });
+  const operator = { ...ops, detail, async takeover(id, args) {
     const bound = await lookup(id);
     return bound?.api.takeover(bound.scope, id, args);
   }, async reply(id, args) {

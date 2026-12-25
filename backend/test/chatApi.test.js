@@ -1,44 +1,10 @@
-import { randomBytes, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { expect, it } from 'vitest';
 import request from 'supertest';
-import { createRuntime } from '../src/runtime.js';
 import { createApp } from '../src/app.js';
-import { loadConfig } from '../src/config/index.js';
-import { hashPassword } from '../src/security/browser.js';
 import { reasons } from '../src/browser/input.js';
 import { withMongo } from './support/mongo.js';
-import { event, lookup, shipment } from './support/tms.js';
-
-const config = loadConfig({ MONGODB_URI: 'mongodb://localhost/test', TMS_ENABLED: 'true', TMS_DEMO_ENABLED: 'true',
-  TMS_ENCRYPTION_KEY: randomBytes(32).toString('base64'), TMS_FINGERPRINT_KEY: randomBytes(32).toString('base64'),
-  DEMO_TMS_API_KEY: 'synthetic', BROWSER_AUTH_ENABLED: 'true', BROWSER_SESSION_SECRET: randomBytes(32).toString('hex'),
-  DEMO_OPERATOR_USER: 'demo', DEMO_OPERATOR_PASS_HASH: hashPassword('sample'), PRIVATE_OPERATOR_USER: 'private',
-  PRIVATE_OPERATOR_PASS_HASH: hashPassword('second'), PRIVATE_TENANT_ACL: 'one' });
-
-async function setup(connection, lost = false) {
-  const data = reasons.map((reason_code, i) => ({ ...event, awb: `DEMO${i}`, ndr_id: `N${i}`, reason_code }));
-  const posts = [];
-  let at = Date.now();
-  const fetchImpl = async (url, { method, headers, body }) => {
-    if (headers.Authorization !== 'Bearer synthetic') throw Error('Wrong key');
-    const row = data.find(d => url.includes(d.awb));
-    if (!row) return Response.json({ data, total: 5, page: 1, per_page: 50, next_page: null });
-    if (url.includes('?awb=')) return Response.json({ ...lookup, data: [{ ...row, status: 'open' }] });
-    if (method === 'POST') {
-      posts.push({ awb: row.awb, ...JSON.parse(body) });
-      if (lost) throw Error('lost response');
-    }
-    const effect = posts.find(p => p.awb === row.awb);
-    const state = { ...shipment, awb: row.awb, payment_link: null };
-    if (effect && !lost) Object.assign(state, { status: 'REATTEMPT_SCHEDULED', next_attempt: { date: effect.date, slot: effect.slot },
-      timeline: [...shipment.timeline, { at: '2026-12-25T10:00:00Z', event: 'REATTEMPT_SCHEDULED', detail: '' }] });
-    return Response.json(state);
-  };
-  const runtime = await createRuntime({ connection, config: config.tms, browser: config.browser, bootstrapDemo: true,
-    autoDrain: false, fetchImpl, now: () => at });
-  await runtime.tick();
-  return { runtime, posts, advance: ms => { at += ms; } };
-}
+import { config, setup } from './support/browser.js';
 
 it('syncs five reasons; denies cross-owner, stale generation, evaluator access and runs both silence jobs', () => withMongo(async c => {
   const { runtime, advance } = await setup(c);

@@ -9,7 +9,7 @@ const outcome = z.discriminatedUnion('action', [
 
 // One trusted jobs/write scope per runner. Long handlers must await guard()
 // before each unit of work; pass a session to fence transactional progress.
-export function createRunner({ jobs, scope, handlers, eligible, limit = 10, now = Date.now, random = Math.random }) {
+export function createRunner({ jobs, scope, handlers, eligible, record, limit = 10, now = Date.now, random = Math.random }) {
   z.number().int().min(1).max(100).parse(limit);
   if (typeof eligible !== 'function') throw new TypeError('Eligibility check required');
   const types = Object.keys(handlers);
@@ -69,6 +69,7 @@ export function createRunner({ jobs, scope, handlers, eligible, limit = 10, now 
       // An uncertain database result is never counted as success. Recover by lease.
       counts.interrupted++;
     }
+    await record?.(!counts.interrupted && !signal.aborted);
     return counts;
   }
 
