@@ -1,4 +1,4 @@
-import test from 'node:test';
+const test = import.meta.vitest?.test ?? (await import('node:test')).default;
 import assert from 'node:assert/strict';
 import { createOrchestrator } from '../src/conversation/orchestrator.js';
 import { interpretLocal } from '../src/ai/local.js';
@@ -39,6 +39,11 @@ test('replacement needs a fresh summary and separate yes',async()=>{
 });
 test('unchanged consent once',async()=>{
   const {say,posts}=await proposed(); await say('YES!'); await say('yes');
+  assert.deepEqual(posts,[{operation:'reattempt',date:'2027-01-05',slot:'morning'}]);
+});
+test('language of bare assent cannot alter or invalidate the reviewed payload',async()=>{
+  const {say,posts}=await proposed();
+  await say('हाँ');
   assert.deepEqual(posts,[{operation:'reattempt',date:'2027-01-05',slot:'morning'}]);
 });
 for (const mutation of [r=>r.stateSeq++,r=>r.state.pendingAction.slot='evening',r=>r.takeover=true,r=>r.suppressed=true]) {

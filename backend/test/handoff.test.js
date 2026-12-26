@@ -16,7 +16,8 @@ it('fences leased reminders and blocked NLU, orders human messages and prioritiz
   const api = createOrchestrator({ conversations, jobs, jobScope: 'jobs', dispatch,
     conversationConfig: { reminderDelayMs: 0, handoffDelayMs: 600000 },
     nlu: { interpret: () => { entered.resolve(); return release.promise; } },
-    contextLoader: { load: () => ({ awb: 'A', ndrId: 'N', reasonCode: 'ADDRESS_ISSUE', preferredLanguage: 'en' }) } });
+    // Address turns are strictly local; exercise the blocked NLU race on an eligible reason.
+    contextLoader: { load: () => ({ awb: 'A', ndrId: 'N', reasonCode: 'CUSTOMER_NOT_REACHABLE', preferredLanguage: 'en' }) } });
   const scope = 'conversation';
   const { conversationId: id } = await api.init(scope, { awb: 'A' });
   const lease = await jobs.claim('jobs');

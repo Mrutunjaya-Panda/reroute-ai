@@ -10,6 +10,7 @@ const fixed = new Set();
 const rejectedPins = new Set();
 for (const language of SUPPORTED_LANGUAGES) {
   rejectedPins.add(renderTemplate('invalid_input', language, { reason: 'unserviceable_pin' }));
+  rejectedPins.add(renderTemplate('rejected_pin', language));
   // Only the exact public synthetic confirmation, never arbitrary cities or PINs.
   fixed.add(renderTemplate('confirm_summary', language, { summary: 'Test City 560001' }));
   for (const key of TEMPLATE_KEYS) {

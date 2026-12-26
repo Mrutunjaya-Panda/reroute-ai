@@ -35,6 +35,7 @@ describe('conversation/language', () => {
     expect(selectInitialLanguage({ text: 'हिंदी में बात करें' })).toEqual({ language: 'hi', requiresChoice: false });
     expect(detectLanguageHint('Please reply in Hinglish')).toBe('hinglish');
     expect(switchLanguage({ current: 'en', explicit: 'ta' })).toBe('ta');
-    expect(switchLanguage({ current: 'hi', text: 'kal morning' })).toBe('hi');
+    expect(switchLanguage({ current: 'hi', text: 'morning' })).toBe('hi');
+    expect(switchLanguage({ current: 'hi', text: 'kal morning' })).toBe('hinglish');
   });
 });

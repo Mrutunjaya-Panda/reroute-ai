@@ -13,7 +13,7 @@ it.each(['default', 'express'])('enforces language, refusal and STOP in %s turns
   };
   const engine = createOrchestrator({ conversations: { scoped: () => repo },
     contextLoader: { load: () => ({ brand, reasonCode: 'CUSTOMER_REFUSED', preferredLanguage: 'ta' }) },
-    nlu: { interpret: ({ text }) => ({ decision: text === 'cancel' ? { intent: 'CANCEL_ORDER' }
+    nlu: { interpret: ({ text }) => ({ decision: text.startsWith('cancel') ? { intent: 'CANCEL_ORDER' }
       : { intent: 'SWITCH_LANGUAGE', language: text } }) }, dispatch: event => dispatched.push(event.intent.operation) });
   const { conversationId } = await engine.init({}, {});
   const turn = text => engine.turn({}, { conversationId, text });
@@ -23,6 +23,8 @@ it.each(['default', 'express'])('enforces language, refusal and STOP in %s turns
   await turn('hi');
   expect(doc.state.language).toBe(brand === 'express' ? 'en' : 'hi');
   await turn('cancel');
+  expect(doc.state.pendingAction?.operation).toBeUndefined();
+  await turn('cancel my order');
   expect(doc.state.pendingAction?.operation).toBe(brand === 'express' ? undefined : 'rto');
   expect(await engine.reply({}, conversationId, { text: 'Guaranteed delivery by 5pm' })).toBe(false);
   await turn('STOP');

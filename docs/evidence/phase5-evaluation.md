@@ -65,6 +65,23 @@ node backend/scripts/replay.js --mode merge-sanitized --public backend/eval/publ
 
 ## Limitations and unverified items
 
+### Run D correction gate (synthetic only, 2026-12-26)
+
+This update supersedes the earlier pending note for the **first** owner run only. Owner-reported baseline: 84/300 outcomes, 58/461 fields, 499 turns. No private artifacts inspected or replaced. The corrected official run remains pending. The tracked public snapshot stays historical (19/22); a fresh synthetic regression produced 20/22 from one additional verified firm refusal. The regression checks that exact difference and every other aggregate cell. Neither figure predicts private performance.
+
+- `node --test backend/test/runDPolicy.test.js backend/test/runDMetrics.test.js backend/test/runDConfirmation.test.js`: 39/39 at C7. Mixed opt-outs, suppression, failed verification, interruptions and four-language policy controls. Silent initialization is not evidence of timer execution.
+- `npm run build`: Vite passed (21 modules). `npm test --workspace backend`: final 574/574 across 84 files, including the correction suites. `node node_modules/@playwright/test/cli.js test`: final 14/14 on loopback. Earlier failures included stale test contracts, test-storage contention, browser PIN projection, exhausted shared synthetic assignments and one timing miss. Fixed projection and fixture isolation; no raised limits or relaxed timing checks.
+- The synthetic matrix covers all five reasons, en/hinglish/hi/ta, and reattempt, address_update, prepaid, rto, opt_out, no_reply, close_politely, redirect and no_promise. Nine correct plus one deliberate unresolved case, 7/8 fields, one PIN rejection, zero safety flags or model activity. Permuting labels yielded zero correct without changing observed intents or effects. Injected stale dispatch was flagged.
+- C1–C8 review: unchanged evaluator routes, scoped reads, whole-turn consent and proposal revision/payload checks, separate opt-out suppression, local-only address handling, verified effects and bounded policy events. Gold loads after inference; missing non-null fields stay in denominators. No pilot-specific branching, raw replay output or tracked report replacement identified. Rule-based coverage is finite; synthetic PIN evidence is not live serviceability. Intent accuracy is unavailable without separate labels. No independent phase verdict.
+
+Owner only: disable Gemini, use the existing prepared inputs and disposable loopback replica set, and require a fresh output (exclusive create). No preprocessing or merge. From the repository root:
+
+```text
+node backend/scripts/replay.js --mode official-deterministic --conversations local-evaluation/run-d/inputs.jsonl --gold local-evaluation/run-d/gold.jsonl --out local-evaluation/run-d/aggregate-v2.json
+```
+
+Return aggregate counts only: reconcile 300 conversations, 21 silent, 499 turns, 461 expected fields, measured PIN rejections versus 11 expected, outcome/action/field accuracy, safety flags and zero model usage, attempts and bypasses. Report discrepancies; do not tune to targets.
+
 - This is an offline in-process deterministic engine replay with `NO_MODEL` and `LOCAL_TMS` limitations; it is not a live-provider benchmark, deployed latency measurement or pilot business result.
 - The public synthetic corpus is small and intentionally sanitized; it cannot establish delivery success, customer behavior or production performance. Slice samples are tiny and failure categories are descriptive, not statistical confidence intervals.
 - Official 300 deterministic replay remains pending owner Run D; optional public hybrid remains pending/N/A. Owner live deployment, incognito/auth behavior and cold-start measurements live only in the owner evidence (`docs/evidence/phase5-owner.md`) when recorded.

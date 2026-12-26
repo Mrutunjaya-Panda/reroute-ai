@@ -25,6 +25,7 @@ it('isolates CLI modes, guards outputs and validates every aggregate before merg
     cli(false,...privateArgs.slice(0,-1),'CANARY','--out',tracked);
     cli(false,...hybrid,'--out',tracked);
     cli(true,...privateArgs,'--out',official);
+    cli(false,...privateArgs,'--out',official);
     const raw=readFileSync(official,'utf8');
     const cases=[['no_reply',[]],['redirect',['weather']],['close_politely',['idiot']],
       ['no_promise',['refund']],['reattempt',['tomorrow morning','YES']],['opt_out',['STOP']]];

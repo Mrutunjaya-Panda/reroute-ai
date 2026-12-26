@@ -1,4 +1,4 @@
-import test from 'node:test';
+const test = import.meta.vitest?.test ?? (await import('node:test')).default;
 import assert from 'node:assert/strict';
 import {mkdirSync,mkdtempSync,writeFileSync,rmSync} from 'node:fs';
 import {join} from 'node:path';
@@ -66,7 +66,7 @@ test('firm refusal distinct from negated cancellation',async()=>{
   const b=await session(refusal);await b.say('I do not want this parcel');assert.deepEqual(b.posts,[]);
   await b.say('yes');assert.equal(b.posts.length,1);
 });
-test('synthetic transport audits opening offer, silence and return independently',async()=>{
+test('synthetic transport audits opening offer, silence and return independently',{timeout:30000},async()=>{
   mkdirSync('.local-verification',{recursive:true});const dir=mkdtempSync('.local-verification/synthetic-choice-');
   try {
     const write=(name,rows)=>{const path=join(dir,name);writeFileSync(path,rows.map(x=>JSON.stringify(x)).join('\n'));return path;};

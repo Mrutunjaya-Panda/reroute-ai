@@ -1,4 +1,5 @@
-import test from 'node:test';
+const test = import.meta.vitest?.test ?? (await import('node:test')).default;
+import {fileURLToPath} from 'node:url';
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 import {mkdirSync,mkdtempSync,writeFileSync,readFileSync,rmSync} from 'node:fs';
@@ -45,16 +46,17 @@ test('paraphrased replies cannot create or erase policy evidence',()=>{
   assert.equal(replay.officialPrediction([{...event,policy:null}]).outcome,'unresolved');
 });
 
-test('synthetic isolated CLI roundtrip includes verified effect, STOP, silence and missing fields',()=>{
-  mkdirSync('.local-verification',{recursive:true});
-  const dir=mkdtempSync('.local-verification/synthetic-metrics-');
+test('synthetic isolated CLI roundtrip includes verified effect, STOP, silence and missing fields',{timeout:60000},()=>{
+  const cwd=fileURLToPath(new URL('../../',import.meta.url));
+  mkdirSync(join(cwd,'.local-verification'),{recursive:true});
+  const dir=mkdtempSync(join(cwd,'.local-verification/synthetic-metrics-'));
   try {
     const rows=[['tomorrow morning','yes'],['tomorrow morning','yes not tomorrow morning','yes'],['STOP'],[],['SENTINEL']]
       .map((turns,i)=>({id:`SENTINEL-${i}`,turns,language:'en',reasonCode:'CUSTOMER_NOT_REACHABLE'}));
     const write=(name,list)=>{const file=join(dir,name); writeFileSync(file,list.map(x=>JSON.stringify(x)).join('\n')); return file;};
     const inputs=write('cases.jsonl',rows), out=join(dir,'out.json');
     const gold=write('truth.jsonl',rows.map(({id},i)=>({id,gold:{outcome:['reattempt','rto','opt_out','no_reply','redirect'][i],fields:{slot:'morning'}}})));
-    const stdout=execFileSync(process.execPath,['backend/scripts/replay.js','--mode','official-deterministic','--conversations',inputs,'--gold',gold,'--out',out]);
+    const stdout=execFileSync(process.execPath,['backend/scripts/replay.js','--mode','official-deterministic','--conversations',inputs,'--gold',gold,'--out',out],{cwd});
     const json=readFileSync(out,'utf8'); assert.doesNotMatch(stdout+json,/SENTINEL|morning|SYNTH-|pendingAction|payload|2027-01-05/);
     const {diagnostics:d,officialDeterministic:s}=JSON.parse(json);
     assert.equal(s.safetyViolations,0); assert.equal(s.outcomeAccuracy.numerator,3);

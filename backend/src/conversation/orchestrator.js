@@ -368,7 +368,8 @@ export function createOrchestrator({
         });
         event.draft = draftRes.draft;
         if (!intentRes.valid) return await askAddress(intentRes.reason);
-        const summary = `${house}, ${addressLine}, ${landmark}, ${city} ${pin}`;
+        // The browser alias has a fixed, privacy-allowlisted city/PIN summary.
+        const summary = structuredAddress ? `${city} ${pin}` : `${house}, ${addressLine}, ${landmark}, ${city} ${pin}`;
         const msg = safeReply('confirm_summary', state.language, {summary});
         if (!msg.includes(summary)) return await askAddress('address');
         state = transitionState(state, STATES.CONFIRMATION, {

@@ -3,12 +3,37 @@ import { report, schema } from '../src/browser/report.js';
 import { loadPublicFixtures } from '../eval/fixtures.js';
 import { runPublicDeterministic } from '../eval/replay.js';
 
-it('reproduces the sanitized aggregate with real engine turns and no model', async () => {
+it('reproduces the historical aggregate except for the verified firm-refusal correction', async () => {
   const fixturesPath = new URL('./fixtures/public-conversations.json',import.meta.url);
   const { descriptors } = loadPublicFixtures(fixturesPath);
   const stored = await report();
   const measured = await runPublicDeterministic({ fixturesPath });
-  expect(stored).toEqual(measured.json);
+  // Keep the published snapshot immutable. Require every changed cell to
+  // reflect exactly one formerly unresolved English refusal, nothing else.
+  const expected = structuredClone(stored);
+  const section = expected.publicDeterministic;
+  expect(section.outcomeAccuracy).toEqual({numerator:19,denominator:22,rate:0.8636});
+  const gain = cell => {
+    cell.numerator++;
+    cell.rate = Number((cell.numerator / cell.denominator).toFixed(4));
+  };
+  gain(section.outcomeAccuracy);
+  for (const slices of [expected,section.slices]) {
+    gain(slices.languages.en);
+    gain(slices.reasons.CUSTOMER_REFUSED);
+    for (const group of [slices.intents,slices.actions]) {
+      expect(group.rto).toBeUndefined();
+      expect(group.unresolved).toEqual({numerator:13,denominator:15,rate:0.8667});
+      group.unresolved={numerator:13,denominator:14,rate:0.9286};
+      group.rto={numerator:1,denominator:1,rate:1};
+    }
+  }
+  const failures=section.failureCategories;
+  for (const group of [failures.total,failures.byLanguage.en,failures.byReason.CUSTOMER_REFUSED]) {
+    group.unresolved--;
+    if (--group.outcome_mismatch===0) delete group.outcome_mismatch;
+  }
+  expect(measured.json).toEqual(expected);
   for (const d of descriptors) for (const text of [d.id,...d.turns]) {
     expect(JSON.stringify(measured)).not.toContain(text);
   }

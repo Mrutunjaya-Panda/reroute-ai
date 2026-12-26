@@ -16,12 +16,12 @@ const modes=new Map([
   ['public-deterministic',['fixtures']],['official-deterministic',['conversations','gold']],
   ['public-hybrid',['fixtures']],['merge-sanitized',['public','official']],
 ]);
-async function guard(name,allowTracked=false) {
+async function guard(name,allowTracked=false,exclusive=false) {
   const path=resolve(name);
   if (await realpath(dirname(path))!==dirname(path)) throw Error();
   try {
     const stat=await lstat(path);
-    if (!stat.isFile() || stat.nlink!==1) throw Error();
+    if (exclusive || !stat.isFile() || stat.nlink!==1) throw Error();
   } catch(e) {if(e.code!=='ENOENT') throw e;}
   if (allowTracked && path===tracked) return;
   if (!['local-evaluation','.local-verification'].some(dir=>path.startsWith(resolve(root,dir)+sep)) ||
@@ -62,7 +62,7 @@ async function execute(args,tokens,summary) {
   const required=['mode','out',...modes.get(args.mode)];
   if(args.mode==='merge-sanitized' && args.hybrid!==undefined) required.push('hybrid');
   if(tokens.length!==required.length || !required.every(k=>args[k]?.trim())) throw Error();
-  await guard(args.out,['public-deterministic','merge-sanitized'].includes(args.mode));
+  await guard(args.out,['public-deterministic','merge-sanitized'].includes(args.mode),args.mode==='official-deterministic');
   if(args.mode==='merge-sanitized') return merge(args);
   if(args.mode==='official-deterministic') {
     const result=await runOfficialDeterministic({conversationsPath:args.conversations,goldPath:args.gold,inspect:true});
@@ -89,7 +89,7 @@ try {
   } else {
     const summary={ok:true};
     const json=await execute(values,tokens,summary);
-    await writeFile(values.out,JSON.stringify(json,null,2)+'\n',{mode:0o600});
+    await writeFile(values.out,JSON.stringify(json,null,2)+'\n',{mode:0o600,flag:values.mode==='official-deterministic'?'wx':'w'});
     console.log(JSON.stringify(summary));
   }
 } catch {

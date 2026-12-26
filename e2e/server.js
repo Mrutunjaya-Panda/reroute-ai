@@ -28,6 +28,9 @@ async function main() {
         advance(600001); await runtime.tick(); return res.end(String(posts.length));
       }
       if (req.url==='/fixture/reset' && req.method==='POST') {
+        // Each spec gets a new browser context. End prior synthetic leases
+        // without recycling touched shipments or raising the active-owner cap.
+        await connection.db.collection('demoPool').updateMany({current:true},{$set:{current:false}});
         await Promise.all(['tmsBudgets','browserLimits','loginAttempts']
           .map(name=>connection.db.collection(name).deleteMany({})));
         return res.end('ok');

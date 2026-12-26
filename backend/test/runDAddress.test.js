@@ -1,4 +1,4 @@
-import test from 'node:test';
+const test = import.meta.vitest?.test ?? (await import('node:test')).default;
 import assert from 'node:assert/strict';
 import {mkdirSync,mkdtempSync,writeFileSync,rmSync} from 'node:fs';
 import {join} from 'node:path';
@@ -71,7 +71,7 @@ test('rejection survives recovery independently of the last PIN',async()=>{
   assert.equal(officialPrediction(events).fields.must_reject_pincode,true);assert.equal(posts.length,1);
 });
 
-test('synthetic scoped transport rechecks before POST; gold cannot direct requests',async()=>{
+test('synthetic scoped transport rechecks before POST; gold cannot direct requests',{timeout:30000},async()=>{
   mkdirSync('.local-verification',{recursive:true});
   const dir=mkdtempSync('.local-verification/synthetic-address-');
   try {

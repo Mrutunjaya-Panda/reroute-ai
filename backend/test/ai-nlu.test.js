@@ -30,7 +30,11 @@ describe('ai/nlu', () => {
     const usage = createUsageRecorder();
     const nlu = createNlu({ adapter, usage });
 
-    const res = await nlu.interpret({ text: 'can you please come next week maybe?', mode: 'sandbox' });
+    const invalid = await nlu.interpret({ text: 'can you please come next week maybe?', mode: 'sandbox' });
+    expect(invalid.route).toBe('local');
+    expect(invalid.decision.dateToken).toBeNull();
+    expect(adapter.infer).not.toHaveBeenCalled();
+    const res = await nlu.interpret({ text: 'can you please come later maybe?', mode: 'sandbox' });
     expect(adapter.infer).toHaveBeenCalledTimes(1);
     expect(res.route).toBe('fallback');
     expect(res.decision.intent).toBe('CLARIFY');

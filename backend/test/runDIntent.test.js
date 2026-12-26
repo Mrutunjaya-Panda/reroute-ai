@@ -1,4 +1,4 @@
-import test from 'node:test';
+const test = import.meta.vitest?.test ?? (await import('node:test')).default;
 import assert from 'node:assert/strict';
 import { createOrchestrator } from '../src/conversation/orchestrator.js';
 import { createNlu } from '../src/ai/nlu.js';
