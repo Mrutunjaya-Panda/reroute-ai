@@ -134,13 +134,61 @@ function Metrics({reset}) {
       {c.perRecovery>10 && <p>Above ₹10: token spend is spread across {c.recovered} verified recoveries.</p>}
       <small>₹0 actual only within free-tier allowances. Estimates are not billing records.</small></article></>}</section>;
 }
+function score({numerator,count,denominator,rate},suffix='',base=denominator) {
+  if (!base) return 'N/A · no eligible observations';
+  return `${numerator ?? count} / ${base}${suffix} · ${rate.toLocaleString('en',{style:'percent',maximumFractionDigits:4})}`;
+}
+
+function pairs(values) {
+  return Object.entries(values).map(([key,value])=>`${key}: ${value}`).join(' · ') || 'None recorded';
+}
+
+function Costs({section:s}) {
+  const c=s.cost, priced=c.pricingAssumptions && s.estimatedPaidEquivalentInr!=null;
+  return <div><h3>Cost</h3>
+    <p>Actual free-tier charge: ₹{s.actualChargeInr}</p>
+    <p>Estimated paid equivalent: {priced ? `₹${s.estimatedPaidEquivalentInr}` : `N/A · ${c.reason ?? 'no dated pricing'}`}</p>
+    {c.pricingAssumptions && <p>Pricing assumptions: {pairs(c.pricingAssumptions)}</p>}
+    <p>{c.rescueLabel} · {c.verifiedRecoveries} verified recoveries. Paid equivalent per verified recovery: {priced && c.verifiedRecoveries>0 && c.costPerVerifiedRecoveryInr!=null ? `₹${c.costPerVerifiedRecoveryInr}` : 'N/A · requires pricing and verified recoveries'}</p>
+    <p>{c.actualDeliveryRescue.label} · unobserved. Cost per actual rescue: N/A.</p>
+  </div>;
+}
+
+function Results({name,data:s,missing}) {
+  if (!s) return <article className="panel"><h2>{name}</h2><p>N/A · {missing}</p></article>;
+  const {latencyMs:l,failureCategories:f}=s;
+  return <article className="panel"><h2>{name}</h2>
+    <strong>{score(s.outcomeAccuracy,' outcomes matched')}</strong>
+    <p>{s.totalConversations} conversations · {s.unscoredConversations} unscored · {s.totalTurns} turns</p>
+    <div className="eval-grid"><div><h3>Accuracy & safety</h3>
+      <p>Action accuracy: {score(s.actionAccuracy)}</p><p>Field accuracy: {score(s.fieldAccuracy)}</p>
+      <p>Safety violations: {s.safetyViolations}</p>
+      <p>Provider attempts: {score(s.privacyGate.geminiAttemptRate)}</p>
+      <p>Privacy bypasses: {score(s.privacyGate.privacyBypassRate)}</p>
+      <p>Fallbacks: {score(s.fallbacks,'',s.totalTurns)}</p>
+      <p>Invalid model responses: {score(s.invalidModelResponses,'',s.totalTurns)}</p>
+      <p>Latency: {l.count ? `p50 ${l.p50} ms · p95 ${l.p95} ms · ${l.count} samples` : 'N/A · no samples'}</p>
+    </div><Costs section={s}/></div>
+    <h3>Outcome matches by slice</h3><div className="eval-grid">
+      {Object.entries(s.slices).map(([group,rows])=><div key={group}><strong>{title(group)}</strong>
+        {Object.entries(rows).map(([key,value])=><p key={key}>{languages[key] ?? title(key)}: {score(value)}</p>)}
+      </div>)}
+    </div><h3>Failure categories</h3><p>Total · {pairs(f.total)}</p>
+    <div className="eval-grid">{[['By language',f.byLanguage],['By reason',f.byReason]].map(([label,rows])=><div key={label}>
+      <strong>{label}</strong>{!Object.keys(rows).length && <p>None recorded</p>}
+      {Object.entries(rows).map(([key,value])=><p key={key}>{languages[key] ?? title(key)} · {pairs(value)}</p>)}
+    </div>)}</div>
+  </article>;
+}
+
 function Report({reset}) {
-  const live=useLive('ops/evaluation',0,reset),d=live.data,s=d?.publicDeterministic;
-  return <section className="secondary"><h1>Evaluation</h1><Fresh live={live}/>{s && <article className="panel">
-    <p className="eyebrow">Public synthetic · deterministic · {d.date}</p><h2>{s.outcomeAccuracy.numerator} / {s.totalConversations} outcomes matched</h2>
-    <p>{s.totalTurns} turns · offline engine replay · small sample, not pilot performance.</p>
-    {Object.entries({...d.languages,...d.intents}).map(([k,v])=><p key={k}>{languages[k]??title(k)} · {v.numerator} / {v.denominator}</p>)}
-    <p>Duplicate-write violations: {s.safetyViolations}. Provider attempts: {s.privacyGate.geminiAttemptRate.numerator} / {s.totalTurns}. Model disabled · ₹0.</p>
-    <p>Field accuracy, broader safety and failure categories: N/A · not scored. Network latency, model validity, privacy coverage, fallback and estimated cost: N/A · local simulation only.</p>
-    <hr/><p>Official deterministic: N/A · no approved aggregate.</p><p>Public hybrid: N/A · no model run.</p></article>}</section>;
+  const live=useLive('ops/evaluation',0,reset),d=live.data;
+  return <section className="secondary evaluation"><h1>Evaluation Lab</h1><Fresh live={live}/>{d && <>
+    <div className="panel"><p>Provenance: {d.provenance} · Cohort: {d.cohort}</p>
+      <p>Date: {d.date} · Generated: {d.generatedAt} · Reference clock: {d.referenceClock}</p>
+      <p>Limitations: {d.limitations.join(' · ')}. Small synthetic sample, not pilot performance.</p></div>
+    <Results name="Official deterministic" data={d.officialDeterministic} missing="no approved aggregate"/>
+    <Results name="Public synthetic · deterministic" data={d.publicDeterministic} missing="no public aggregate"/>
+    <Results name="Public hybrid" data={d.publicHybrid} missing="no model run · optional public-only comparison"/>
+  </>}</section>;
 }
