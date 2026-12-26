@@ -597,4 +597,34 @@ At the SPEC approval gate the user authorized creation and finalization of `.gsd
 
 **Constraints:** Demo-only eligible inventory first; deny unsafe reuse and keep evaluator capacity separate. No private pilot data in the public demo or free model. Use synthetic tests and owner-controlled live sandbox verification. Preserve all human and independent verification gates; no automatic P1 deferrals.
 
-*Last updated: 2026-12-25*
+## Phase 5 Decisions
+
+**Date:** 2026-12-26
+
+### Scope
+- Deliver all Phase 5 requirements (`REQ-EVAL-06`, `REQ-ENG-07`, `REQ-ENG-08`, `REQ-ENG-09`, `REQ-GTH-01`, `REQ-BON-03` conditional) plus closure of the carried Phase 4 verification gates, final deployment, official/public evaluation, adversarial tests, targeted judge-facing UX polish, documentation/license work and walkthrough preparation.
+- Owner selected **Maximum bonus attempt**: deliver judge-ready closure first, then perform a bounded B1 (`REQ-BON-03`) feasibility study only after every mandatory P0 gate and Phase 4 closure pass. B1 remains `Deferred` by default; any implementation requires proven free-tier feasibility, a safe synthetic-only demo, no real customer PII, and explicit owner approval before telephony or paid work. B1 must never risk core acceptance or delay the submission target.
+- Prioritize B2 (PIN serviceability) and B3 (native Hindi/Tamil) evidence and G1/G2 deliverables as integral scoring strengths; do not invent bonus point values or add speculative features.
+- Strict Gemini privacy policy remains unchanged: all 300 official pilot conversations run deterministic/privacy-gated with zero official turns sent to Gemini; hybrid Gemini comparison is evaluated only on independently authored sanitized public fixtures. Reports must show exact denominators, provenance and known failures.
+- Carry forward and close both Phase 4 pending gates: owner-only live sandbox smoke and independent verification (or clearly recorded fallback if the verifier remains unavailable). No full Phase 4 or Phase 5 PASS claim without completed evidence.
+- Avoid redundant checks, scans, subagents and repetitive documentation. Preserve existing green evidence; run targeted tests during implementation, one consolidated final regression, and independent final verification.
+
+### Approach
+- **Deployment and live closure:** Use the existing public repository `Mrutunjaya-Panda/reroute-ai` and existing Render URL `https://reroute-ai-2jxn.onrender.com`. Owner will privately configure Render/Atlas for the full live demo: MongoDB, existing authorized demo TMS key, demo/private operator credentials, `EVAL_ROUTES_ENABLED=true`, free-tier Gemini key, and the bounded owner-smoke settings only for the verification window. `/chat` may perform bounded real sandbox writes on designated demo shipments; deterministic fallback must remain.
+- **One consolidated owner window:** After implementation, the owner runs one bounded live verification session covering Phase 4 carry-over, live sandbox write/read-back, deployed incognito `/`, `/chat`, `/ops` and evaluator smoke, HTTPS proxy cookie/CSRF/leak checks, and a real idle cold-start measurement. AI prepares exact commands/checklists and reviews sanitized outputs only; never access, print or commit secrets.
+- **Evaluation and evidence:** Implement a runnable privacy-gated official 300-conversation aggregate replay, expand independently authored public fixtures and runnable public scripts, add unseen paraphrase/adversarial/injection cases, update the protected evaluation report view with real aggregate data, and document cost/provenance/failure categories honestly.
+- **Judge experience:** Make targeted UI/UX improvements within the existing React/Tailwind architecture: clearer judge walkthrough and demo guidance, stronger evidence/timeline/status presentation, useful Evaluation view with real data, multilingual/accessibility and mobile polish. No redesign to a different framework and no speculative enterprise UI.
+- **Submission hardening:** Add root `ARCHITECTURE.md`, MIT `LICENSE`, third-party license notices/review, refreshed `docs/discovery.md` within two pages, final README/AI log/`.env.example`, three-line summary under 600 characters, reconciled requirement/roadmap statuses, secret/PII/Git-history audit and walkthrough rehearsal. Release in meaningful atomic commits pushed to the existing remote at milestones.
+- **Reliability:** Use existing durable jobs/leases/recovery; add only missing final deployment/live/failure-recovery verification. Keep optional Cloudflare scheduler disabled unless a concrete need and compatibility evidence justify it; it must never become a correctness dependency or keep-alive misuse.
+
+### Constraints
+- Planning lock remains in force: no implementation, dependency installation, deployment or live credential/live sandbox action until `/plan 5` creates checked plans and the owner approves execution.
+- Deadline targets remain 27 December 2026: core freeze 12:00 noon IST, submission-readiness target 6:00 PM IST, hard deadline 11:59 PM IST; keep the deployment accessible through 31 January 2027 within free-tier limits.
+- Owner owns private configuration and live execution. Use only existing authorized resources/tenants; no new research tenants, paid services or unapproved infrastructure. Never place secrets, raw pilot data, customer PII or sensitive logs in Git, docs, screenshots, prompts or chat.
+- Preserve established architecture, evaluator wire contracts, tenant isolation, rate limits, STOP obligations, no-false-success rules, `/fixture/reset` test-only boundary and existing Phase 1–4 evidence.
+- Use only `gsd-*` subagents when delegation is needed; keep final independent verification as a separate clean-context check. If unavailable, use documented inline fallback with explicit limitation disclosure.
+- Final links are the existing GitHub repository and Render URL; add an MIT project license while reviewing third-party dependency licenses.
+
+---
+
+*Last updated: 2026-12-26*

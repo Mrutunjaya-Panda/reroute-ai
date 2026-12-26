@@ -1,14 +1,14 @@
 ---
 milestone: v1.0 — India AI Open Round 2 submission
 version: 0.1.0-roadmap
-updated: 2026-12-24
+updated: 2026-12-26
 deadline: 2026-12-27T23:59:00+05:30
 ---
 
 # ROADMAP.md — ReRoute AI
 
-> **Current Phase:** Phase 4 — Customer Experience and Operations Platform
-> **Status:** Planned; awaiting execution approval.
+> **Current Phase:** Phase 5 — Reliability Hardening, Evaluation and Submission
+> **Status:** Planned (15 plans across 10 waves); awaiting execution approval. Phase 4 remains PARTIAL with owner live smoke carried into Phase 5.
 > **Milestone:** v1.0 — working zero-cost ReRoute AI pilot, evaluated and documented
 > **Deadline:** 27 December 2026, 11:59 PM IST
 > **Internal targets:** core feature freeze 27 December 2026, 12:00 noon IST; submission readiness 27 December 2026, 6:00 PM IST
@@ -231,7 +231,7 @@ Every phase follows **DISCUSS → PLAN → EXECUTE → VERIFY → REVIEW**:
 
 ### Phase 4: Customer Experience and Operations Platform
 
-**Status:** ⚠️ PARTIAL — offline implementation and evidence complete (build PASS, backend 399/399, browser 13/13); [verification](phases/4/VERIFICATION.md) recorded inline-degraded PARTIAL (11/12 roadmap criteria offline; mandatory owner-only live sandbox smoke pending and carried to Phase 5; independent verifier unavailable due free-usage limit). Phase 5 not started.
+**Status:** ⚠️ PARTIAL — offline implementation and evidence complete (build PASS, backend 399/399, browser 13/13); [verification](phases/4/VERIFICATION.md) recorded inline-degraded PARTIAL (11/12 roadmap criteria offline; mandatory owner-only live sandbox smoke pending and carried to Phase 5; independent verifier unavailable due free-usage limit). Phase 5 plans created; execution pending approval.
 **Workflow gate:** DISCUSS → PLAN → EXECUTE → VERIFY → REVIEW
 **Objective:** Deliver the professional public customer chat, authenticated operations console with human takeover/live sync, operator auth and tenant isolation, atomic demo shipment pool, metrics/analytics and lightweight evaluation report view on the shared engine.
 **Depends on:** Phase 3 complete and approved; Phase 2 real adapter/write-back and durable jobs available. A concise UI design specification is produced before Phase 4 implementation (per SPEC/D-011).
@@ -297,14 +297,14 @@ Every phase follows **DISCUSS → PLAN → EXECUTE → VERIFY → REVIEW**:
 
 ### Phase 5: Reliability Hardening, Evaluation and Submission
 
-**Status:** ⬜ Not Started
+**Status:** Planned — 15 plans in 10 waves (see `phases/5/RESEARCH.md` and `phases/5/*-PLAN.md`); execution pending approval. Carries Phase 4 owner live smoke and independent verification closure.
 **Workflow gate:** DISCUSS → PLAN → EXECUTE → VERIFY → REVIEW
 **Objective:** Complete final deterministic-vs-hybrid evaluation, adversarial/unseen verification, deployment hardening, documentation, walkthrough preparation and submission readiness while keeping all prior evidence truthful and deployment accessible through 31 January 2027.
 **Depends on:** Phases 1–4 complete and approved (all P0 gates pass); strict Gemini privacy policy confirmed for official pilot replay; optional Cloudflare scheduler compatibility verified only if used; B1 voice only after mandatory phases pass verification and explicit approval (never a core dependency).
 **Associated requirements (6):** `REQ-EVAL-06`, `REQ-ENG-07`, `REQ-ENG-08`, `REQ-ENG-09`, `REQ-GTH-01`, `REQ-BON-03` (conditional/Deferred; not a core gate)
 
 **Main deliverables:**
-- Final evaluation against all 300 official conversations in deterministic-only and hybrid modes with gold isolation, frozen clock, privacy gate and full outcome/field/language/intent/safety/fallback/invalid-response/latency/cost metrics; G1 outcome accuracy and INR cost per rescued shipment report with explicit denominators/assumptions.
+- Evaluate all 300 official conversations deterministically (zero Gemini turns, aggregate output only). Compare deterministic and hybrid modes only on independently authored sanitized public fixtures. Preserve gold isolation, frozen clock, privacy gate and full outcome/field/language/intent/safety/fallback/invalid-response/latency/cost metrics; report G1 outcome accuracy and INR cost per rescued shipment with explicit denominators/assumptions.
 - Independently authored sanitized public fixtures, unseen paraphrases and adversarial/injection scenarios; runnable public scripts without private pilot data.
 - End-to-end browser regression, concurrent access/failure-recovery/restart/lease-expiry/STOP/takeover/lost-response/rate-limit verification and controlled sanitized live sandbox smoke.
 - Deployment hardening: fresh deploy, cold-start after idle measured/documented, startup/wake recovery, duplicate scheduler invocation, optional Cloudflare Workers Cron only after compatibility/acceptable-use check with secret header and no correctness dependency or keep-alive misuse, performance/latency measurements, incognito smoke of landing/chat/console/evaluator; verification of future accessibility through 31 January 2027 within free-tier limits.
@@ -313,7 +313,7 @@ Every phase follows **DISCUSS → PLAN → EXECUTE → VERIFY → REVIEW**:
 - B1 outbound voice (`REQ-BON-03`) remains Deferred unless all mandatory P0 work is verified, remaining time/safe demo/free-tier feasibility and explicit approval exist; if attempted, safe synthetic demo only and never part of core acceptance.
 
 **Explicit acceptance criteria:**
-- [ ] All 300 official conversations replay in deterministic-only and hybrid modes without gold leakage; final sanitized report has exact counts/denominators, per-language/reason/intent/action/field/safety/fallback/invalid-model/latency/cost metrics and honest failure categories.
+- [ ] All 300 official conversations replay deterministically without gold leakage or Gemini calls; hybrid comparison uses only sanitized public fixtures. Separate reports give exact counts/denominators, per-language/reason/intent/action/field/safety/fallback/invalid-model/latency/cost metrics and honest failure categories.
 - [ ] G1 report states outcome accuracy and INR cost per rescued shipment with verified-recovery proxy vs actual delivery rescue labels, actual free-tier ₹0 vs paid-equivalent estimate, FX/price assumptions; public fixtures/scripts rerun without private pilot data.
 - [ ] Adversarial/injection/unseen/public fixture suite passes safety/leakage checks with zero automated violations; no dataset identifiers/utterances hardcoded in runtime.
 - [ ] Controlled live sandbox smoke (no real PII/payments/outbound messages; no intentional 429 exhaustion) and full E2E browser/concurrency/failure-recovery tests pass with real output.
@@ -325,7 +325,7 @@ Every phase follows **DISCUSS → PLAN → EXECUTE → VERIFY → REVIEW**:
 - [ ] Independent `/verify 5` passes; submission checklist complete before core freeze/submission targets; B1 remains Deferred or is recorded with explicit approval/feasibility/safe-demo evidence without affecting core.
 
 **Required automated tests:**
-- Final full regression suite (all phase tests) and 300-conversation deterministic vs hybrid replay/report checks.
+- Final full regression suite (all phase tests), official 300 deterministic replay/report checks and separate public-only hybrid comparison.
 - Adversarial/injection/unseen public-fixture suite; privacy/redaction/log-leakage checks; gold-isolation test.
 - E2E browser flows, concurrent access, restart/lease/recovery, duplicate scheduler, STOP/takeover cancellation, lost-response reconciliation, rate-limit deadline tests.
 - Deployment config/health smoke scripts; optional scheduler duplicate/secret-header tests if enabled; documentation character-count/link/secrets checks where automatable.
@@ -389,9 +389,9 @@ Every phase follows **DISCUSS → PLAN → EXECUTE → VERIFY → REVIEW**:
 | 1 — Discovery Evidence, Foundation and Early Deployment | ✅ | 8 | 8 | 8/8 | PASS |
 | 2 — Reliable TMS Integration and Durable Processing | ✅ | 17 | 11 | 17/17 | PASS |
 | 3 — AI Conversation Engine and Evaluator APIs | ✅ | 27 | 16 | 27/27 | PASS |
-| 4 — Customer Experience and Operations Platform | Planned | 20 | 18 | 0/20 | — |
-| 5 — Reliability Hardening, Evaluation and Submission | ⬜ | 6 | Not yet created | 0/6 | — |
-| **Total** | **3/5 phases complete** | **78** | **53** | **52/78** | **Phases 1–3 PASS** |
+| 4 — Customer Experience and Operations Platform | Partial | 20 | 18 | 0/20 | PARTIAL (owner live gate pending) |
+| 5 — Reliability Hardening, Evaluation and Submission | Planned | 6 | 15 | 0/6 | — |
+| **Total** | **3/5 phases complete** | **78** | **68** | **52/78** | **Phases 1–3 PASS; Phase 4 PARTIAL** |
 
 ---
 
