@@ -47,9 +47,16 @@ export function detectLanguageHint(text) {
   if (/\bhindi\b|हिंदी|हिन्दी/.test(lower)) return 'hi';
   if (/\btamil\b|தமிழ்/.test(lower)) return 'ta';
 
-  const script = detectScript(text);
-  if (script === 'hi' || script === 'ta') return script;
+  const hi = /\p{Script=Devanagari}/u.test(text);
+  const ta = /\p{Script=Tamil}/u.test(text);
+  if (hi !== ta) return hi ? 'hi' : 'ta';
+  if (/\b(?:kal|aaj|parso[n]?|subah|dopahar|shaam|karo|nahi|haan)\b/.test(lower)) return 'hinglish';
   return null;
+}
+
+export function languageSelection(text) {
+  const request = /^(?:please |switch to |speak |in |reply in )*(?:english|inglish|hinglish|hindi|tamil|हिंदी|हिन्दी|தமிழ்|தமிழில்)(?: please| mein| में| बोलो| பேசுங்கள்)*[.!।]*$/iu;
+  return request.test(text) ? detectLanguageHint(text) : null;
 }
 
 export function selectInitialLanguage({ preferred, text } = {}) {

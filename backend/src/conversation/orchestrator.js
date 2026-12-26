@@ -210,12 +210,19 @@ export function createOrchestrator({
         mode: state.mode ?? 'sandbox',
         signal,
       });
-      const decision = invalidated && /\b(?:not|no|don't|cancel|nahi)\b/i.test(afterAffirmative(text))
-        ? {intent:'REJECT_OR_CORRECT'} : nluRes.decision;
+      const decision = nluRes.decision;
       event.intent = decision.intent;
       if ((await repo.load(conversationId))?.takeover) return { conversationId, messages: [] };
-      if (state.step === STATES.LANGUAGE_CHOICE && decision.intent !== 'SWITCH_LANGUAGE') {
-        state = transitionState(state, STATES.CAPTURE, { trusted: true });
+      if (decision.intent !== 'SWITCH_LANGUAGE') {
+        const requested = switchLanguage({current:state.language,text});
+        const language = brand.allowedLanguages.includes(requested) ? requested : brand.defaultFallbackLanguage;
+        if (state.step === STATES.LANGUAGE_CHOICE || language !== state.language) {
+          state = state.step === STATES.LANGUAGE_CHOICE
+            ? transitionState(state, STATES.CAPTURE, {trusted:true, patch:{language}})
+            : {...state,language};
+          // Consent is bound to the existing proposal revision until dispatch.
+          if (!state.pendingAction) stateSeq = await repo.saveState(conversationId,state,stateSeq);
+        }
       }
 
       if (decision.intent === 'SWITCH_LANGUAGE' && decision.language) {
