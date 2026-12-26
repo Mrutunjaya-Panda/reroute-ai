@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import {createHash} from 'node:crypto';
 import { z } from 'zod';
 import { syntheticReason } from '../src/tms/contracts.js';
 
@@ -40,9 +41,13 @@ const row = z.strictObject({
 });
 const corpus = z.strictObject({ version: z.literal(2), synthetic: z.literal(true), fixtures: z.array(row).min(1) });
 
-export function loadPublicFixtures(filePath) {
+export function loadPublicFixtures(filePath, reviewedOnly=false) {
   try {
-    const { fixtures } = corpus.parse(JSON.parse(readFileSync(filePath, 'utf8')));
+    const raw = JSON.parse(readFileSync(filePath, 'utf8'));
+    // Re-review before changing this digest: synthetic labels alone cannot authorize provider egress.
+    if (reviewedOnly && createHash('sha256').update(JSON.stringify(raw)).digest('hex') !==
+      '789e5a7351d4d90e64304caf77374a78005d2bfc6e413c6a13914c40ac663be8') throw Error();
+    const { fixtures } = corpus.parse(raw);
     for (const key of ['id','awb','ndrId']) {
       if (new Set(fixtures.map(f => f[key])).size !== fixtures.length) throw Error();
     }

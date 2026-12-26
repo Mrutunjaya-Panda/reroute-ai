@@ -44,12 +44,14 @@ const section = z.strictObject({totalConversations:count,totalTurns:count,unscor
   Object.values(s.slices).every(group => ['numerator','denominator'].every(k =>
     Object.values(group).reduce((sum,v) => sum+v[k],0) === s.outcomeAccuracy[k])));
 const deterministic = section.refine(s => Object.values(s.privacyGate).every(v => v.numerator === 0));
+const hybrid = section.safeExtend({model:z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/),
+  routes:z.strictObject({local:count,gemini:count,fallback:count}),providerCalls:count,providerLatencyMs:section.shape.latencyMs});
 const timestamp = z.iso.datetime({offset:true});
 export const schema = z.strictObject({date:z.iso.date(),generatedAt:timestamp,referenceClock:timestamp,
   cohort:z.enum(['PUBLIC_SYNTHETIC_V1','PUBLIC_AND_OWNER_AGGREGATE_V1']),
   provenance:z.enum(['OFFLINE_ENGINE_REPLAY','OFFLINE_AND_OWNER_AGGREGATE']),
   limitations:z.array(z.enum(['NO_MODEL','LOCAL_TMS','OWNER_SANITIZED_AGGREGATE','OFFICIAL_DETERMINISTIC_ONLY','PUBLIC_HYBRID_OPTIONAL'])),
-  publicDeterministic:deterministic,officialDeterministic:deterministic.nullable(),publicHybrid:section.nullable(),...groups,
+  publicDeterministic:deterministic,officialDeterministic:deterministic.nullable(),publicHybrid:z.union([hybrid,section]).nullable(),...groups,
 }).refine(data => Object.keys(groups).every(key => isDeepStrictEqual(data[key],data.publicDeterministic.slices[key])));
 
 export async function report(file = new URL('../../eval/public-summary.json',import.meta.url)) {

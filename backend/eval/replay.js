@@ -7,6 +7,10 @@ import { loadPublicFixtures, loadOfficialConversations, loadOfficialGold } from 
 import { randomBytes } from 'node:crypto';
 import { loadConfig } from '../src/config/index.js';
 import { syntheticReason } from '../src/tms/contracts.js';
+import {loadGeminiConfig} from '../src/config/gemini.js';
+import {fileURLToPath} from 'node:url';
+import {resolve} from 'node:path';
+import {realpathSync} from 'node:fs';
 import { computeScores } from './scorer.js';
 import { buildReport } from './report.js';
 
@@ -83,10 +87,10 @@ function seed({ awb, ndrId, city, language, reasonCode }) {
   return createDeterministicTms({ initialShipments: { [awb]: shipment }, ndrByAwb: { [awb]: [event] } });
 }
 
-async function replay(connection, d) {
+async function replay(connection, d, options={}) {
   const tms = seed(d);
   const runtime = await createRuntime({ connection, config: config.tms, browser: config.browser, bootstrapDemo: true,
-    gemini: { enabled: false }, now: () => Date.parse(generatedAt), autoDrain: false, fetchImpl: tms.fetchImpl });
+    gemini: { enabled: false }, now: () => Date.parse(generatedAt), autoDrain: false, fetchImpl: tms.fetchImpl, ...options });
   try {
     await runtime.tick();
     const args = { ownerHash: 'example', ipHash: 'loopback', reasonCode: d.reasonCode };
@@ -95,9 +99,11 @@ async function replay(connection, d) {
     let confirmations = 0, unapproved = 0;
     for (const [i, text] of d.turns.entries()) {
       const pending = row.pendingAction;
+      const started = performance.now();
       const before = tms.requests().length;
       row = await runtime.chat.message({ ...args, conversationId: row.conversationId, text,
         addressDraft: i === 0 ? d.addressDraft : undefined });
+      options.replayMeter?.turns.push(performance.now()-started);
       if (row.pendingAction) confirmations++;
       for (const req of tms.requests().slice(before).filter(r => r.method === 'POST')) {
         if (req.path.endsWith('/opt-out') ? !row.suppressed : !pending || text !== 'YES') unapproved++;
@@ -126,4 +132,34 @@ export async function runPublicDeterministic({ fixturesPath, inspect = false }) 
   const scores = computeScores({ runtimeSummaries: results.map(r => r.summary), gold: expectations });
   const report = buildReport({ publicDeterministic: scores, metadata: { generatedAt } });
   return inspect ? { ...report, checks: results.map(r => r.check) } : report;
+}
+
+export async function runPublicHybrid({fixturesPath,geminiConfig,pricing=null,provider=null}={}) {
+  try {
+    const path = fixturesPath instanceof URL ? fileURLToPath(fixturesPath) : fixturesPath;
+    const allowed = fileURLToPath(new URL('../test/fixtures/public-conversations.json',import.meta.url));
+    if (resolve(path)!==allowed || realpathSync(path)!==allowed || /pilot-data/i.test(path)) throw Error();
+    const {descriptors,expectations} = loadPublicFixtures(path,true);
+    const gemini = loadGeminiConfig({GEMINI_MODEL:geminiConfig.model,GEMINI_API_KEY:geminiConfig.apiKey,
+      GEMINI_MAX_ATTEMPTS:String(geminiConfig.maxAttempts),GEMINI_TIMEOUT_MS:String(geminiConfig.timeoutMs)});
+    if (!gemini.enabled || !geminiConfig.enabled || gemini.model===gemini.apiKey) throw Error();
+    const usageRows=[], runtimeSummaries=[], routes={local:0,gemini:0,fallback:0};
+    for (const descriptor of descriptors) {
+      await withMongo(async connection=>{
+        const turns=[],pending=[];
+        const replayMeter={turns,attempt:row=>usageRows.push(row),record(row,meter){pending.push(meter.record(row));}};
+        const start=performance.now();
+        const {summary}=await replay(connection,descriptor,{gemini,replayMeter,clientFactory:provider,
+          now:()=>Date.parse(generatedAt)+Math.floor(performance.now()-start)});
+        await Promise.all(pending);
+        const rows=await connection.db.collection('modelUsage').find().toArray();
+        for (const row of rows) routes[row.route]++;
+        runtimeSummaries.push({...summary,latencyMs:turns,geminiAttempts:rows.filter(r=>r.model).length,
+          fallbacks:rows.filter(r=>r.route==='fallback').length,invalidModelResponses:rows.filter(r=>r.errorCategory==='invalid_output').length});
+      });
+    }
+    const scores=computeScores({runtimeSummaries,gold:expectations,usageRows,pricing:pricing?.model===gemini.model?pricing:null});
+    return buildReport({publicHybrid:{...scores,model:gemini.model,routes,providerCalls:usageRows.length,
+      providerLatencyMs:computeScores({runtimeSummaries:[{latencyMs:usageRows.map(r=>r.latencyMs)}]}).latencyMs}});
+  } catch {throw Error('Public hybrid replay failed');}
 }
