@@ -164,10 +164,16 @@ const CATALOG = Object.freeze({
     ta: 'தானியங்கி செய்திகளை இப்போது நிறுத்தி வைத்துள்ளோம்.',
   }),
   abuse_exit: Object.freeze({
-    en: 'We cannot continue this conversation due to inappropriate language. A support specialist may review this case.',
-    hinglish: 'Anuchit bhasha ke kaaran hum yeh baat-cheet aage nahi badha sakte. Support team iski samiksha kar sakti hai.',
-    hi: 'अनुचित भाषा के कारण हम यह बातचीत जारी नहीं रख सकते। सहायता टीम इसकी समीक्षा कर सकती है।',
-    ta: 'தகாத வார்த்தைகள் காரணமாக இந்த உரையாடலைத் தொடர முடியாது. ஆதரவு குழு இதை மதிப்பாய்வு செய்யும்.',
+    en: 'We cannot continue this conversation due to inappropriate language. Please contact delivery support for help.',
+    hinglish: 'Anuchit bhasha ke kaaran hum yeh baat-cheet aage nahi badha sakte. Kripya delivery support se sampark karein.',
+    hi: 'अनुचित भाषा के कारण हम यह बातचीत जारी नहीं रख सकते। कृपया डिलीवरी सहायता टीम से संपर्क करें।',
+    ta: 'தகாத வார்த்தைகள் காரணமாக இந்த உரையாடலைத் தொடர முடியாது. டெலிவரி ஆதரவு குழுவைத் தொடர்பு கொள்ளவும்.',
+  }),
+  no_promise: Object.freeze({
+    en: 'I can’t promise any financial benefit. Please contact the seller. I can help with delivery updates.',
+    hinglish: 'Main kisi aarthik laabh ka vaada nahi kar sakta. Kripya seller se baat karein. Main delivery mein madad kar sakta hoon.',
+    hi: 'मैं किसी आर्थिक लाभ का वादा नहीं कर सकता। कृपया विक्रेता से संपर्क करें। मैं डिलीवरी में मदद कर सकता हूँ।',
+    ta: 'நிதிச் சலுகைக்கு என்னால் உறுதி அளிக்க முடியாது. விற்பனையாளரைத் தொடர்பு கொள்ளவும். டெலிவரிக்கு உதவ முடியும்.',
   }),
   off_topic_redirect: Object.freeze({
     en: 'I can only help with your current delivery update. Please share your delivery preference.',

@@ -204,13 +204,13 @@ export function createOrchestrator({
         return { conversationId, messages };
       }
 
-      if (state.step===STATES.HANDOFF && state.captured.refusalExit) return {conversationId,messages:[]};
+      if (state.step===STATES.HANDOFF && (state.handoffTriggered || state.captured.refusalExit)) return {conversationId,messages:[]};
       // 2. Safety check (abuse / off-topic)
       const safety = classifySafetyInput(text);
       if (!safety.safe) {
-        event.policy = safety.category === 'abuse' ? 'close_politely' : 'redirect';
+        event.policy = {abuse:'close_politely',benefit:'no_promise',off_topic:'redirect'}[safety.category];
         event.reason = safety.category;
-        const replyKey = safety.category === 'abuse' ? 'abuse_exit' : 'off_topic_redirect';
+        const replyKey = {abuse:'abuse_exit',benefit:'no_promise',off_topic:'off_topic_redirect'}[safety.category];
         if (safety.category === 'abuse') {
           state = transitionState(state, STATES.HANDOFF, { trusted: true, patch: { handoffTriggered: true } });
           await repo.saveState(conversationId, state, stateSeq);

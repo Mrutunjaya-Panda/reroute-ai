@@ -2,7 +2,11 @@ const STOP_RE = /^(?:s[\s-]*t[\s-]*o[\s-]*p|unsubscribe|opt[\s-]?out|band\s+karo
 
 export function isStopCommand(text = '') {
   if (typeof text !== 'string') return false;
-  return STOP_RE.test(text.trim());
+  const command=text.trim();
+  if (STOP_RE.test(command)) return true;
+  // Require a command boundary or an explicit messaging object, not a location.
+  return /(?:^|[,;.!।]\s*|\b(?:and|but)\s+)(?:please\s+)?(?:stop|unsubscribe|opt[ -]?out|band karo|बंद करो|நிறுத்து)(?=$|[,;.!।]|\s+(?:please|now|and|but|messaging|sending|messages|texting|calling)\b)/i.test(command) ||
+    /(?:^|\s)(?:do not|don't|never)\s+(?:message|text|contact|call)\s+me\b|\b(?:messages?|sms|calls?)\s+(?:mat bhejo|band karo)\b|(?:संदेश|मैसेज)\s*(?:बंद करो|मत भेजो|बंद करें)|(?:செய்தி|செய்திகளை)\s*(?:அனுப்ப வேண்டாம்|நிறுத்து)/i.test(command);
 }
 
 export function buildStopDecision({ alreadySuppressed = false } = {}) {

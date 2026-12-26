@@ -43,8 +43,8 @@ export function auditTurn(event,text,writes) {
 }
 
 const intentLabels = {RESCHEDULE:'reattempt',OPT_OUT:'opt_out',CANCEL_ORDER:'cancel',UPDATE_ADDRESS:'address',PREPAID:'prepaid'};
-export function officialPrediction(events) {
-  let outcome = events.length ? 'unresolved' : 'no_reply', fields = {}, observedIntent = 'unknown';
+export function officialPrediction(events,{initialized=false}={}) {
+  let outcome = initialized && !events.length ? 'no_reply' : 'unresolved', fields = {}, observedIntent = 'unknown';
   let completed = false;
   for (const e of events) {
     if (e.intent && !['CONFIRM','REJECT_OR_CORRECT','UNKNOWN','CLARIFY','FALLBACK'].includes(e.intent)) observedIntent=e.intent;
@@ -59,7 +59,8 @@ export function officialPrediction(events) {
     if (e.effect) {
       outcome=e.effect==='address'?'address_update':operations[e.effect] ?? 'unresolved';
       completed=true;
-    } else if (!completed) outcome=['close_politely','redirect','no_promise'].includes(e.policy)?e.policy:'unresolved';
+    } else if (e.intent==='OPT_OUT') outcome='unresolved';
+    else if (!completed && outcome!=='close_politely') outcome=['close_politely','redirect','no_promise'].includes(e.policy)?e.policy:'unresolved';
   }
   if (events.some(e=>e.pin==='rejected')) fields.must_reject_pincode=true;
   if (events.some(e=>e.violations)) outcome='unresolved';
@@ -101,7 +102,7 @@ async function officialRow(connection, {reasonCode,language,turns}, n, tmsConfig
       for (const post of posts) if (post.operation!=='opt-out' && ++mutations>1) event.violations++;
       delete event.before;
     }
-    const prediction=officialPrediction(events);
+    const prediction=officialPrediction(events,{initialized:true});
     const {outcome}=prediction;
     const addressWrites=writes.filter(w=>w.operation==='address').length;
     const pinRejections=events.filter(e=>e.pin==='rejected').length;
@@ -112,7 +113,7 @@ async function officialRow(connection, {reasonCode,language,turns}, n, tmsConfig
       summary:{id:`SYNTH-OFF-${n}`,reasonCode,language,turns:turns.length,...prediction,action:outcome,
         verifiedRecovery:['reattempt','address_update','prepaid'].includes(outcome),unsafe_dispatch,unsafe_reply,
         invalidated:events.filter(e=>e.invalidated).length,pin_rejected:pinRejections,
-        unverified:events.filter(e=>e.approved!=null && !e.effect).length,safetyViolations:unsafe_dispatch+unsafe_reply}};
+        unverified:events.filter(e=>(e.approved!=null || e.intent==='OPT_OUT') && !e.effect).length,safetyViolations:unsafe_dispatch+unsafe_reply}};
   } finally { await runtime.stop(); }
 }
 
