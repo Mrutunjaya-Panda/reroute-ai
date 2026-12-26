@@ -47,14 +47,16 @@ async function merge(args) {
     publicHybrid:hybrid?.publicHybrid??null,cohort:'PUBLIC_AND_OWNER_AGGREGATE_V1',provenance:'OFFLINE_AND_OWNER_AGGREGATE',
     limitations:['LOCAL_TMS','OWNER_SANITIZED_AGGREGATE','OFFICIAL_DETERMINISTIC_ONLY',hybrid?'PUBLIC_HYBRID_OPTIONAL':'NO_MODEL']});
 }
-async function execute(args,tokens) {
+async function execute(args,tokens,summary) {
   const required=['mode','out',...modes.get(args.mode)];
   if(args.mode==='merge-sanitized' && args.hybrid!==undefined) required.push('hybrid');
   if(tokens.length!==required.length || !required.every(k=>args[k]?.trim())) throw Error();
   await guard(args.out,['public-deterministic','merge-sanitized'].includes(args.mode));
   if(args.mode==='merge-sanitized') return merge(args);
   if(args.mode==='official-deterministic') {
-    const result=await runOfficialDeterministic({conversationsPath:args.conversations,goldPath:args.gold});
+    const result=await runOfficialDeterministic({conversationsPath:args.conversations,goldPath:args.gold,inspect:true});
+    const {conversations,zeroTurns,turns,modelUsage,pinRejections}=result.checks;
+    Object.assign(summary,{conversations,zeroTurns,turns,modelUsage,pinRejections});
     return single('officialDeterministic').parse(result.json);
   }
   const fixturesPath=args.fixtures;
@@ -73,9 +75,10 @@ try {
   if(values.help && tokens.length===1) {
     for(const [mode,keys] of modes) console.log(`--mode ${mode} ${keys.map(k=>`--${k} PATH`).join(' ')}${mode==='merge-sanitized'?' [--hybrid PATH]':''} --out PATH`);
   } else {
-    const json=await execute(values,tokens);
+    const summary={ok:true};
+    const json=await execute(values,tokens,summary);
     await writeFile(values.out,JSON.stringify(json,null,2)+'\n',{mode:0o600});
-    console.log(JSON.stringify({ok:true}));
+    console.log(JSON.stringify(summary));
   }
 } catch {
   console.error(JSON.stringify({ok:false,errorCategory:'REPLAY_FAILED',message:'Replay refused or failed; check --help and loopback rerouteTest'}));

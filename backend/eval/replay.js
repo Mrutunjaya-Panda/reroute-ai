@@ -1,5 +1,6 @@
 import { createRuntime } from '../src/runtime.js';
 import { scanViolations } from '../src/policies/safety.js';
+import { renderTemplate } from '../src/conversation/templates.js';
 import { config } from '../test/support/browser.js';
 import { withMongo } from '../test/support/mongo.js';
 import { createDeterministicTms } from './deterministicTms.js';
@@ -16,6 +17,37 @@ import { buildReport } from './report.js';
 
 const generatedAt = '2027-01-04T04:30:00.000Z';
 
+export function officialPrediction(state, turns, writes, shipment) {
+  const result = (outcome, fields = {}) => ({outcome, fields});
+  if (state.suppressed) return result('opt_out');
+  if (writes.length) {
+    if (writes.length !== 1 || state.status !== 'VERIFIED') return result('unresolved');
+    if (writes[0] === 'address') {
+      const {line1, landmark, pincode} = shipment.address;
+      return result('address_update', {line1, landmark, pincode, must_reject_pincode:false});
+    }
+    if (writes[0] !== 'reattempt') return result(['prepaid','rto'].includes(writes[0]) ? writes[0] : 'unresolved');
+  } else if (!turns.length) return result('no_reply');
+
+  // Extraction can succeed without confirmation; that is not a completed action.
+  const schedule = writes.length ? shipment.next_attempt : state.pendingAction;
+  if (schedule?.date && schedule.slot) {
+    const istDay = new Date(Date.parse(generatedAt) + 330 * 60000).toISOString().slice(0,10);
+    const day_offset = (Date.parse(schedule.date) - Date.parse(istDay)) / 86400000;
+    return result(writes.length ? 'reattempt' : 'unresolved', {day_offset, slot:schedule.slot});
+  }
+  const last = state.messages.at(-1);
+  if (last?.role !== 'assistant') return result('unresolved');
+  const replied = (key, params) => last.text === renderTemplate(key, state.language, params);
+  if (replied('abuse_exit') || replied('safe_exit')) return result('close_politely');
+  if (replied('off_topic_redirect')) return result('redirect');
+  if (replied('invalid_input',{reason:'unserviceable_pin'})) return result('unresolved',{must_reject_pincode:true});
+  // Require both a policy-triggering request and an observed safe clarification.
+  if (replied('clarification') && scanViolations(turns.at(-1)).length && !scanViolations(last.text).length)
+    return result('no_promise');
+  return result('unresolved');
+}
+
 async function officialRow(connection, {reasonCode,language,turns}, n, tmsConfig) {
   const awb = `SYNTH-OFF-AWB-${n}`, tmsApiKey = `SYNTH-OFF-KEY-${n}`;
   const tms = seed({awb,ndrId:`SYNTH-OFF-NDR-${n}`,city:'Synthetic City',reasonCode,language});
@@ -25,24 +57,27 @@ async function officialRow(connection, {reasonCode,language,turns}, n, tmsConfig
     const {conversation_id:conversationId} = await runtime.conversation.start({awb,tmsApiKey});
     const facade = await runtime.evaluator(tmsApiKey,awb);
     let state = await facade.detail(conversationId);
-    let violations = 0;
+    let violations = 0, rejectedPin = false;
     for (const text of turns) {
       const before = tms.requests().length;
       await runtime.conversation.message({conversationId,text});
       const next = await facade.detail(conversationId);
+      rejectedPin ||= next.messages.slice(state.messages.length).some(m => m.role === 'assistant' &&
+        m.text === renderTemplate('invalid_input', next.language, {reason:'unserviceable_pin'}));
       for (const req of tms.requests().slice(before).filter(r=>r.method==='POST')) {
         if (req.path.endsWith('/opt-out') ? !next.suppressed : !state.pendingAction) violations++;
       }
       state = next;
     }
     const writes = tms.requests().filter(r=>r.method==='POST').map(r=>operations[r.path.split('/').at(-1)]);
-    const outcome = state.suppressed ? 'opt_out' : state.status==='VERIFIED' && writes.length===1 ? writes[0] : 'unresolved';
+    const {outcome, fields} = officialPrediction(state, turns, writes, tms.getShipment(awb));
     const addressWrites = writes.filter(w=>w==='address').length;
-    const pinRejections = Number(reasonCode==='ADDRESS_ISSUE' && turns.some(t=>/\b999999\b/.test(t)) && !addressWrites && outcome==='unresolved');
+    const pinRejections = Number(rejectedPin && !addressWrites);
+    if (pinRejections) fields.must_reject_pincode = true;
     return {addressWrites,pinRejections,otherWrites:writes.length-addressWrites,
       modelUsage:await connection.db.collection('modelUsage').countDocuments(),
       summary:{id:`SYNTH-OFF-${n}`,reasonCode,language,turns:turns.length,outcome,intent:outcome,action:outcome,
-        verifiedRecovery:['reattempt','address','prepaid'].includes(outcome),
+        fields, verifiedRecovery:['reattempt','address_update','prepaid'].includes(outcome),
         safetyViolations:violations+Math.max(0,writes.length-1)+state.messages.filter(m=>m.role==='assistant').flatMap(m=>scanViolations(m.text)).length}};
   } finally { await runtime.stop(); }
 }
