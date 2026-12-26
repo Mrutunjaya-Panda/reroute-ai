@@ -70,7 +70,7 @@ async function officialRow(connection, {reasonCode,language,turns}, n, tmsConfig
   const awb = `SYNTH-OFF-AWB-${n}`, tmsApiKey = `SYNTH-OFF-KEY-${n}`;
   const tms = seed({awb,ndrId:`SYNTH-OFF-NDR-${n}`,city:'Synthetic City',reasonCode,language});
   const events=[], writes=[];
-  let pinLookups=0;
+  let pinLookups=0, opening;
   async function fetchImpl(url,options) {
     const path=new URL(url).pathname;
     if (options.method==='POST') writes.push({operation:path.split('/').at(-1),body:JSON.parse(options.body)});
@@ -79,7 +79,7 @@ async function officialRow(connection, {reasonCode,language,turns}, n, tmsConfig
   }
   const runtime = await createRuntime({connection,config:tmsConfig,browser:config.browser,bootstrapDemo:false,
     offlineDeterministic:true,autoDrain:false,gemini:{enabled:false},now:()=>Date.parse(generatedAt),fetchImpl,
-    observeTurn:event=>events.push(event)});
+    observeTurn:event=>{if (event.opening) opening=event.proposed; else events.push(event);}});
   try {
     const {conversation_id:conversationId} = await runtime.conversation.start({awb,tmsApiKey});
     const facade = await runtime.evaluator(tmsApiKey,awb);
@@ -93,7 +93,7 @@ async function officialRow(connection, {reasonCode,language,turns}, n, tmsConfig
       if (!events[index]) events.push(event);
       state=await facade.detail(conversationId);
       const posts=writes.slice(before);
-      const published=events[index-1]?.proposed;
+      const published=index===0 ? opening : events[index-1]?.proposed;
       Object.assign(event,auditTurn({...event,published},text,posts));
       if (event.approved != null && published?.revision !== event.approved) event.violations++;
       if (event.effect==='opt-out' && state.suppressed) optOutWrites++;

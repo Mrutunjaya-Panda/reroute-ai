@@ -37,6 +37,24 @@ const CATALOG = Object.freeze({
     hi: 'नमस्ते, हमें डिलीवरी अस्वीकार होने की जानकारी मिली है। क्या आप डिलीवरी को फिर से शेड्यूल करना चाहेंगे या ऑर्डर रद्द करना चाहेंगे?',
     ta: 'வணக்கம், டெலிவரி மறுக்கப்பட்டதாகத் தகவல் கிடைத்துள்ளது. டெலிவரியை மீண்டும் திட்டமிட விரும்புகிறீர்களா அல்லது ஆர்டரை ரத்து செய்ய விரும்புகிறீர்களா?',
   }),
+  confirm_prepaid: Object.freeze({
+    en:'Switch from cash on delivery to prepaid? Reply YES to confirm. TMS will send a payment link.',
+    hinglish:'COD se prepaid karna hai? Confirm karne ke liye YES likhein. TMS payment link bhejega.',
+    hi:'क्या डिलीवरी पर नकद की जगह प्रीपेड चुनना है? पुष्टि के लिए हाँ लिखें। TMS भुगतान लिंक भेजेगा।',
+    ta:'பொருள் பெறும்போது பணம் செலுத்துவதற்குப் பதில் முன்பணம் செலுத்த விருப்பமா? ஆம் என உறுதிப்படுத்தவும். TMS பணம் செலுத்த இணைப்பை அனுப்பும்.',
+  }),
+  confirm_return: Object.freeze({
+    en:'Cancel the order and return the parcel to the sender? Reply YES to confirm.',
+    hinglish:'Order cancel karke parcel wapas bhejein? Confirm karne ke liye haan likhein.',
+    hi:'ऑर्डर रद्द करके पार्सल वापस भेजें? पुष्टि के लिए हाँ लिखें।',
+    ta:'ஆர்டரை ரத்து செய்து பார்சலைத் திருப்பி அனுப்பவா? ஆம் என உறுதிப்படுத்தவும்.',
+  }),
+  refusal_exit: Object.freeze({
+    en:'No return requested. Please contact support for help.',
+    hinglish:'Return request nahi ki gayi hai. Madad ke liye support se sampark karein.',
+    hi:'वापसी का अनुरोध नहीं किया गया है। सहायता टीम से संपर्क करें।',
+    ta:'திருப்பி அனுப்பக் கோரவில்லை. உதவிக்கு ஆதரவுக் குழுவைத் தொடர்பு கொள்ளவும்.',
+  }),
   greeting_COD_NOT_READY: Object.freeze({
     en: 'Hello, your Cash on Delivery amount was not ready during the last attempt. Please share a preferred date and slot (morning, afternoon, or evening) for a reattempt.',
     hinglish: 'Namaste, pichli baar COD amount ready nahi tha. Kripya reattempt ke liye apni pasandida date aur slot (morning, afternoon, ya evening) batayein.',

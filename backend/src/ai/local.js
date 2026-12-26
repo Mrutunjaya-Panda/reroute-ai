@@ -11,6 +11,8 @@ const negation = words("no|not|never|don't|don’t|do not|nahi[n]?|mat|नही
 const correction = words('change|correct|badlo|बदलो|बदलें|மாற்று|மாற்றவும்');
 const cancel = /^(?:please )?(?:cancel (?:my |the |this )?(?:order|delivery|it)|(?:order|ऑर्डर) (?:cancel|रद्द|कैंसिल) (?:kar do|karo|कर दो|करो|करें)|(?:ஆர்டர்|ஆர்டரை) ரத்து (?:செய்|செய்யவும்|செய்யுங்கள்|பண்ணுங்க))(?: please)?[.!।]*$/iu;
 const prepaid = words('prepaid|pay online|online payment|payment link|online pay|ऑनलाइन भुगतान|प्रीपेड|पेमेंट लिंक|ஆன்லைன்|முன்பணம்');
+const paymentClaim = words('paid|already|payment done|kar diya|भुगतान कर दिया|कर दिया|செலுத்திவிட்டேன்|ஏற்கனவே');
+const refuseOrder = /^(?:i (?:refuse|do not want|don’t want|don\x27t want) (?:this |the |my )?(?:order|delivery|parcel)|(?:mujhe )?order nahi chahiye|(?:मुझे )?ऑर्डर नहीं चाहिए|ஆர்டர் வேண்டாம்)[.!।]*$/iu;
 const OPTION_RE = /^([1-9])$/;
 
 const days = [
@@ -56,7 +58,8 @@ export function interpretLocal({ text = '', reason } = {}) {
     return { handled: true, route: 'local', decision: { intent: 'CONFIRM', confirmation: true } };
   }
   const local = intent => ({handled:true, route:'local', decision:{intent}});
-  if (cancel.test(trimmed)) return local('CANCEL_ORDER');
+  if (cancel.test(trimmed) || refuseOrder.test(trimmed)) return local('CANCEL_ORDER');
+  if (reason === 'COD_NOT_READY' && paymentClaim.test(trimmed)) return local('REJECT_OR_CORRECT');
   const fields = scheduleFields(trimmed);
   if (negation.test(trimmed) || /^(?:n|cancel)[.!]*$/i.test(trimmed)) {
     if (reason === 'CUSTOMER_REFUSED') return local('AMBIGUOUS_REFUSAL');

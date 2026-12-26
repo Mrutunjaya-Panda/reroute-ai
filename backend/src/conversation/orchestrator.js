@@ -8,12 +8,17 @@ import { renderTemplate } from './templates.js';
 import { STATES, applyCorrection, createInitialState, transitionState } from './state.js';
 import { mergeSchedule, resolveReattemptChoice } from '../policies/reattempt.js';
 import { addressEdit, normalizeAddressIntent, validateAddressDraft } from '../policies/address.js';
-import { evaluateCodPrepaid } from '../policies/cod.js';
+import { evaluateCodPrepaid, prepaidOffer } from '../policies/cod.js';
 import { evaluateRefusal } from '../policies/refusal.js';
 import { buildStopDecision, isStopCommand } from '../policies/stop.js';
 import { assertSafeReply, classifySafetyInput } from '../policies/safety.js';
 
 const scheduling = reason => ['CUSTOMER_NOT_REACHABLE','FUTURE_DELIVERY_REQUESTED'].includes(reason);
+
+function proposal(state,revision,version,pin=null) {
+  return {revision,version,stateVersion:state.version,awb:state.context.awb,reason:state.reason,
+    payload:structuredClone(state.pendingAction),pin:pin ? {pincode:pin.pincode,valid:pin.valid,serviceable:pin.serviceable} : null};
+}
 
 function validProposal(state, seq, version, now, permits) {
   const p = state.proposal, a = state.pendingAction;
@@ -23,7 +28,8 @@ function validProposal(state, seq, version, now, permits) {
     equal(state.captured,{date:a.date,slot:a.slot}) && resolveReattemptChoice({dateInput:a.date,slotInput:a.slot,now}).valid;
   if (a.operation === 'payment-mode') return permits('PREPAID') && state.reason === 'COD_NOT_READY' &&
     equal(a,evaluateCodPrepaid({eligible:state.context.paymentMode==='COD',confirmed:true}).intent);
-  if (a.operation === 'rto') return permits('RTO') && state.reason === 'CUSTOMER_REFUSED' && a.reasonCode === state.reason;
+  if (a.operation === 'rto') return permits('RTO') && state.reason === 'CUSTOMER_REFUSED' &&
+    equal(a,evaluateRefusal({firm:state.captured.firm===true,confirmed:true}).intent);
   if (a.action !== 'UPDATE_ADDRESS' || state.reason !== 'ADDRESS_ISSUE' || !permits(a.action)) return false;
   const draftResult = validateAddressDraft({...state.captured,existingCity:state.context.city});
   return equal(a,normalizeAddressIntent({draftResult,evidence:p.pin,confirmed:true}).intent);
@@ -85,8 +91,12 @@ export function createOrchestrator({
     }
 
     const messages = [];
+    const offer = !langChoice.requiresChoice && ctx.reasonCode==='COD_NOT_READY' &&
+      prepaidOffer(ctx,brand.allowedActions.includes('PREPAID'));
     if (langChoice.requiresChoice) {
       messages.push(safeReply('language_choice', langChoice.language));
+    } else if (offer) {
+      messages.push(safeReply('confirm_prepaid',langChoice.language));
     } else {
       messages.push(safeReply(`greeting_${ctx.reasonCode}`, langChoice.language));
     }
@@ -95,6 +105,12 @@ export function createOrchestrator({
       await repo.appendMessage(conversationId, { role: 'assistant', text, at: now() });
     }
 
+    if (offer) {
+      const proposed = transitionState(state,STATES.CONFIRMATION,{trusted:true,patch:{pendingAction:offer}});
+      proposed.proposal = proposal(proposed,1,version);
+      await repo.saveState(conversationId,proposed,0);
+      observeTurn?.({opening:true,proposed:structuredClone(proposed.proposal)});
+    }
     if (jobScope) await scheduleSilenceReminder(scope, conversationId);
     return { conversationId, reused: false, messages };
   }
@@ -148,10 +164,7 @@ export function createOrchestrator({
       }
       async function publishProposal(msg) {
         event.draft = state.captured;
-        const pin = serviceabilityEvidence;
-        state.proposal = {revision:stateSeq+1, version, stateVersion:state.version, awb:state.context.awb,
-          reason:state.reason, payload:structuredClone(state.pendingAction),
-          pin:pin ? {pincode:pin.pincode,valid:pin.valid,serviceable:pin.serviceable} : null};
+        state.proposal = proposal(state,stateSeq+1,version,serviceabilityEvidence);
         await repo.appendMessage(conversationId,{role:'assistant',text:msg,at:now()});
         await repo.saveState(conversationId,state,stateSeq);
         if (observeTurn) event.proposed = structuredClone(state.proposal);
@@ -191,6 +204,7 @@ export function createOrchestrator({
         return { conversationId, messages };
       }
 
+      if (state.step===STATES.HANDOFF && state.captured.refusalExit) return {conversationId,messages:[]};
       // 2. Safety check (abuse / off-topic)
       const safety = classifySafetyInput(text);
       if (!safety.safe) {
@@ -241,6 +255,11 @@ export function createOrchestrator({
         state = state.step === STATES.LANGUAGE_CHOICE
           ? transitionState(state, STATES.CAPTURE, { trusted: true, patch: { language: nextLang } })
           : { ...state, language: nextLang };
+        const offer = state.reason==='COD_NOT_READY' && prepaidOffer(state.context,permits('PREPAID'));
+        if (offer) {
+          state=transitionState(state,STATES.CONFIRMATION,{trusted:true,patch:{pendingAction:offer}});
+          return await publishProposal(safeReply('confirm_prepaid',nextLang));
+        }
         await repo.saveState(conversationId, state, stateSeq);
         const msg = safeReply(`greeting_${state.reason}`, nextLang);
         await repo.appendMessage(conversationId, { role: 'assistant', text: msg, at: now() });
@@ -269,6 +288,7 @@ export function createOrchestrator({
           return { conversationId, messages: [] };
         }
         const confirmationId = `confirm:${conversationId}:${state.pendingAction?.operation ?? 'action'}:${stateSeq}`;
+        if (state.pendingAction.operation==='payment-mode') event.intent='PREPAID';
         event.approved = stateSeq;
         state = transitionState(state, STATES.DISPATCH, { trusted: true, patch: { confirmed: true } });
         stateSeq = await repo.saveState(conversationId, state, stateSeq);
@@ -375,35 +395,40 @@ export function createOrchestrator({
         return await publishProposal(msg);
       }
 
-      if (consent && permits('PREPAID') && state.reason === 'COD_NOT_READY' && decision.intent === 'CONFIRM') {
-        const codRes = evaluateCodPrepaid({
-          eligible: state.context?.paymentMode === 'COD',
-          confirmed: true,
-        });
-        if (codRes.valid) {
+      if (state.reason === 'COD_NOT_READY' && (decision.intent==='PREPAID' || (consent && decision.intent==='CONFIRM'))) {
+        const offer = prepaidOffer(state.context,permits('PREPAID'));
+        if (offer) {
           state = transitionState(state, STATES.CONFIRMATION, {
             trusted: true,
-            patch: { pendingAction: codRes.intent },
+            patch: { pendingAction: offer },
           });
-          const msg = safeReply('confirm_summary', state.language, { summary: 'prepaid' });
+          const msg = safeReply('confirm_prepaid', state.language);
           return await publishProposal(msg);
         }
       }
 
       if (permits('RTO') && state.reason === 'CUSTOMER_REFUSED') {
+        const firm = interpretLocal({text,reason:state.reason}).decision?.intent === 'CANCEL_ORDER';
         const refRes = evaluateRefusal({
-          firm: decision.intent === 'CANCEL_ORDER',
+          firm,
           confirmed: false,
           clarificationCount: state.captured.clarificationCount ?? 0,
         });
         if (refRes.action === 'confirm_rto') {
           state = transitionState(state, STATES.CONFIRMATION, {
             trusted: true,
-            patch: { pendingAction: { operation: 'rto', reasonCode: 'CUSTOMER_REFUSED' } },
+            patch: { captured:{...state.captured,firm:true}, pendingAction: { operation: 'rto', reasonCode: 'CUSTOMER_REFUSED' } },
           });
-          const msg = safeReply('confirm_summary', state.language, { summary: 'RTO' });
+          const msg = safeReply('confirm_return', state.language);
           return await publishProposal(msg);
         }
+        const exit = refRes.action==='handoff';
+        state=transitionState(state,exit ? STATES.HANDOFF : STATES.CAPTURE,{trusted:true,
+          patch:{handoffTriggered:exit,captured:{clarificationCount:1,refusalExit:exit}}});
+        await repo.saveState(conversationId,state,stateSeq);
+        const msg=safeReply(exit ? 'refusal_exit' : 'greeting_CUSTOMER_REFUSED',state.language);
+        await repo.appendMessage(conversationId,{role:'assistant',text:msg,at:now()});
+        return {conversationId,messages:[msg]};
       }
 
       // Default clarification
