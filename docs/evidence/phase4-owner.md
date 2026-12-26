@@ -1,6 +1,6 @@
 # Phase 4 Owner-Only Live Sandbox Smoke — PENDING
 
-- **Status:** **PENDING — not executed by AI.** Do not record owner acceptance or a full Phase 4 PASS until the owner conducts this separate live check and records sanitized results below.
+- **Status:** PENDING. The smoke is consolidated into [Phase 5 Run B](phase5-owner.md). Record results there only. The historical checklist below is not a second authorization; browser coverage belongs to Run A.
 - **Carried to:** Phase 5 final end-to-end deployment verification (per owner decision on 2026-12-25).
 - **Why it cannot be self-certified:** It requires the owner's private configuration and existing authorized live sandbox resources. Offline loopback/browser evidence proves the code paths but is not a live external write or HTTPS proxy check.
 
