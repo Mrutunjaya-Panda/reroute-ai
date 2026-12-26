@@ -63,6 +63,7 @@ const changedDocs = [
   'README.md',
   'docs/discovery.md',
   'docs/submission-summary.md',
+  'docs/walkthrough.md',
 ];
 const sensitive = /AIza|sk-|ghp_|-----BEGIN|mongodb(?:\+srv)?:\/\/|Bearer /i;
 
@@ -142,7 +143,7 @@ describe('submission documentation structure', () => {
     for (const heading of ['Implemented capabilities', 'Local setup and tests', 'Architecture', 'Render deployment', 'Documentation, evidence and AI disclosure', 'Roadmap and current limitation']) {
       expect(readme).toContain(heading);
     }
-    for (const target of ['ARCHITECTURE.md', 'LICENSE', 'THIRD_PARTY_NOTICES.md', 'docs/discovery.md', 'docs/runbook.md', 'docs/submission-summary.md', 'docs/evidence/phase5-owner.md']) {
+    for (const target of ['ARCHITECTURE.md', 'LICENSE', 'THIRD_PARTY_NOTICES.md', 'docs/discovery.md', 'docs/runbook.md', 'docs/submission-summary.md', 'docs/walkthrough.md', 'docs/evidence/phase5-owner.md']) {
       expect(readme, `README must link ${target}`).toContain(`(${target})`);
     }
     expect(readme).toMatch(/pending/i);
@@ -158,6 +159,17 @@ describe('submission documentation structure', () => {
     expect(env).toMatch(/Owner smoke is mutually exclusive with evaluator routes and Gemini/i);
     expect(env).toMatch(/never commit real credentials/i);
     expect(env).not.toMatch(/AIza|sk-|ghp_|-----BEGIN|\.mongodb\.net/i);
+  });
+
+  test('walkthrough defines a 20-minute script and owner rehearsal checklist pending evidence', () => {
+    const walkthrough = read('docs/walkthrough.md');
+    for (const topic of ['0:00–0:02', '0:02–0:05', '0:05–0:13', '0:13–0:16', '0:16–0:18', '0:18–0:20', 'Demo script', 'Evaluation methodology and provenance', 'Rehearsal checklist', 'PENDING']) {
+      expect(walkthrough, `walkthrough content: ${topic}`).toContain(topic);
+    }
+    expect(walkthrough).toMatch(/owner Run A rehearsal is \*\*PENDING\*\*/i);
+    expect(walkthrough).toMatch(/out of band/i);
+    expect(walkthrough).toMatch(/zero Gemini turns/i);
+    expect(walkthrough).not.toMatch(sensitive);
   });
 
   test('AI usage log records a sanitized Phase 5 entry', () => {

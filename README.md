@@ -87,7 +87,7 @@ frontend (React + Vite)  ──►  Node.js + Express (one Render free service)
 
 ## Documentation, evidence and AI disclosure
 
-- [Architecture](ARCHITECTURE.md) · [MIT license](LICENSE) · [third-party notices](THIRD_PARTY_NOTICES.md) · [submission summary](docs/submission-summary.md) · walkthrough script: `docs/walkthrough.md` (created in Plan 5.8)
+- [Architecture](ARCHITECTURE.md) · [MIT license](LICENSE) · [third-party notices](THIRD_PARTY_NOTICES.md) · [submission summary](docs/submission-summary.md) · [walkthrough script](docs/walkthrough.md)
 - [Phase 4 platform and operations notes](docs/phase4-platform.md) · [Phase 4 evidence index](docs/evidence/phase4-index.md) · [regression/build](docs/evidence/phase4-regression.md) · [browser](docs/evidence/phase4-browser.md) · [Phase 4 owner gate — PENDING](docs/evidence/phase4-owner.md) · [Phase 5 owner window — PENDING](docs/evidence/phase5-owner.md)
 - [Operational runbook](docs/runbook.md) · [test storage](docs/test-storage.md) · [TMS smoke procedure](docs/tms-smoke.md) · [Gemini smoke](docs/gemini-smoke.md) · [evaluator contract](docs/evaluator-contract.md)
 - [AI usage log](docs/AI_USAGE_LOG.md) · [discovery](docs/discovery.md) · [TMS contract notes](docs/tms-contract-notes.md) · [Phase 1 evidence](docs/evidence/phase1-deployment.md) · [Phase 2 evidence](docs/phase2-evidence.md) · [Phase 3 bonus evidence](docs/phase3-bonus-evidence.md)
