@@ -1,3 +1,5 @@
+# Existing single free service: build the SPA, start Node and probe /health.
+# Configure features and secrets privately in Render and Atlas.
 services:
   - type: web
     name: reroute-ai

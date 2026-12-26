@@ -34,7 +34,7 @@ Chat, operations actions, evaluator conversations and background jobs all call t
 
 - Durable `jobs` have 30 s leases, generation fencing, bounded retries and a worker heartbeat (`workerHealth`); stale workers are fenced from committing. The runtime drains due work every 5 s and on Mongo reconnect. Sync checkpoints, retries, reminders, handoffs and reconciliation are tenant-scoped.
 - Demo inventory lives in `demoPool` (unique per tenant/AWB/NDR, one active assignment per owner). Allocation uses a transactional serial counter to avoid write skew. `start` claims a current eligible shipment for the anonymous owner; messages update lifecycle (`CLAIMED`, `COMPLETED`, `PENDING_RECONCILIATION`, `RETIRED`). Mutated, opted-out and uncertain shipments are never recycled. Assignments expire after the configured TTL and are reclaimed only through the guarded lifecycle; ownership and revision checks prevent cross-owner continuation.
-- Browser rate limits (`browserLimits`) cap starts, messages and history per owner and per IP in one-minute windows and store only hashes. Public chat and evaluator limits are separate. Replenishment is capped to one outstanding reservation per tenant and at most five synthetic creations per IST day, only when a reason's available inventory drops below two and the created shipment passes allocation eligibility; it uses the verified sandbox creation endpoint. Owner smoke explicitly disables replenishment and restricts eligibility to the configured AWB.
+- Browser rate limits (`browserLimits`) cap starts, messages and history per owner and per IP in one-minute windows and store only hashes. Public chat and evaluator limits are separate. Replenishment is off by default and not env-configurable. Enabling it requires an approved change to trusted composition. Owner smoke blocks it and restricts eligibility to the configured AWB.
 
 ## Metrics and evaluation provenance
 
@@ -55,6 +55,6 @@ Minimum owner procedure (run only by the owner, from the repository root, using 
 
 - Deterministic policies and a replaceable AI adapter trade some conversational flexibility for auditable safety and privacy; owner smoke and live provider behavior are still required before claiming live readiness.
 - MongoDB transactions and leases give durable idempotency without Redis, but a crash after reservation intentionally burns the one-shot smoke attempt rather than risking a duplicate external write.
-- The demo pool minimizes free-tier resources by capping inventory/replenishment and using one shared TMS budget; these limits are deliberate and tested.
+- Finite demo inventory can run out; the pool shares one TMS budget. The optional Cloudflare scheduler is not deployed and is never a correctness dependency or artificial keep-alive.
 - Offline browser runs use the local loopback harness (`e2e/server.js`) with a disposable replica set and injected synthetic transports. `/fixture/reset` exists only inside that test harness, never in production `createApp`; it is unreachable without the loopback test process. Security and isolation assertions were not weakened.
 - Manual visual review in the final batch covered representative current captures; automated layout/focus checks and the full browser run cover the rest. Live HTTPS proxy cookie behavior and the pending owner smoke remain unverified until the owner check above.

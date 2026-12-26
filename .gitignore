@@ -114,7 +114,6 @@ adapters/
 /.gsd/examples/
 /.gsd/RESEARCH.md
 /docs/model-selection-playbook.md
-/docs/runbook.md
 /docs/token-optimization-guide.md
 /docs/requirements/PROJECT_BRIEF.md
 /scripts/search_repo.ps1
