@@ -2,6 +2,17 @@ import { it, expect } from 'vitest';
 import { browserText, messageSchema } from '../src/browser/input.js';
 import { customerView, operatorView, opaqueAlias } from '../src/browser/projections.js';
 
+it('intersects brand scope for both views while retaining STOP until suppression', () => {
+  const alias = 'a'.repeat(43);
+  const row = { language: 'ta', allowedActions: ['PREPAID', 'RTO', 'REATTEMPT'], pendingAction: { action: 'RTO' } };
+  for (const view of [customerView, operatorView]) {
+    expect(view(row, alias).allowedLanguages).toHaveLength(4);
+    expect(view({ ...row, brandId: 'express' }, alias)).toMatchObject({ language: 'en', brand: 'Express Courier',
+      allowedLanguages: ['en', 'hinglish'], allowedActions: ['REATTEMPT', 'STOP'], confirmation: null });
+    expect(view({ ...row, suppressed: true }, alias).allowedActions).toEqual([]);
+  }
+});
+
 it('bounds multilingual input, rejects likely contacts, credentials, addresses and caller evidence', () => {
   for (const text of ['Please try tomorrow!', 'STOP', 'कल सुबह', 'நாளை காலை', '2027-01-04 evening']) {
     expect(browserText.safeParse(text).success).toBe(true);

@@ -59,7 +59,8 @@ function Conversation({row,live,send,busy,error}) {
       <div className="chips">
         {row.confirmation ? <>{chip(yes)}{chip('Edit / cancel · '+no,no)}</> : !row.handoff && !row.status && <>
           <select aria-label="Conversation language" value={row.language} disabled={busy} onChange={e=>send(languages[e.target.value])}>
-            {Object.entries(languages).map(([code,label])=><option key={code} value={code}>{label}</option>)}</select>
+            {Object.entries(languages).filter(([code])=>!row.allowedLanguages || row.allowedLanguages.includes(code))
+              .map(([code,label])=><option key={code} value={code}>{label}</option>)}</select>
           {can('UPDATE_ADDRESS') && <>{chip('Sample PIN A','Check sample address','sample-a')}{chip('Sample PIN B','Check sample address','sample-b')}</>}
           {can('PREPAID') && chip('Explore prepaid',yes)}{can('REATTEMPT') && chip(when)}</>}
         {chip('STOP')}</div>

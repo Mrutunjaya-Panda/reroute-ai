@@ -1,4 +1,5 @@
 import { allocate } from '../demo/allocation.js';
+import { resolveBrandConfig } from '../config/brand.js';
 import { evidenceFor, operations } from '../db/operations.js';
 import { metrics } from './metrics.js';
 import { dateWindow } from '../db/metrics.js';
@@ -31,17 +32,20 @@ export function browserServices({ connection, tenantId, inventory, engine, read,
     if (!bound) return null;
     const doc = await bound.repo.load(conversationId);
     const { state } = doc;
+    const brand = resolveBrandConfig(state.context.brand);
     const pending = state.step === 'CONFIRMATION' && state.pendingAction;
     const evidence = await evidenceFor(connection.db, tenantId, state.context.awb, conversationId);
     const status = evidence.status ?? (state.confirmed ? 'PENDING' : null);
     return { conversationId, revision: doc.revision + evidence.sequence, decision: evidence.decision, timeline: evidence.timeline,
-      ndrId: state.context.ndrId, attemptedAt: state.context.attemptedAt, brandId: state.context.brand,
+      ndrId: state.context.ndrId, attemptedAt: state.context.attemptedAt, brandId: brand.brandId,
+      allowedLanguages: brand.allowedLanguages,
       intent: state.pendingAction?.action ?? actionName[state.pendingAction?.operation], pinState: state.captured?.pin ? 'SERVICEABLE' : null,
       language: state.language, reason: state.reason, suppressed: doc.suppressed, takeover: doc.takeover,
       operatorId: doc.operatorId, status, shipment: state.context.shipmentStatus,
       allowedActions: doc.takeover || state.confirmed ? ['STOP'] : ['REATTEMPT', 'STOP',
         ...(state.reason === 'ADDRESS_ISSUE' ? ['UPDATE_ADDRESS'] : []), ...(state.reason === 'CUSTOMER_REFUSED' ? ['RTO'] : []),
-        ...(state.reason === 'COD_NOT_READY' && state.context.paymentMode === 'COD' ? ['PREPAID'] : [])],
+        ...(state.reason === 'COD_NOT_READY' && state.context.paymentMode === 'COD' ? ['PREPAID'] : [])]
+        .filter(action => brand.allowedActions.includes(action)),
       pendingAction: pending ? { date: pending.date, slot: pending.slot, action: pending.action ?? actionName[pending.operation] } : null,
       messages: await bound.repo.readMessages(conversationId) };
   }

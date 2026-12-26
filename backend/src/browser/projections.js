@@ -27,14 +27,16 @@ function messageView(message) {
 
 export function customerView(row, alias) {
   if (typeof alias !== 'string' || !/^[\w-]{43}$/.test(alias)) throw Error('Invalid browser alias');
-  const language = allowed(row.language, SUPPORTED_LANGUAGES) ?? 'en';
-  const permitted = actions.filter(a => Array.isArray(row.allowedActions) && row.allowedActions.includes(a));
+  const brand = resolveBrandConfig(row.brandId);
+  const language = allowed(row.language, brand.allowedLanguages) ?? brand.defaultFallbackLanguage;
+  const permitted = actions.filter(a => a === 'STOP' || (brand.allowedActions.includes(a) &&
+    Array.isArray(row.allowedActions) && row.allowedActions.includes(a)));
   const pending = allowed(row.pendingAction?.action, permitted);
   const date = row.pendingAction?.date;
   const slot = allowed(row.pendingAction?.slot, ['morning', 'afternoon', 'evening']);
   const confirmation = !pending ? null : pending === 'REATTEMPT' && slot && typeof date === 'string' && /^20\d\d-\d\d-\d\d$/.test(date)
     ? renderTemplate('confirm_repeat', language, { date, slot }) : renderTemplate('confirm_summary', language, { summary: pending });
-  return { conversationId: alias, language, brand: resolveBrandConfig(row.brandId).displayName,
+  return { conversationId: alias, language, brand: brand.displayName, allowedLanguages: brand.allowedLanguages,
     handoff: row.handoff === true || row.takeover === true, stopped: row.suppressed === true,
     allowedActions: row.suppressed === true ? [] : permitted, confirmation: row.suppressed === true ? null : confirmation,
     pinState: allowed(row.pinState, ['CHECKING', 'SERVICEABLE', 'UNSERVICEABLE', 'UNKNOWN']),

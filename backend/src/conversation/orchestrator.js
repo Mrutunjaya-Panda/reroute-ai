@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { resolveBrandConfig } from '../config/brand.js';
 import { safeText } from '../browser/input.js';
 import { selectInitialLanguage, switchLanguage } from './language.js';
 import { renderTemplate } from './templates.js';
@@ -42,6 +43,8 @@ export function createOrchestrator({
     }
 
     const langChoice = selectInitialLanguage({ preferred: ctx.preferredLanguage });
+    const brand = resolveBrandConfig(ctx.brand);
+    if (!brand.allowedLanguages.includes(langChoice.language)) langChoice.language = brand.defaultFallbackLanguage;
     const state = createInitialState({
       reason: ctx.reasonCode,
       language: langChoice.language,
@@ -96,6 +99,8 @@ export function createOrchestrator({
       if (!loaded) throw new Error('Conversation not found');
 
       let state = loaded.state;
+      const brand = resolveBrandConfig(state.context?.brand);
+      const permits = action => brand.allowedActions.includes(action);
       let stateSeq = loaded.stateSeq;
 
       await repo.appendMessage(conversationId, { role: 'customer', text, at: now() }, { requestId });
@@ -163,9 +168,11 @@ export function createOrchestrator({
       }
 
       if (decision.intent === 'SWITCH_LANGUAGE' && decision.language) {
-        const nextLang = switchLanguage({ current: state.language, explicit: decision.language });
-        const nextStep = state.step === STATES.LANGUAGE_CHOICE ? STATES.CAPTURE : state.step;
-        state = transitionState(state, nextStep, { trusted: true, patch: { language: nextLang } });
+        const requested = switchLanguage({ current: state.language, explicit: decision.language });
+        const nextLang = brand.allowedLanguages.includes(requested) ? requested : brand.defaultFallbackLanguage;
+        state = state.step === STATES.LANGUAGE_CHOICE
+          ? transitionState(state, STATES.CAPTURE, { trusted: true, patch: { language: nextLang } })
+          : { ...state, language: nextLang };
         await repo.saveState(conversationId, state, stateSeq);
         const msg = safeReply(`greeting_${state.reason}`, nextLang);
         await repo.appendMessage(conversationId, { role: 'assistant', text: msg, at: now() });
@@ -174,6 +181,9 @@ export function createOrchestrator({
 
       // 4. Confirmation handling
       if (state.step === STATES.CONFIRMATION && decision.intent === 'CONFIRM') {
+        const pending = state.pendingAction;
+        const action = { reattempt: 'REATTEMPT', rto: 'RTO', 'payment-mode': 'PREPAID', address: 'UPDATE_ADDRESS' }[pending?.operation] ?? pending?.action;
+        if (!permits(action)) return { conversationId, messages: [] };
         const confirmationId = `confirm:${conversationId}:${state.pendingAction?.operation ?? 'action'}:${stateSeq}`;
         state = transitionState(state, STATES.DISPATCH, { trusted: true, patch: { confirmed: true } });
         stateSeq = await repo.saveState(conversationId, state, stateSeq);
@@ -213,7 +223,7 @@ export function createOrchestrator({
       }
 
       // 5. Reason-specific capture
-      if (state.reason === 'ADDRESS_ISSUE' && addressDraft) {
+      if (permits('UPDATE_ADDRESS') && state.reason === 'ADDRESS_ISSUE' && addressDraft) {
         const draftRes = validateAddressDraft({ ...addressDraft, existingCity: state.context?.city });
         if (!draftRes.valid) {
           const msg = safeReply('invalid_input', state.language, { reason: draftRes.reason });
@@ -242,7 +252,7 @@ export function createOrchestrator({
         return { conversationId, messages: [msg] };
       }
 
-      if (decision.intent === 'RESCHEDULE' && (decision.dateToken || decision.date) && decision.slot) {
+      if (permits('REATTEMPT') && decision.intent === 'RESCHEDULE' && (decision.dateToken || decision.date) && decision.slot) {
         const reattempt = resolveReattemptChoice({
           dateInput: decision.date ?? decision.dateToken,
           slotInput: decision.slot,
@@ -269,7 +279,7 @@ export function createOrchestrator({
         return { conversationId, messages: [msg] };
       }
 
-      if (state.reason === 'COD_NOT_READY' && decision.intent === 'CONFIRM') {
+      if (permits('PREPAID') && state.reason === 'COD_NOT_READY' && decision.intent === 'CONFIRM') {
         const codRes = evaluateCodPrepaid({
           eligible: state.context?.paymentMode === 'COD',
           confirmed: true,
@@ -286,7 +296,7 @@ export function createOrchestrator({
         }
       }
 
-      if (state.reason === 'CUSTOMER_REFUSED') {
+      if (permits('RTO') && state.reason === 'CUSTOMER_REFUSED') {
         const refRes = evaluateRefusal({
           firm: decision.intent === 'CANCEL_ORDER',
           confirmed: false,
