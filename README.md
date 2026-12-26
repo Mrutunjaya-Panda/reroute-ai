@@ -1,10 +1,12 @@
 # ReRoute AI
 
-Phase 5 is in progress. Mandatory owner live and deployed checks remain pending. The optional Cloudflare scheduler is not deployed and is never a correctness dependency or artificial keep-alive.
+Phase 5 plans and offline implementation are in progress. Mandatory owner live/deployed checks and independent verification remain pending. The optional Cloudflare scheduler is not deployed and is never a correctness dependency or artificial keep-alive.
 
 **AI-assisted failed-delivery recovery for Indian last-mile logistics**
 
 > **Status (2026-12-26):** Phases 1–3 are implemented and independently verified where recorded in `.gsd/`. Phase 4 (customer chat, operations console, auth/isolation, demo pool, metrics and evaluation view) passes the consolidated offline build/backend/browser gates, but verification is recorded as inline-degraded **PARTIAL** (11/12 roadmap criteria; the independent `gsd-verifier` subagent was unavailable) and the mandatory owner-only live sandbox smoke is pending and carried to Phase 5. Do not treat Phase 4 as a full PASS or as live-verified until that gate is recorded. See [Phase 4 evidence index](docs/evidence/phase4-index.md) and [owner gate](docs/evidence/phase4-owner.md).
+
+Phase 5 planning artifacts and the completed offline waves are recorded in `.gsd/phases/5/` and the repository history; final live, evaluation and independent verification evidence is still pending. See [the consolidated owner checklist](docs/evidence/phase5-owner.md) and [architecture](ARCHITECTURE.md).
 
 ReRoute AI pairs a mobile-first multilingual customer web chat with an authenticated operations console on one shared backend. Deterministic policies, confirmations and TMS reconciliation own every business action; a replaceable Gemini adapter may assist sanitized NLU with deterministic fallback. Built as a solo entry for **India AI Open, Round 2 — Forward Deployed Engineer Build** by **Mrutunjaya Panda**.
 
@@ -85,7 +87,8 @@ frontend (React + Vite)  ──►  Node.js + Express (one Render free service)
 
 ## Documentation, evidence and AI disclosure
 
-- [Phase 4 platform and operations notes](docs/phase4-platform.md) · [Phase 4 evidence index](docs/evidence/phase4-index.md) · [regression/build](docs/evidence/phase4-regression.md) · [browser](docs/evidence/phase4-browser.md) · [owner gate — PENDING](docs/evidence/phase4-owner.md)
+- [Architecture](ARCHITECTURE.md) · [MIT license](LICENSE) · [third-party notices](THIRD_PARTY_NOTICES.md) · [submission summary](docs/submission-summary.md) · walkthrough script: `docs/walkthrough.md` (created in Plan 5.8)
+- [Phase 4 platform and operations notes](docs/phase4-platform.md) · [Phase 4 evidence index](docs/evidence/phase4-index.md) · [regression/build](docs/evidence/phase4-regression.md) · [browser](docs/evidence/phase4-browser.md) · [Phase 4 owner gate — PENDING](docs/evidence/phase4-owner.md) · [Phase 5 owner window — PENDING](docs/evidence/phase5-owner.md)
 - [Operational runbook](docs/runbook.md) · [test storage](docs/test-storage.md) · [TMS smoke procedure](docs/tms-smoke.md) · [Gemini smoke](docs/gemini-smoke.md) · [evaluator contract](docs/evaluator-contract.md)
 - [AI usage log](docs/AI_USAGE_LOG.md) · [discovery](docs/discovery.md) · [TMS contract notes](docs/tms-contract-notes.md) · [Phase 1 evidence](docs/evidence/phase1-deployment.md) · [Phase 2 evidence](docs/phase2-evidence.md) · [Phase 3 bonus evidence](docs/phase3-bonus-evidence.md)
 - [`.gsd/SPEC.md`](.gsd/SPEC.md), [`.gsd/REQUIREMENTS.md`](.gsd/REQUIREMENTS.md), [`.gsd/ROADMAP.md`](.gsd/ROADMAP.md), [`.gsd/DECISIONS.md`](.gsd/DECISIONS.md)

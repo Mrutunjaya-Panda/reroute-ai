@@ -57,7 +57,14 @@ function expectLinksResolve(files) {
   expect(missing, 'Relative Markdown links must resolve').toEqual([]);
 }
 
-const changedDocs = ['ARCHITECTURE.md', 'THIRD_PARTY_NOTICES.md'];
+const changedDocs = [
+  'ARCHITECTURE.md',
+  'THIRD_PARTY_NOTICES.md',
+  'README.md',
+  'docs/discovery.md',
+  'docs/submission-summary.md',
+];
+const sensitive = /AIza|sk-|ghp_|-----BEGIN|mongodb(?:\+srv)?:\/\/|Bearer /i;
 
 describe('submission documentation structure', () => {
   test('MIT license carries the standard permission text and owner copyright', () => {
@@ -107,7 +114,59 @@ describe('submission documentation structure', () => {
 
   test('changed documentation has no dead relative links or sensitive markers', () => {
     expectLinksResolve(changedDocs);
-    const sensitive = /AIza|sk-|ghp_|-----BEGIN|mongodb(?:\+srv)?:\/\/|Bearer /i;
     for (const file of changedDocs) expect(read(file), `sensitive marker in ${file}`).not.toMatch(sensitive);
+  });
+
+  test('discovery stays within two pages and retains the seven evidence sections', () => {
+    const discovery = read('docs/discovery.md');
+    expect(discovery.split(/\r?\n/).length).toBeLessThanOrEqual(120);
+    expect(discovery.trim().split(/\s+/).length).toBeLessThanOrEqual(1000);
+    for (const heading of ['People', 'Workflow', 'Metrics', 'Scope', 'Exclusions', 'Risks', 'Assumptions']) {
+      expect(discovery).toMatch(new RegExp(`^## ${heading}$`, 'm'));
+    }
+    expect(discovery).not.toMatch(/Phase 1 covers documentation|Phase 1 excludes/i);
+    expect(discovery).toMatch(/300 sample conversations/i);
+    expect(discovery, 'discovery markers').not.toMatch(sensitive);
+  });
+
+  test('submission summary is exactly three non-empty lines under 600 characters', () => {
+    const raw = read('docs/submission-summary.md');
+    const lines = raw.split(/\r?\n/).filter(line => line.trim().length > 0);
+    expect(lines).toHaveLength(3);
+    expect(raw.trim().length).toBeLessThan(600);
+    expect(raw).not.toMatch(sensitive);
+  });
+
+  test('README states pending status, required sections, links and no sensitive markers', () => {
+    const readme = read('README.md');
+    for (const heading of ['Implemented capabilities', 'Local setup and tests', 'Architecture', 'Render deployment', 'Documentation, evidence and AI disclosure', 'Roadmap and current limitation']) {
+      expect(readme).toContain(heading);
+    }
+    for (const target of ['ARCHITECTURE.md', 'LICENSE', 'THIRD_PARTY_NOTICES.md', 'docs/discovery.md', 'docs/runbook.md', 'docs/submission-summary.md', 'docs/evidence/phase5-owner.md']) {
+      expect(readme, `README must link ${target}`).toContain(`(${target})`);
+    }
+    expect(readme).toMatch(/pending/i);
+    expect(readme).toMatch(/PARTIAL/);
+    expect(readme).toMatch(/out of band/i);
+    expect(readme).toMatch(/replenishment is off by default/i);
+    expect(readme).not.toMatch(sensitive);
+  });
+
+  test('.env.example comments document final safety constraints with allowlisted values', () => {
+    const env = read('.env.example');
+    expect(env).toMatch(/replenishment is off by default and not env-configurable/i);
+    expect(env).toMatch(/Owner smoke is mutually exclusive with evaluator routes and Gemini/i);
+    expect(env).toMatch(/never commit real credentials/i);
+    expect(env).not.toMatch(/AIza|sk-|ghp_|-----BEGIN|\.mongodb\.net/i);
+  });
+
+  test('AI usage log records a sanitized Phase 5 entry', () => {
+    const log = read('docs/AI_USAGE_LOG.md');
+    const phase5 = log.slice(log.indexOf('### 2026-12-26 — Phase 5'), log.indexOf('### 2026-12-25 — Phase 2 — Owner checkpoint'));
+    expect(phase5).toContain('Phase 5');
+    expect(phase5).toMatch(/owner live/i);
+    expect(phase5).toMatch(/independent clean-context verification is pending/i);
+    expect(phase5).toMatch(/zero official Gemini turns/i);
+    expect(phase5).not.toMatch(sensitive);
   });
 });
