@@ -55,6 +55,18 @@ const CATALOG = Object.freeze({
     hi: 'कृपया पुष्टि करें: {summary}। पुष्टि करने के लिए YES लिखें या बदलाव बताएं।',
     ta: 'தயவுசெய்து உறுதிப்படுத்தவும்: {summary}. உறுதிப்படுத்த YES எனப் பதிலளிக்கவும் அல்லது மாற்றத்தைத் தெரிவிக்கவும்.',
   }),
+  ask_date: Object.freeze({
+    en: 'Which date? Choose today through three days from today, excluding Sundays.',
+    hinglish: 'Kaunsi date? Aaj se agle teen din tak, Sunday chhodkar.',
+    hi: 'कौन सी तारीख? आज से अगले तीन दिनों तक, रविवार छोड़कर।',
+    ta: 'எந்த தேதி? இன்று முதல் அடுத்த மூன்று நாட்களுக்குள், ஞாயிறு தவிர.',
+  }),
+  ask_slot: Object.freeze({
+    en: 'Which slot: morning, afternoon or evening?',
+    hinglish: 'Kaunsa samay: subah, dopahar ya shaam?',
+    hi: 'कौन सा समय: सुबह, दोपहर या शाम?',
+    ta: 'எந்த நேரம்: காலை, மதியம் அல்லது மாலை?',
+  }),
   confirm_repeat: Object.freeze({
     en: 'Just to repeat for confirmation: {date} ({slot}). Reply YES to proceed.',
     hinglish: 'Confirmation ke liye dohra rahe hain: {date} ({slot}). Aage badhne ke liye YES likhein.',

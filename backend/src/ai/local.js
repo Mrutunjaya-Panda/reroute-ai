@@ -13,6 +13,38 @@ const cancel = /^(?:please )?(?:cancel (?:my |the |this )?(?:order|delivery|it)|
 const prepaid = words('prepaid|pay online|online payment|payment link|online pay|ऑनलाइन भुगतान|प्रीपेड|पेमेंट लिंक|ஆன்லைன்|முன்பணம்');
 const OPTION_RE = /^([1-9])$/;
 
+const days = [
+  [words('day[ -]+after[ -]+tomorrow|parson?|परसों|परसो|நாளை\\s*மறுநாள்'), 'day after tomorrow'],
+  [words('yesterday|next week|sunday|बीता कल|நேற்று|ஞாயிறு|\\d+ days?'), null],
+  [words('today|aaj|आज|இன்று|இன்றைக்கு'), 'today'],
+  [words('tomorrow|kal|कल|நாளை|நாளைக்கு'), 'tomorrow'],
+];
+const slots = [
+  [words('morning|subah|सुबह|காலை|காலையில்'), 'morning'],
+  [words('afternoon|dopahar|dupehar|दोपहर|மதியம்|மதியத்தில்'), 'afternoon'],
+  [words('evening|shaam|sham|शाम|மாலை|மாலையில்'), 'evening'],
+  [words('night|midnight|noon|raat|रात|இரவு|\\d+(:\\d+)?\\s*(am|pm)'), null],
+];
+
+// Undefined means absent (keep a compatible draft); null explicitly clears it.
+function component(text, patterns, values = new Set()) {
+  for (const [pattern,value] of patterns) {
+    if (pattern.test(text)) {
+      values.add(value);
+      text = text.replace(new RegExp(pattern,'giu'),' ');
+    }
+  }
+  return values.size > 1 ? null : values.values().next().value;
+}
+
+function scheduleFields(text) {
+  const dates = new Set(text.match(/\b\d{4}-\d{2}-\d{2}\b/g) ?? []);
+  const dateToken = component(text,days,dates);
+  const slot = component(text,slots);
+  if (dateToken === undefined && slot === undefined) return null;
+  return {dateToken,slot};
+}
+
 export function interpretLocal({ text = '', reason } = {}) {
   const trimmed = typeof text === 'string' ? text.trim() : '';
   if (!trimmed) return { handled: false, route: 'local', decision: null };
@@ -25,8 +57,13 @@ export function interpretLocal({ text = '', reason } = {}) {
   }
   const local = intent => ({handled:true, route:'local', decision:{intent}});
   if (cancel.test(trimmed)) return local('CANCEL_ORDER');
+  const fields = scheduleFields(trimmed);
   if (negation.test(trimmed) || /^(?:n|cancel)[.!]*$/i.test(trimmed)) {
     if (reason === 'CUSTOMER_REFUSED') return local('AMBIGUOUS_REFUSAL');
+    if (fields) {
+      for (const key of Object.keys(fields)) if (fields[key] !== undefined) fields[key] = null;
+      return {handled:true,route:'local',decision:{intent:'RESCHEDULE',...fields}};
+    }
     return { handled: true, route: 'local', decision: { intent: 'REJECT_OR_CORRECT', confirmation: false } };
   }
   if (reason === 'COD_NOT_READY' && prepaid.test(trimmed)) return local('PREPAID');
@@ -49,21 +86,11 @@ export function interpretLocal({ text = '', reason } = {}) {
     };
   }
 
-  const lower = trimmed.toLowerCase();
-  const slot = words('morning|subah|सुबह|காலை').test(lower) ? 'morning'
-    : words('afternoon|dopahar|दोपहर|மதியம்').test(lower) ? 'afternoon'
-      : words('evening|shaam|शाम|மாலை').test(lower) ? 'evening'
-        : undefined;
-  const dateToken = words('today|aaj|आज|இன்று').test(lower) ? 'today'
-    : words('tomorrow|kal|कल|நாளை').test(lower) ? 'tomorrow'
-      : /\bday after tomorrow\b|\bparso\b/.test(lower) ? 'day after tomorrow'
-        : undefined;
-
-  if (dateToken || slot) {
+  if (fields) {
     return {
       handled: true,
       route: 'local',
-      decision: { intent: 'RESCHEDULE', dateToken, slot },
+      decision: { intent: 'RESCHEDULE', ...fields },
     };
   }
 

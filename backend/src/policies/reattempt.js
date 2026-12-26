@@ -41,7 +41,8 @@ export function resolveReattemptDate(dateInput, now = Date.now) {
   else if (raw === 'day after tomorrow' || raw === 'parso') resolved = addDaysIst(today, 2);
   else if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) resolved = raw;
 
-  if (!resolved) return { valid: false, reason: 'invalid_date_format' };
+  if (!resolved || !Number.isFinite(Date.parse(resolved)) || new Date(resolved).toISOString().slice(0,10) !== resolved)
+    return { valid: false, reason: 'invalid_date_format' };
 
   const maxDate = addDaysIst(today, 3);
   if (resolved < today || resolved > maxDate) {
@@ -56,6 +57,16 @@ export function resolveReattemptDate(dateInput, now = Date.now) {
 
 export function repeatSummary(date, slot) {
   return `${date} (${slot})`;
+}
+
+export function mergeSchedule(previous, decision, now) {
+  const {dateToken = previous.date, date = dateToken, slot = previous.slot} = decision;
+  const day = resolveReattemptDate(date,now);
+  const validSlot = normalizeSlot(slot);
+  const captured = {};
+  if (day.valid) captured.date = day.date;
+  if (validSlot) captured.slot = validSlot;
+  return captured;
 }
 
 export function resolveReattemptChoice({ dateInput, slotInput, now = Date.now } = {}) {

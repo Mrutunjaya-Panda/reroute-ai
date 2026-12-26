@@ -6,18 +6,20 @@ import { safeText } from '../browser/input.js';
 import { selectInitialLanguage, switchLanguage } from './language.js';
 import { renderTemplate } from './templates.js';
 import { STATES, applyCorrection, createInitialState, transitionState } from './state.js';
-import { resolveReattemptChoice } from '../policies/reattempt.js';
+import { mergeSchedule, resolveReattemptChoice } from '../policies/reattempt.js';
 import { normalizeAddressIntent, validateAddressDraft } from '../policies/address.js';
 import { evaluateCodPrepaid } from '../policies/cod.js';
 import { evaluateRefusal } from '../policies/refusal.js';
 import { buildStopDecision, isStopCommand } from '../policies/stop.js';
 import { assertSafeReply, classifySafetyInput } from '../policies/safety.js';
 
+const scheduling = reason => ['CUSTOMER_NOT_REACHABLE','FUTURE_DELIVERY_REQUESTED'].includes(reason);
+
 function validProposal(state, seq, version, now, permits) {
   const p = state.proposal, a = state.pendingAction;
   if (!a || p?.revision !== seq || p.version !== version || p.stateVersion !== state.version ||
       p.awb !== state.context.awb || p.reason !== state.reason || !equal(a,p.payload)) return false;
-  if (a.operation === 'reattempt') return permits('REATTEMPT') &&
+  if (a.operation === 'reattempt') return permits('REATTEMPT') && scheduling(state.reason) &&
     equal(state.captured,{date:a.date,slot:a.slot}) && resolveReattemptChoice({dateInput:a.date,slotInput:a.slot,now}).valid;
   if (a.operation === 'payment-mode') return permits('PREPAID') && state.reason === 'COD_NOT_READY' &&
     equal(a,evaluateCodPrepaid({eligible:state.context.paymentMode==='COD',confirmed:true}).intent);
@@ -99,7 +101,8 @@ export function createOrchestrator({
   async function turn(scope, { conversationId, text = '', requestId, addressDraft = null, serviceabilityEvidence = null, signal } = {}) {
     const base = conversations.scoped(scope);
     const owner = randomUUID();
-    const end = now() + deadlineMs;
+    const received = now();
+    const end = received + deadlineMs;
     const stop = isStopCommand(afterAffirmative(text));
     const consent = explicitConsent(text) && !addressDraft;
     const event = {consent};
@@ -237,10 +240,25 @@ export function createOrchestrator({
         return { conversationId, messages: [msg] };
       }
 
+      async function requestSchedule(captured) {
+        event.draft = captured;
+        state = transitionState(state, STATES.CAPTURE, {trusted:true,patch:{captured}});
+        await repo.saveState(conversationId,state,stateSeq);
+        const msg = safeReply(captured.date ? 'ask_slot' : 'ask_date',state.language);
+        await repo.appendMessage(conversationId,{role:'assistant',text:msg,at:now()});
+        return {conversationId,messages:[msg]};
+      }
+
       // 4. Confirmation handling
       if (state.step === STATES.CONFIRMATION && consent && decision.intent === 'CONFIRM') {
         if (!validProposal(state,stateSeq,version,now,permits)) {
-          await repo.saveState(conversationId,applyCorrection(state,{}),stateSeq);
+          event.invalidated = true;
+          state = applyCorrection(state,{});
+          if (scheduling(state.reason)) {
+            const captured = mergeSchedule(state.captured,{},now);
+            if (!captured.date || !captured.slot) return await requestSchedule(captured);
+          }
+          await repo.saveState(conversationId,state,stateSeq);
           return { conversationId, messages: [] };
         }
         const confirmationId = `confirm:${conversationId}:${state.pendingAction?.operation ?? 'action'}:${stateSeq}`;
@@ -316,17 +334,9 @@ export function createOrchestrator({
         return await publishProposal(msg);
       }
 
-      if (permits('REATTEMPT') && decision.intent === 'RESCHEDULE' && (decision.dateToken || decision.date) && decision.slot) {
-        const reattempt = resolveReattemptChoice({
-          dateInput: decision.date ?? decision.dateToken,
-          slotInput: decision.slot,
-          now,
-        });
-        if (!reattempt.valid) {
-          const msg = safeReply('invalid_input', state.language, { reason: reattempt.reason });
-          await repo.appendMessage(conversationId, { role: 'assistant', text: msg, at: now() });
-          return { conversationId, messages: [msg] };
-        }
+      if (permits('REATTEMPT') && scheduling(state.reason) && decision.intent === 'RESCHEDULE') {
+        const reattempt = mergeSchedule(state.captured,decision,()=>received);
+        if (!reattempt.date || !reattempt.slot) return await requestSchedule(reattempt);
         state = transitionState(state, STATES.CONFIRMATION, {
           trusted: true,
           patch: {
