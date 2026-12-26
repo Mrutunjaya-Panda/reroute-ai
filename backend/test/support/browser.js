@@ -30,7 +30,11 @@ export async function setup(connection, lost = false, copies = 1, clock = Date.n
     }
     const effect = posts.find(p => p.awb === row.awb);
     const state = { ...shipment, awb: row.awb, payment_link: null };
-    if (effect && !lost) Object.assign(state, { status: 'REATTEMPT_SCHEDULED', next_attempt: { date: effect.date, slot: effect.slot },
+    if (effect?.line1 && !lost) {
+      const { line1, landmark, city, pincode } = effect;
+      state.address = { line1, landmark, city, pincode };
+      state.timeline = [...shipment.timeline, { at: '2026-12-25T10:00:00Z', event: 'ADDRESS_UPDATED', detail: '' }];
+    } else if (effect && !lost) Object.assign(state, { status: 'REATTEMPT_SCHEDULED', next_attempt: { date: effect.date, slot: effect.slot },
       timeline: [...shipment.timeline, { at: '2026-12-25T10:00:00Z', event: 'REATTEMPT_SCHEDULED', detail: '' }] });
     return Response.json(state);
   };

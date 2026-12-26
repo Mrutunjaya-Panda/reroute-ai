@@ -1,4 +1,16 @@
 import { it, expect } from 'vitest';
+import { renderTemplate } from '../src/conversation/templates.js';
+
+it('recovers rejected PIN history and exposes only the exact synthetic assistant confirmation', () => {
+  const project = (text, role = 'assistant') => customerView({ messages: [{ role, text }] }, 'a'.repeat(43));
+  const rejection = renderTemplate('invalid_input', 'en', { reason: 'unserviceable_pin' });
+  expect(project(rejection).pinState).toBe('UNSERVICEABLE');
+  expect(project(rejection, 'customer').pinState).toBeNull();
+  const sample = renderTemplate('confirm_summary', 'en', { summary: 'Test City 560001' });
+  expect(project(sample).messages[0].text).toBe(sample);
+  expect(project(sample, 'operator').messages[0].text).toBe('[masked]');
+  expect(project(sample.replace('560001', '600001')).messages[0].text).toBe('[masked]');
+});
 import { browserText, messageSchema } from '../src/browser/input.js';
 import { customerView, operatorView, opaqueAlias } from '../src/browser/projections.js';
 

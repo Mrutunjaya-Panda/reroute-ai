@@ -7,7 +7,11 @@ import { safeText, reasons } from './input.js';
 const allowed = (value, choices) => choices.includes(value) ? value : null;
 const actions = ['REATTEMPT', 'UPDATE_ADDRESS', 'RTO', 'PREPAID', 'STOP', 'HANDOFF'];
 const fixed = new Set();
+const rejectedPins = new Set();
 for (const language of SUPPORTED_LANGUAGES) {
+  rejectedPins.add(renderTemplate('invalid_input', language, { reason: 'unserviceable_pin' }));
+  // Only the exact public synthetic confirmation, never arbitrary cities or PINs.
+  fixed.add(renderTemplate('confirm_summary', language, { summary: 'Test City 560001' }));
   for (const key of TEMPLATE_KEYS) {
     try { fixed.add(renderTemplate(key, language)); } catch { /* Dynamic templates are handled below. */ }
   }
@@ -32,6 +36,9 @@ export function customerView(row, alias) {
   const permitted = actions.filter(a => a === 'STOP' || (brand.allowedActions.includes(a) &&
     Array.isArray(row.allowedActions) && row.allowedActions.includes(a)));
   const pending = allowed(row.pendingAction?.action, permitted);
+  // Immediate history refresh replaces the transient POST lookup result.
+  const last = Array.isArray(row.messages) ? row.messages.at(-1) : null;
+  const rejected = last?.role === 'assistant' && rejectedPins.has(last.text);
   const date = row.pendingAction?.date;
   const slot = allowed(row.pendingAction?.slot, ['morning', 'afternoon', 'evening']);
   const confirmation = !pending ? null : pending === 'REATTEMPT' && slot && typeof date === 'string' && /^20\d\d-\d\d-\d\d$/.test(date)
@@ -39,7 +46,7 @@ export function customerView(row, alias) {
   return { conversationId: alias, language, brand: brand.displayName, allowedLanguages: brand.allowedLanguages,
     handoff: row.handoff === true || row.takeover === true, stopped: row.suppressed === true,
     allowedActions: row.suppressed === true ? [] : permitted, confirmation: row.suppressed === true ? null : confirmation,
-    pinState: allowed(row.pinState, ['CHECKING', 'SERVICEABLE', 'UNSERVICEABLE', 'UNKNOWN']),
+    pinState: rejected ? 'UNSERVICEABLE' : allowed(row.pinState, ['CHECKING', 'SERVICEABLE', 'UNSERVICEABLE', 'UNKNOWN']),
     messages: Array.isArray(row.messages) ? row.messages.map(messageView) : [] };
 }
 
