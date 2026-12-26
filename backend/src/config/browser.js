@@ -54,16 +54,18 @@ export function loadBrowserConfig(env = {}) {
     if ([env.TMS_ENCRYPTION_KEY, env.TMS_FINGERPRINT_KEY, env.DEMO_TMS_API_KEY, env.GEMINI_API_KEY].includes(sessionSecret)) invalid();
     const demoUser = nonEmpty(env.DEMO_OPERATOR_USER);
     const demoPassHash = nonEmpty(env.DEMO_OPERATOR_PASS_HASH);
-    const privateUser = nonEmpty(env.PRIVATE_OPERATOR_USER);
-    const privatePassHash = nonEmpty(env.PRIVATE_OPERATOR_PASS_HASH);
-    if (demoUser.toLowerCase() === privateUser.toLowerCase() || [demoUser, privateUser].some(u => u.length > 128)) invalid();
-    if (demoPassHash === privatePassHash || [demoPassHash, privatePassHash].some(h =>
+    // Private access is opt-in as a complete group. Reject partial provisioning.
+    const privateEnabled = [env.PRIVATE_OPERATOR_USER, env.PRIVATE_OPERATOR_PASS_HASH, env.PRIVATE_TENANT_ACL]
+      .some(value => value !== undefined && value !== '');
+    const privateUser = privateEnabled ? nonEmpty(env.PRIVATE_OPERATOR_USER) : null;
+    const privatePassHash = privateEnabled ? nonEmpty(env.PRIVATE_OPERATOR_PASS_HASH) : null;
+    if (demoUser.toLowerCase() === privateUser?.toLowerCase() || demoUser.length > 128 || privateUser?.length > 128) invalid();
+    const hashes = privateEnabled ? [demoPassHash, privatePassHash] : [demoPassHash];
+    if (demoPassHash === privatePassHash || hashes.some(h =>
       !/^scrypt:[a-f0-9]{32}:[a-f0-9]{128}$/.test(h) || h === sessionSecret)) invalid();
 
-    const aclRaw = typeof env.PRIVATE_TENANT_ACL === 'string' ? env.PRIVATE_TENANT_ACL : '';
-    const privateTenantAcl = Object.freeze(
-      aclRaw.split(',').map((s) => s.trim())
-    );
+    const privateTenantAcl = Object.freeze(privateEnabled
+      ? nonEmpty(env.PRIVATE_TENANT_ACL).split(',').map(s => s.trim()) : []);
     if (privateTenantAcl.length > 100 || new Set(privateTenantAcl).size !== privateTenantAcl.length ||
         privateTenantAcl.some(id => !/^[\w-]{1,128}$/.test(id))) invalid();
 

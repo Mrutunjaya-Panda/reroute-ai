@@ -26,6 +26,24 @@ it('rejects invalid enabled settings without echo and disables both namespaces b
   for (const path of ['ops/evaluation', 'chat/session']) await get(createApp({ ...deps, config }), path).expect(404);
 });
 
+it('disables private login and revokes existing private sessions without a private profile', () => withMongo(async (a,b) => {
+  const demoOnly = { ...env, PRIVATE_OPERATOR_USER: undefined, PRIVATE_OPERATOR_PASS_HASH: undefined, PRIVATE_TENANT_ACL: undefined };
+  for (const key of ['PRIVATE_OPERATOR_USER','PRIVATE_OPERATOR_PASS_HASH','PRIVATE_TENANT_ACL']) {
+    expect(() => loadBrowserConfig({ ...demoOnly, [key]: env[key] })).toThrow('Invalid browser configuration');
+  }
+  const make = (connection, settings) => createApp({ ...deps, connection,
+    config: { ...config, browser: loadBrowserConfig(settings) }, runtime: { demoTenantId: 'public' } });
+  const before = make(a, env), after = make(b, demoOnly);
+  const priv = { username: 'private', password: 'second' };
+  const old = await post(before, await get(before, 'ops/session'), 'login', priv).expect(200);
+  await get(after, 'ops/overview', cookie(old)).expect(401);
+  const anon = await get(after, 'ops/session');
+  await post(after, anon, 'login', priv).expect(401);
+  const demo = await post(after, anon, 'login', { username: 'demo', password: 'sample' }).expect(200);
+  expect(demo.body.role).toBe('DEMO_OPERATOR');
+  await post(after, demo, 'tenant', { tenant: old.body.tenant }).expect(403);
+}));
+
 it('binds both profiles, rotates cookies and rejects expired, forged and cross-session mutations on two apps', () => withMongo(async (a,b) => {
   let time = Date.now();
   const scope = createScopeBoundary({ authenticate: req => req.browserPrincipal, demoTenantId: 'public' });
