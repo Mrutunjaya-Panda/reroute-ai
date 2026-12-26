@@ -11,6 +11,7 @@ for(const width of [360,1440]) test('keyboard, reduced motion and reporting '+wi
   for(const tab of ['Metrics','Evaluation']) {
     await page.getByText(tab,{exact:true}).focus();await page.keyboard.press('Enter');
     await expect(page.getByText(tab==='Metrics'?/invalid timestamps/:/outcomes matched/).first()).toBeVisible();
+    if(tab==='Evaluation') expect(await page.locator('.evaluation').evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true);
     await fits(page);await page.screenshot({path:info.outputPath(tab+'.png'),fullPage:true});
   }
 });
