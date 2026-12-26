@@ -1,26 +1,83 @@
-import { parseArgs } from 'node:util';
-import { resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { writeFile } from 'node:fs/promises';
-import { runPublicDeterministic } from '../eval/replay.js';
-import { schema } from '../src/browser/report.js';
+import {parseArgs} from 'node:util';
+import {dirname,resolve,sep} from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {readFile,writeFile,realpath,lstat} from 'node:fs/promises';
+import {execFileSync} from 'node:child_process';
+import {z} from 'zod';
+import {schema} from '../src/browser/report.js';
+import {loadGeminiConfig} from '../src/config/gemini.js';
+import {pricingSchema} from '../eval/cost.js';
+import {runPublicDeterministic,runPublicHybrid,runOfficialDeterministic} from '../eval/replay.js';
 
-const path = relative => fileURLToPath(new URL(relative, import.meta.url));
+const root=resolve(fileURLToPath(new URL('../../',import.meta.url)));
+const tracked=resolve(root,'backend/eval/public-summary.json');
+const modes=new Map([
+  ['public-deterministic',['fixtures']],['official-deterministic',['conversations','gold']],
+  ['public-hybrid',['fixtures']],['merge-sanitized',['public','official']],
+]);
+async function guard(name,allowTracked=false) {
+  const path=resolve(name);
+  if (await realpath(dirname(path))!==dirname(path)) throw Error();
+  try {
+    const stat=await lstat(path);
+    if (!stat.isFile() || stat.nlink!==1) throw Error();
+  } catch(e) {if(e.code!=='ENOENT') throw e;}
+  if (allowTracked && path===tracked) return;
+  if (!['local-evaluation','.local-verification'].some(dir=>path.startsWith(resolve(root,dir)+sep)) ||
+      !path.endsWith('.json') || path.slice(root.length).includes(':')) throw Error();
+  execFileSync('git',['check-ignore','-q','--',path],{cwd:root,stdio:'ignore'});
+}
+
+// Single-cohort files have no public aliases. Reuse all nested validators from the served report.
+const single=key=>z.strictObject({...schema.shape,cohort:key==='officialDeterministic'?
+  z.literal('OFFLINE_ENGINE_REPLAY'):z.literal('PUBLIC_SYNTHETIC_V1'),
+  provenance:z.literal('OFFLINE_ENGINE_REPLAY'),publicDeterministic:z.null(),
+  officialDeterministic:z.null(),publicHybrid:z.null(),[key]:schema.shape[key].unwrap(),
+  languages:z.never().optional(),reasons:z.never().optional(),actions:z.never().optional(),intents:z.never().optional()});
+async function load(name,validator,allowTracked=false) {
+  await guard(name,allowTracked);
+  return validator.parse(JSON.parse(await readFile(name,'utf8')));
+}
+async function merge(args) {
+  const base=await load(args.public,schema,true);
+  const official=await load(args.official,single('officialDeterministic'));
+  const hybrid=args.hybrid && await load(args.hybrid,single('publicHybrid'));
+  if ([official,hybrid].some(r=>r && r.referenceClock!==base.referenceClock)) throw Error();
+  return schema.parse({...base,...base.publicDeterministic.slices,officialDeterministic:official.officialDeterministic,
+    publicHybrid:hybrid?.publicHybrid??null,cohort:'PUBLIC_AND_OWNER_AGGREGATE_V1',provenance:'OFFLINE_AND_OWNER_AGGREGATE',
+    limitations:['LOCAL_TMS','OWNER_SANITIZED_AGGREGATE','OFFICIAL_DETERMINISTIC_ONLY',hybrid?'PUBLIC_HYBRID_OPTIONAL':'NO_MODEL']});
+}
+async function execute(args,tokens) {
+  const required=['mode','out',...modes.get(args.mode)];
+  if(args.mode==='merge-sanitized' && args.hybrid!==undefined) required.push('hybrid');
+  if(tokens.length!==required.length || !required.every(k=>args[k]?.trim())) throw Error();
+  await guard(args.out,['public-deterministic','merge-sanitized'].includes(args.mode));
+  if(args.mode==='merge-sanitized') return merge(args);
+  if(args.mode==='official-deterministic') {
+    const result=await runOfficialDeterministic({conversationsPath:args.conversations,goldPath:args.gold});
+    return single('officialDeterministic').parse(result.json);
+  }
+  const fixturesPath=args.fixtures;
+  if(resolve(fixturesPath)!==resolve(root,'backend/test/fixtures/public-conversations.json')) throw Error();
+  if(args.mode==='public-deterministic') return schema.parse((await runPublicDeterministic({fixturesPath})).json);
+  const geminiConfig=loadGeminiConfig(process.env);
+  if(!geminiConfig.enabled) throw Error();
+  const env=process.env;
+  const pricing=pricingSchema.safeParse({model:env.COST_MODEL,date:env.COST_AS_OF,input:Number(env.COST_INPUT_USD_PER_MILLION),
+    output:Number(env.COST_OUTPUT_USD_PER_MILLION),fx:Number(env.COST_INR_PER_USD)}).data??null;
+  return single('publicHybrid').parse((await runPublicHybrid({fixturesPath,geminiConfig,pricing})).json);
+}
 try {
-  const { values, tokens } = parseArgs({ tokens: true, options: { help: { type: 'boolean' },
-    mode: { type: 'string' }, fixtures: { type: 'string' }, out: { type: 'string' } } });
-  if (values.help && tokens.length === 1) {
-    console.log('--mode public-deterministic --fixtures backend/test/fixtures/public-conversations.json --out backend/eval/public-summary.json');
+  const options=Object.fromEntries(['mode','out','fixtures','conversations','gold','public','official','hybrid'].map(k=>[k,{type:'string'}]));
+  const {values,tokens}=parseArgs({tokens:true,options:{...options,help:{type:'boolean'}}});
+  if(values.help && tokens.length===1) {
+    for(const [mode,keys] of modes) console.log(`--mode ${mode} ${keys.map(k=>`--${k} PATH`).join(' ')}${mode==='merge-sanitized'?' [--hybrid PATH]':''} --out PATH`);
   } else {
-    if (tokens.length !== 3 || values.mode !== 'public-deterministic' ||
-        resolve(values.fixtures) !== path('../test/fixtures/public-conversations.json') ||
-        resolve(values.out) !== path('../eval/public-summary.json')) throw Error();
-    const { json } = await runPublicDeterministic({ fixturesPath: values.fixtures });
-    schema.parse(json);
-    await writeFile(values.out, JSON.stringify(json, null, 2) + '\n');
-    console.log(JSON.stringify({ conversations: json.publicDeterministic.totalConversations, turns: json.publicDeterministic.totalTurns }));
+    const json=await execute(values,tokens);
+    await writeFile(values.out,JSON.stringify(json,null,2)+'\n',{mode:0o600});
+    console.log(JSON.stringify({ok:true}));
   }
 } catch {
-  console.error(JSON.stringify({ error: 'Public replay failed; check --help and loopback rerouteTest' }));
-  process.exitCode = 1;
+  console.error(JSON.stringify({ok:false,errorCategory:'REPLAY_FAILED',message:'Replay refused or failed; check --help and loopback rerouteTest'}));
+  process.exitCode=1;
 }
