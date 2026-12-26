@@ -12,7 +12,7 @@ This log records meaningful AI-assisted work on ReRoute AI, the tools used, huma
 - **Author / human owner:** Mrutunjaya Panda.
 - **Context:** Solo entry for India AI Open, Round 2 — Forward Deployed Engineer Build.
 - **Development approach:** GSD (Get Shit Done) workflow adapted for OpenCode, with phase gates and human approval.
-- **Status:** Phase 1 foundation deployed on Render with evidence recorded. Independent Phase 1 verification and later phases remain pending.
+- **Status:** Phases 1–3 implemented and independently verified in their recorded phase evidence. Phase 4 (customer chat, operations console, auth/isolation, demo pool, metrics and evaluation view) has passing offline build/backend/browser gates; verification is recorded as inline-degraded **PARTIAL** because the mandatory owner-only live sandbox smoke remains pending (carried to Phase 5). See [Phase 4 evidence index](evidence/phase4-index.md).
 
 ## AI Tools and Roles Used So Far
 
@@ -25,6 +25,18 @@ This log records meaningful AI-assisted work on ReRoute AI, the tools used, huma
 | **Google Gemini API** | Planned runtime AI provider behind a replaceable adapter for sanitized NLU only. | No Gemini API call was made during planning/research. Account-specific availability, quota and privacy policy require Phase 3 verification. Raw PII/pilot transcripts must never be sent. |
 
 ## Work Performed
+
+### 2026-12-25 — Phase 4 — Platform closure, corrective harness fixes and evidence consolidation
+
+- **AI tools / model used:** OpenCode coding-agent environment; session runtime identified by the environment as DeepSeek V4.1 Flash 1214 Free via the OpenCode provider (model may vary by session). Assisted with closure corrections, verification runs and documentation consolidation; the human owner made the pending-gate decision.
+- **Task and scope:** Phase 4 customer experience and operations platform — public demo chat, authenticated `/ops` console, server-side auth/roles, CSRF/rate limits, atomic demo shipment pool, durable shared-engine jobs, metrics/evaluation report view, browser coverage and owner-smoke fencing.
+- **Inputs and references (sanitized only):** Approved Phase 4 plans/spec/requirements, UI spec, synthetic test fixtures and local disposable replica-set results; no `.env`, credentials, raw pilot data or production data were read or supplied to AI.
+- **Artifacts or changes produced:** Phase 4 implementation and tests in `backend/src/`, `frontend/src/`, `backend/test/`; corrective updates to `backend/test/boundaries.test.js`, `e2e/server.js`, `e2e/fixture.js`, `e2e/isolation.spec.js`, `backend/test/hygiene.test.js`; sanitized docs [`README.md`](../README.md), [`docs/phase4-platform.md`](phase4-platform.md), [`docs/runbook.md`](runbook.md), [`.env.example`](../.env.example), [`docs/evidence/phase4-regression.md`](evidence/phase4-regression.md), [`docs/evidence/phase4-browser.md`](evidence/phase4-browser.md), [`docs/evidence/phase4-owner.md`](evidence/phase4-owner.md) and [`docs/evidence/phase4-index.md`](evidence/phase4-index.md).
+- **Human review and approvals:** The human owner authorized Phase 4 closure work, declined to fabricate or self-certify the live owner smoke, directed that the successful 399/399 backend, 13/13 browser and production build evidence be preserved without rerunning, and directed that the owner live sandbox gate be recorded as pending and carried into Phase 5 final end-to-end deployment verification. Commit/push of validated closure changes was authorized; owner live smoke approval is outstanding.
+- **Human corrections or rejected AI suggestions:** Earlier failures were addressed with targeted fixes rather than weakened assertions: the boundary audit was given exact reviewed exceptions while retaining negative controls, browser isolation scans response bodies before fulfill, and loopback state resets per test. The owner rejected any claim of full Phase 4 PASS while live verification is pending.
+- **Privacy and security checks performed:** Confirmed `/fixture/reset` appears only in `e2e/` loopback harness files and is absent from production `createApp`; no secrets or customer PII in docs/examples; `.env.example` holds only placeholders and blank flags; sanitized screenshots stayed under gitignored `.local-verification/`. API/log isolation and privacy tests plus boundary negative controls passed.
+- **Verification evidence (commands/tests/screenshots/API output):** `npm run build` → Vite 8.4.5 built in 235 ms; `npm test --workspace backend` → 67/67 files, 399/399 tests passed; Playwright → 13/13 passed in 1.2 m (polling samples active ~2387–2428 ms, queue 8592 ms, metrics 8745 ms); 21 synthetic screenshots captured, representative four visually inspected. Details and links in [Phase 4 evidence index](evidence/phase4-index.md). Focused Plan 18 config/browserAuth/hygiene checks and `git diff --check` results are recorded in the regression evidence.
+- **Limitations or unverified items:** Owner-only live sandbox smoke (including live HTTPS proxy cookies, incognito live matrix, one real synthetic reattempt and independent read-back) is pending and not replaced by loopback evidence; offline timed polling is not a worst-case latency claim; visual review of screenshots was representative rather than every image; the independent `gsd-verifier` subagent failed with a free-usage-limit refusal, so `.gsd/phases/4/VERIFICATION.md` records an inline-degraded **PARTIAL** verdict and the independence gap is explicitly retained.
 
 ### 2026-12-25 — Phase 2 — Owner checkpoint
 

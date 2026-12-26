@@ -231,7 +231,7 @@ Every phase follows **DISCUSS → PLAN → EXECUTE → VERIFY → REVIEW**:
 
 ### Phase 4: Customer Experience and Operations Platform
 
-**Status:** Planned — [UI specification](phases/4/UI-SPEC.md), 18 plans in 10 waves. Execution pending approval.
+**Status:** ⚠️ PARTIAL — offline implementation and evidence complete (build PASS, backend 399/399, browser 13/13); [verification](phases/4/VERIFICATION.md) recorded inline-degraded PARTIAL (11/12 roadmap criteria offline; mandatory owner-only live sandbox smoke pending and carried to Phase 5; independent verifier unavailable due free-usage limit). Phase 5 not started.
 **Workflow gate:** DISCUSS → PLAN → EXECUTE → VERIFY → REVIEW
 **Objective:** Deliver the professional public customer chat, authenticated operations console with human takeover/live sync, operator auth and tenant isolation, atomic demo shipment pool, metrics/analytics and lightweight evaluation report view on the shared engine.
 **Depends on:** Phase 3 complete and approved; Phase 2 real adapter/write-back and durable jobs available. A concise UI design specification is produced before Phase 4 implementation (per SPEC/D-011).

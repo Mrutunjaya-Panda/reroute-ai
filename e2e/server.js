@@ -27,6 +27,11 @@ async function main() {
       if (req.url==='/fixture/tick' && req.method==='POST') {
         advance(600001); await runtime.tick(); return res.end(String(posts.length));
       }
+      if (req.url==='/fixture/reset' && req.method==='POST') {
+        await Promise.all(['tmsBudgets','browserLimits','loginAttempts']
+          .map(name=>connection.db.collection(name).deleteMany({})));
+        return res.end('ok');
+      }
       if (req.url==='/fixture/count') return res.end(String(posts.length));
       (req.url.startsWith('/api/') ? api : spa)(req,res);
     });

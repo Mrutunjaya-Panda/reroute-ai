@@ -42,7 +42,7 @@ test('tracked paths exclude private data, credentials and generated files', () =
   expect(violations, 'Forbidden tracked paths').toEqual([]);
 });
 
-test('.env.example contains only Phase 1 defaults and placeholders plus blank TMS settings', () => {
+test('.env.example contains only validated defaults/placeholders and blank secrets', () => {
   const text = readFileSync(new URL('.env.example', root), 'utf8');
   expect(/AIza|sk-|ghp_|-----BEGIN|\.mongodb\.net/i.test(text), 'Sensitive marker in example').toBe(false);
   const expected = {
@@ -60,6 +60,14 @@ test('.env.example contains only Phase 1 defaults and placeholders plus blank TM
     GEMINI_API_KEY: '', GEMINI_MODEL: 'gemini-3.5-flash-lite',
     GEMINI_TIMEOUT_MS: '', GEMINI_MAX_ATTEMPTS: '', GEMINI_CIRCUIT_COOLDOWN_MS: '',
     REMINDER_DELAY_MS: '', HANDOFF_DELAY_MS: '',
+    BROWSER_AUTH_ENABLED: '', BROWSER_SESSION_SECRET: '',
+    DEMO_OPERATOR_USER: '', DEMO_OPERATOR_PASS_HASH: '',
+    PRIVATE_OPERATOR_USER: '', PRIVATE_OPERATOR_PASS_HASH: '',
+    PRIVATE_TENANT_ACL: '', DEMO_POOL_SIZE: '', CHAT_RATE_LIMIT: '',
+    DEMO_ASSIGNMENT_TTL_MS: '', COST_MODEL: '', COST_AS_OF: '',
+    COST_INPUT_USD_PER_MILLION: '', COST_OUTPUT_USD_PER_MILLION: '',
+    COST_INR_PER_USD: '', OWNER_SMOKE_ENABLED: '', OWNER_SMOKE_START: '',
+    OWNER_SMOKE_END: '', OWNER_SMOKE_AWB: '', OWNER_SMOKE_DATE: '', OWNER_SMOKE_SLOT: '',
   };
   const seen = new Set();
   for (const line of text.split(/\r?\n/).map(line => line.trim())) {

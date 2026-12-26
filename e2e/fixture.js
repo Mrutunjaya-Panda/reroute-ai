@@ -1,5 +1,9 @@
 const { test: base, expect } = require('@playwright/test');
 const test = base.extend({
+  reset:[async ({request},use)=>{
+    expect((await request.post('/fixture/reset')).ok()).toBe(true);
+    await use();
+  },{auto:true}],
   localOnly:[async ({context,baseURL},use)=>{
     const denied=[];
     await context.route('**/*',route=>{
