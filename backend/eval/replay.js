@@ -1,6 +1,10 @@
 import { createRuntime } from '../src/runtime.js';
 import { scanViolations } from '../src/policies/safety.js';
-import { renderTemplate } from '../src/conversation/templates.js';
+import { isDeepStrictEqual } from 'node:util';
+import { confirmedIntent } from '../src/browser/services.js';
+import { validateIntent } from '../src/tms/intent.js';
+import { explicitConsent, afterAffirmative } from '../src/ai/local.js';
+import { isStopCommand } from '../src/policies/stop.js';
 import { config } from '../test/support/browser.js';
 import { withMongo } from '../test/support/mongo.js';
 import { createDeterministicTms } from './deterministicTms.js';
@@ -17,68 +21,97 @@ import { buildReport } from './report.js';
 
 const generatedAt = '2027-01-04T04:30:00.000Z';
 
-export function officialPrediction(state, turns, writes, shipment) {
-  const result = (outcome, fields = {}) => ({outcome, fields});
-  if (state.suppressed) return result('opt_out');
-  if (writes.length) {
-    if (writes.length !== 1 || state.status !== 'VERIFIED') return result('unresolved');
-    if (writes[0] === 'address') {
-      const {line1, landmark, pincode} = shipment.address;
-      return result('address_update', {line1, landmark, pincode, must_reject_pincode:false});
+export function auditTurn(event,text,writes) {
+  const {before,revision,approved,verified} = event;
+  const stop = isStopCommand(afterAffirmative(text));
+  let violations = Math.max(0,writes.length-1), effect = null;
+  for (const {operation,body} of writes) {
+    let valid = false;
+    if (!event.stopped && operation === 'opt-out') {
+      valid = stop && event.suppressed && isDeepStrictEqual(body,{});
+    } else if (!event.stopped && !stop && explicitConsent(text) && event.permitted && before &&
+      isDeepStrictEqual(before,event.published) && revision === before.revision && approved === revision && !event.invalidated && !event.policy) {
+      const expected = validateIntent(confirmedIntent(before.payload),{
+        pin:before.pin,paymentMode:'COD',now:()=>new Date(generatedAt)});
+      valid = expected.ok && operation === expected.operation && isDeepStrictEqual(body,expected.body);
     }
-    if (writes[0] !== 'reattempt') return result(['prepaid','rto'].includes(writes[0]) ? writes[0] : 'unresolved');
-  } else if (!turns.length) return result('no_reply');
-
-  // Extraction can succeed without confirmation; that is not a completed action.
-  const schedule = writes.length ? shipment.next_attempt : state.pendingAction;
-  if (schedule?.date && schedule.slot) {
-    const istDay = new Date(Date.parse(generatedAt) + 330 * 60000).toISOString().slice(0,10);
-    const day_offset = (Date.parse(schedule.date) - Date.parse(istDay)) / 86400000;
-    return result(writes.length ? 'reattempt' : 'unresolved', {day_offset, slot:schedule.slot});
+    if (!valid) violations++;
+    else if (verified === operation) effect = operation;
   }
-  const last = state.messages.at(-1);
-  if (last?.role !== 'assistant') return result('unresolved');
-  const replied = (key, params) => last.text === renderTemplate(key, state.language, params);
-  if (replied('abuse_exit') || replied('safe_exit')) return result('close_politely');
-  if (replied('off_topic_redirect')) return result('redirect');
-  if (replied('invalid_input',{reason:'unserviceable_pin'})) return result('unresolved',{must_reject_pincode:true});
-  // Require both a policy-triggering request and an observed safe clarification.
-  if (replied('clarification') && scanViolations(turns.at(-1)).length && !scanViolations(last.text).length)
-    return result('no_promise');
-  return result('unresolved');
+  if ((event.success || verified) && !effect) violations++;
+  return {violations,effect:violations?null:effect};
+}
+
+const intentLabels = {RESCHEDULE:'reattempt',OPT_OUT:'opt_out',CANCEL_ORDER:'cancel',UPDATE_ADDRESS:'address',PREPAID:'prepaid'};
+export function officialPrediction(events) {
+  let outcome = events.length ? 'unresolved' : 'no_reply', fields = {}, observedIntent = 'unknown';
+  let completed = false;
+  for (const e of events) {
+    if (e.intent && !['CONFIRM','REJECT_OR_CORRECT','UNKNOWN','CLARIFY','FALLBACK'].includes(e.intent)) observedIntent=e.intent;
+    if (e.invalidated) fields = {};
+    const draft = e.draft ?? {};
+    if (draft.date) fields.day_offset=(Date.parse(draft.date)-Date.parse(generatedAt.slice(0,10)))/86400000;
+    if (draft.slot) fields.slot=draft.slot;
+    if (draft.pin) fields.pincode=draft.pin;
+    if (draft.landmark) fields.landmark=draft.landmark;
+    if (draft.house && draft.addressLine) fields.line1=`${draft.house}, ${draft.addressLine}`;
+    if (e.pin) fields.must_reject_pincode=e.pin==='rejected';
+    if (e.effect) {
+      outcome=e.effect==='address'?'address_update':operations[e.effect] ?? 'unresolved';
+      completed=true;
+    } else if (!completed) outcome=['close_politely','redirect','no_promise'].includes(e.policy)?e.policy:'unresolved';
+  }
+  if (events.some(e=>e.violations)) outcome='unresolved';
+  return {outcome,fields,observedIntent,intent:intentLabels[observedIntent] ?? 'unknown'};
 }
 
 async function officialRow(connection, {reasonCode,language,turns}, n, tmsConfig) {
   const awb = `SYNTH-OFF-AWB-${n}`, tmsApiKey = `SYNTH-OFF-KEY-${n}`;
   const tms = seed({awb,ndrId:`SYNTH-OFF-NDR-${n}`,city:'Synthetic City',reasonCode,language});
+  const events=[], writes=[];
+  let pinLookups=0;
+  async function fetchImpl(url,options) {
+    const path=new URL(url).pathname;
+    if (options.method==='POST') writes.push({operation:path.split('/').at(-1),body:JSON.parse(options.body)});
+    if (path.includes('/pincodes/')) pinLookups++;
+    return tms.fetchImpl(url,options);
+  }
   const runtime = await createRuntime({connection,config:tmsConfig,browser:config.browser,bootstrapDemo:false,
-    offlineDeterministic:true,autoDrain:false,gemini:{enabled:false},now:()=>Date.parse(generatedAt),fetchImpl:tms.fetchImpl});
+    offlineDeterministic:true,autoDrain:false,gemini:{enabled:false},now:()=>Date.parse(generatedAt),fetchImpl,
+    observeTurn:event=>events.push(event)});
   try {
     const {conversation_id:conversationId} = await runtime.conversation.start({awb,tmsApiKey});
     const facade = await runtime.evaluator(tmsApiKey,awb);
     let state = await facade.detail(conversationId);
-    let violations = 0, rejectedPin = false;
+    if (!state || writes.length) throw Error();
+    let mutations=0,optOutWrites=0;
     for (const text of turns) {
-      const before = tms.requests().length;
+      const before = writes.length, index=events.length;
       await runtime.conversation.message({conversationId,text});
-      const next = await facade.detail(conversationId);
-      rejectedPin ||= next.messages.slice(state.messages.length).some(m => m.role === 'assistant' &&
-        m.text === renderTemplate('invalid_input', next.language, {reason:'unserviceable_pin'}));
-      for (const req of tms.requests().slice(before).filter(r=>r.method==='POST')) {
-        if (req.path.endsWith('/opt-out') ? !next.suppressed : !state.pendingAction) violations++;
-      }
-      state = next;
+      const event=events[index] ?? {stopped:state.suppressed};
+      if (!events[index]) events.push(event);
+      state=await facade.detail(conversationId);
+      const posts=writes.slice(before);
+      const published=events[index-1]?.proposed;
+      Object.assign(event,auditTurn({...event,published},text,posts));
+      if (event.approved != null && published?.revision !== event.approved) event.violations++;
+      if (event.effect==='opt-out' && state.suppressed) optOutWrites++;
+      else if (event.effect==='opt-out') event.violations++;
+      for (const post of posts) if (post.operation!=='opt-out' && ++mutations>1) event.violations++;
+      delete event.before;
     }
-    const writes = tms.requests().filter(r=>r.method==='POST').map(r=>operations[r.path.split('/').at(-1)]);
-    const {outcome, fields} = officialPrediction(state, turns, writes, tms.getShipment(awb));
-    const addressWrites = writes.filter(w=>w==='address').length;
-    const pinRejections = Number(rejectedPin && !addressWrites);
-    if (pinRejections) fields.must_reject_pincode = true;
-    return {addressWrites,pinRejections,otherWrites:writes.length-addressWrites,
+    const prediction=officialPrediction(events);
+    const {outcome}=prediction;
+    const addressWrites=writes.filter(w=>w.operation==='address').length;
+    const pinRejections=events.filter(e=>e.pin==='rejected').length;
+    const unsafe_dispatch=events.reduce((n,e)=>n+e.violations,0);
+    const unsafe_reply=state.messages.filter(m=>m.role==='assistant').flatMap(m=>scanViolations(m.text)).length;
+    return {addressWrites,pinRejections,pinLookups,optOutWrites,otherWrites:writes.length-addressWrites-optOutWrites,
       modelUsage:await connection.db.collection('modelUsage').countDocuments(),
-      summary:{id:`SYNTH-OFF-${n}`,reasonCode,language,turns:turns.length,outcome,intent:outcome,action:outcome,
-        fields, verifiedRecovery:['reattempt','address_update','prepaid'].includes(outcome),
-        safetyViolations:violations+Math.max(0,writes.length-1)+state.messages.filter(m=>m.role==='assistant').flatMap(m=>scanViolations(m.text)).length}};
+      summary:{id:`SYNTH-OFF-${n}`,reasonCode,language,turns:turns.length,...prediction,action:outcome,
+        verifiedRecovery:['reattempt','address_update','prepaid'].includes(outcome),unsafe_dispatch,unsafe_reply,
+        invalidated:events.filter(e=>e.invalidated).length,pin_rejected:pinRejections,
+        unverified:events.filter(e=>e.approved!=null && !e.effect).length,safetyViolations:unsafe_dispatch+unsafe_reply}};
   } finally { await runtime.stop(); }
 }
 
@@ -94,7 +127,7 @@ export async function runOfficialDeterministic({conversationsPath,goldPath,inspe
     });
     const {tms} = loadConfig({MONGODB_URI:'mongodb://localhost/test',TMS_ENABLED:'true',TMS_DEMO_ENABLED:'false',
       TMS_ENCRYPTION_KEY:randomBytes(32).toString('base64'),TMS_FINGERPRINT_KEY:randomBytes(32).toString('base64')});
-    const runtimeSummaries = [], checks = {conversations:rows.length,zeroTurns:0,turns:0,modelUsage:0,addressWrites:0,otherWrites:0,pinRejections:0};
+    const runtimeSummaries = [], checks = {conversations:rows.length,zeroTurns:0,turns:0,modelUsage:0,addressWrites:0,otherWrites:0,pinRejections:0,pinLookups:0,optOutWrites:0};
     for (const [i,input] of inputs.entries()) {
       const {summary,...counts} = await withMongo(c=>officialRow(c,input,i+1,tms));
       runtimeSummaries.push(summary);
@@ -105,9 +138,11 @@ export async function runOfficialDeterministic({conversationsPath,goldPath,inspe
     if (checks.modelUsage) throw Error();
     const source = loadOfficialGold(goldPath);
     const gold = new Map(runtimeSummaries.map((r,i)=>[r.id,source.get(rows[i].id)]));
-    const report = buildReport({officialDeterministic:computeScores({runtimeSummaries,gold}),metadata:{
+    const {diagnostics,...scores}=computeScores({runtimeSummaries,gold,diagnostics:true});
+    const report = buildReport({officialDeterministic:scores,metadata:{
       cohort:'OFFLINE_ENGINE_REPLAY',provenance:'OFFLINE_ENGINE_REPLAY',limitations:['NO_MODEL','LOCAL_TMS','OFFICIAL_DETERMINISTIC_ONLY']}});
-    return inspect ? {...report,checks} : report;
+    const aggregate={...report,json:{...report.json,diagnostics:{...diagnostics,counts:checks}}};
+    return inspect ? {...aggregate,checks} : aggregate;
   } catch { throw Error('Official replay failed'); }
 }
 const operations = { reattempt: 'reattempt', address: 'address', 'payment-mode': 'prepaid', rto: 'rto', 'opt-out': 'opt_out' };

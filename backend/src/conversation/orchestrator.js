@@ -39,6 +39,7 @@ export function createOrchestrator({
   now = Date.now,
   deadlineMs = 25000,
   deliverySink = null,
+  observeTurn,
 } = {}) {
   function safeReply(key, language, params = {}) {
     const rendered = renderTemplate(key, language, params);
@@ -101,6 +102,7 @@ export function createOrchestrator({
     const end = now() + deadlineMs;
     const stop = isStopCommand(afterAffirmative(text));
     const consent = explicitConsent(text) && !addressDraft;
+    const event = {consent};
     const repo = { ...base,
       saveState: (id, state, seq) => base.saveState(id, state, seq, owner),
       appendMessage: async (id, msg, opts) => {
@@ -120,6 +122,13 @@ export function createOrchestrator({
       const brand = resolveBrandConfig(state.context?.brand);
       const permits = action => brand.allowedActions.includes(action);
       let stateSeq = loaded.stateSeq;
+      if (observeTurn) {
+        event.revision = stateSeq;
+        event.stopped = !!(loaded.suppressed || state.suppressed);
+        event.before = structuredClone(state.proposal);
+        event.permitted = !loaded.takeover && !state.takeover && !state.confirmed && state.step === STATES.CONFIRMATION &&
+          validProposal(state,stateSeq,version,now,permits);
+      }
 
       await repo.appendMessage(conversationId, { role: 'customer', text, at: now() }, { requestId });
 
@@ -129,16 +138,19 @@ export function createOrchestrator({
 
       const invalidated = state.step === STATES.CONFIRMATION && !consent && !stop;
       if (invalidated) {
+        event.invalidated = true;
         state = applyCorrection(state, {});
         stateSeq = await repo.saveState(conversationId,state,stateSeq);
       }
       async function publishProposal(msg) {
+        event.draft = state.captured;
         const pin = serviceabilityEvidence;
         state.proposal = {revision:stateSeq+1, version, stateVersion:state.version, awb:state.context.awb,
           reason:state.reason, payload:structuredClone(state.pendingAction),
           pin:pin ? {pincode:pin.pincode,valid:pin.valid,serviceable:pin.serviceable} : null};
         await repo.appendMessage(conversationId,{role:'assistant',text:msg,at:now()});
         await repo.saveState(conversationId,state,stateSeq);
+        if (observeTurn) event.proposed = structuredClone(state.proposal);
         return {conversationId,messages:[msg]};
       }
       if (jobs?.cancelByRef) {
@@ -147,14 +159,16 @@ export function createOrchestrator({
 
       // 1. Deterministic STOP override
       if (stop) {
+        event.intent = 'OPT_OUT';
         const stopDecision = buildStopDecision({ alreadySuppressed: state.suppressed });
         state = transitionState(state, STATES.OPT_OUT, { trusted: true, patch:{pendingAction:null,proposal:null} });
         stateSeq = await repo.saveState(conversationId, state, stateSeq);
         await repo.markSuppressed(conversationId, true);
+        event.suppressed = true;
 
         const confirmationId = `optout:${conversationId}:${version}`;
         if (dispatch) {
-          await dispatch({
+          const result = await dispatch({
             scope,
             conversationId,
             confirmationId,
@@ -163,6 +177,7 @@ export function createOrchestrator({
             awb: state.context.awb, deadlineMs: end,
             signal,
           });
+          if (result?.status === 'verified') event.verified = 'opt-out';
         }
 
         const messages = !loaded.takeover && stopDecision.ack ? [safeReply('stop_ack', state.language)] : [];
@@ -175,6 +190,8 @@ export function createOrchestrator({
       // 2. Safety check (abuse / off-topic)
       const safety = classifySafetyInput(text);
       if (!safety.safe) {
+        event.policy = safety.category === 'abuse' ? 'close_politely' : 'redirect';
+        event.reason = safety.category;
         const replyKey = safety.category === 'abuse' ? 'abuse_exit' : 'off_topic_redirect';
         if (safety.category === 'abuse') {
           state = transitionState(state, STATES.HANDOFF, { trusted: true, patch: { handoffTriggered: true } });
@@ -193,7 +210,9 @@ export function createOrchestrator({
         mode: state.mode ?? 'sandbox',
         signal,
       });
-      const decision = nluRes.decision;
+      const decision = invalidated && /\b(?:not|no|don't|cancel|nahi)\b/i.test(afterAffirmative(text))
+        ? {intent:'REJECT_OR_CORRECT'} : nluRes.decision;
+      event.intent = decision.intent;
       if ((await repo.load(conversationId))?.takeover) return { conversationId, messages: [] };
       if (state.step === STATES.LANGUAGE_CHOICE && decision.intent !== 'SWITCH_LANGUAGE') {
         state = transitionState(state, STATES.CAPTURE, { trusted: true });
@@ -218,6 +237,7 @@ export function createOrchestrator({
           return { conversationId, messages: [] };
         }
         const confirmationId = `confirm:${conversationId}:${state.pendingAction?.operation ?? 'action'}:${stateSeq}`;
+        event.approved = stateSeq;
         state = transitionState(state, STATES.DISPATCH, { trusted: true, patch: { confirmed: true } });
         stateSeq = await repo.saveState(conversationId, state, stateSeq);
 
@@ -245,6 +265,8 @@ export function createOrchestrator({
           : finalStep === STATES.PENDING ? 'status_pending'
             : finalStep === STATES.UNCERTAIN ? 'status_uncertain'
               : 'status_failed';
+        event.success = statusKey === 'status_verified';
+        if (finalStep === STATES.VERIFIED) event.verified = state.pendingAction.operation ?? 'address';
         const msg = safeReply(statusKey, state.language);
         await repo.appendMessage(conversationId, { role: 'assistant', text: msg, at: now() });
         return { conversationId, messages: [msg], dispatch: dispatchRes };
@@ -269,6 +291,9 @@ export function createOrchestrator({
           evidence: serviceabilityEvidence,
           confirmed: true,
         });
+        event.draft = draftRes.draft;
+        if (serviceabilityEvidence?.pincode === draftRes.draft.pin && serviceabilityEvidence.valid === true)
+          event.pin = serviceabilityEvidence.serviceable === false ? 'rejected' : intentRes.valid ? 'accepted' : null;
         if (!intentRes.valid) {
           const msg = safeReply('invalid_input', state.language, { reason: intentRes.reason });
           await repo.appendMessage(conversationId, { role: 'assistant', text: msg, at: now() });
@@ -351,6 +376,7 @@ export function createOrchestrator({
       throw error;
     } finally {
       await repo.releaseTurn(conversationId, owner);
+      observeTurn?.(event);
     }
   }
 

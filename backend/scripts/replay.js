@@ -7,6 +7,7 @@ import {z} from 'zod';
 import {schema} from '../src/browser/report.js';
 import {loadGeminiConfig} from '../src/config/gemini.js';
 import {pricingSchema} from '../eval/cost.js';
+import {computeScores} from '../eval/scorer.js';
 import {runPublicDeterministic,runPublicHybrid,runOfficialDeterministic} from '../eval/replay.js';
 
 const root=resolve(fileURLToPath(new URL('../../',import.meta.url)));
@@ -28,11 +29,21 @@ async function guard(name,allowTracked=false) {
   execFileSync('git',['check-ignore','-q','--',path],{cwd:root,stdio:'ignore'});
 }
 
+// Only known aggregate keys and numerical leaves can cross the local CLI boundary.
+function aggregateShape(example) {
+  if (example === null) return z.number().min(0).max(1).nullable();
+  if (typeof example === 'number') return z.number().int().nonnegative();
+  return z.strictObject(Object.fromEntries(Object.entries(example).map(([k,v])=>[k,aggregateShape(v)])));
+}
+const diagnosticsSchema=aggregateShape({...computeScores({diagnostics:true}).diagnostics,
+  counts:{conversations:0,zeroTurns:0,turns:0,modelUsage:0,addressWrites:0,otherWrites:0,pinRejections:0,pinLookups:0,optOutWrites:0}});
+
 // Single-cohort files have no public aliases. Reuse all nested validators from the served report.
 const single=key=>z.strictObject({...schema.shape,cohort:key==='officialDeterministic'?
   z.literal('OFFLINE_ENGINE_REPLAY'):z.literal('PUBLIC_SYNTHETIC_V1'),
   provenance:z.literal('OFFLINE_ENGINE_REPLAY'),publicDeterministic:z.null(),
   officialDeterministic:z.null(),publicHybrid:z.null(),[key]:schema.shape[key].unwrap(),
+  ...(key==='officialDeterministic' && {diagnostics:diagnosticsSchema.optional()}),
   languages:z.never().optional(),reasons:z.never().optional(),actions:z.never().optional(),intents:z.never().optional()});
 async function load(name,validator,allowTracked=false) {
   await guard(name,allowTracked);
@@ -57,6 +68,7 @@ async function execute(args,tokens,summary) {
     const result=await runOfficialDeterministic({conversationsPath:args.conversations,goldPath:args.gold,inspect:true});
     const {conversations,zeroTurns,turns,modelUsage,pinRejections}=result.checks;
     Object.assign(summary,{conversations,zeroTurns,turns,modelUsage,pinRejections});
+    // Local diagnostics are not part of the served report or merge contract.
     return single('officialDeterministic').parse(result.json);
   }
   const fixturesPath=args.fixtures;

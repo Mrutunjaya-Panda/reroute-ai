@@ -31,7 +31,7 @@ export async function createRuntime({ config, connection = mongoose.connection, 
   authenticate = req => req.browserPrincipal, eligible = () => true, bootstrapDemo = false, intervalMs = 5000,
   now = Date.now, autoDrain = true, gemini = { enabled: false }, browser = {},
   conversation: conversationConfig = { reminderDelayMs: 600000, handoffDelayMs: 600000 },
-  evalTurnBudgetMs = 25000, offlineDeterministic = false, replayMeter, clientFactory }) {
+  evalTurnBudgetMs = 25000, offlineDeterministic = false, replayMeter, clientFactory, observeTurn }) {
   const smoke = browser.smoke;
   if (smoke && (!config.enabled || !bootstrapDemo || gemini.enabled || browser.replenish)) throw Error('Unsafe smoke configuration');
   if (!config.enabled) return null;
@@ -113,6 +113,7 @@ export async function createRuntime({ config, connection = mongoose.connection, 
     function engine(generation = 0, allocation) {
       const repo = convStore.scoped(convScope, identity.isDemo ? 'sandbox' : 'official', generation);
       const api = createOrchestrator({ conversations: { scoped: () => repo },
+        observeTurn: offlineDeterministic && !gemini.enabled ? observeTurn : undefined,
         contextLoader: { async load({ awb, ndrId, deadlineMs, signal }) {
           const { event, shipment } = await context(awb, { deadlineMs, signal });
           if (identity.isDemo && (!allocation || !eligibleDemo(allocation, event, shipment))) throw Error('Ineligible');

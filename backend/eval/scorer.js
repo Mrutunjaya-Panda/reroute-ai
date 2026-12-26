@@ -17,7 +17,16 @@ function freeze(value) {
   return value;
 }
 
-export function computeScores({ runtimeSummaries = [], gold = new Map(), pricing = null, usageRows = [], actualDeliveryRescues = 0 } = {}) {
+const categories = ['reattempt','address_update','prepaid','rto','opt_out','close_politely','redirect','no_promise','no_reply'];
+const columns = [...categories,'unresolved'];
+const keys = ['day_offset','slot','line1','landmark','pincode','must_reject_pincode','other'];
+const intents = ['RESCHEDULE','OPT_OUT','CANCEL_ORDER','UPDATE_ADDRESS','PREPAID','SWITCH_LANGUAGE','SELECT_OPTION','unknown'];
+const table = (labels,init=()=>0) => Object.fromEntries(labels.map(k=>[k,init()]));
+
+export function computeScores({ runtimeSummaries = [], gold = new Map(), pricing = null, usageRows = [], actualDeliveryRescues = 0, diagnostics=false } = {}) {
+  const details = {confusion:table(categories,()=>table(columns)),support:table(categories),predicted:table(columns),
+    recall:table(categories,()=>score()),fields:table(keys,()=>score()),intentAccuracy:score(),observedIntents:table(intents),
+    failures:table(['missing_field','wrong_field','invalidated','pin_rejected','unverified','unsafe_dispatch','unsafe_reply'])};
   const outcomeAccuracy = score(), actionAccuracy = score(), fieldAccuracy = score();
   const slices = { languages: record(), reasons: record(), intents: record(), actions: record() };
   const failureCategories = { total: record(), byLanguage: record(), byReason: record() };
@@ -29,6 +38,19 @@ export function computeScores({ runtimeSummaries = [], gold = new Map(), pricing
     const language = row.language ?? 'unknown', reason = row.reasonCode ?? row.reason ?? 'unknown';
     const labels = { languages: language, reasons: reason, intents: row.intent ?? 'unknown', actions: row.action ?? 'unknown' };
     const match = expected.outcome === row.outcome;
+    if (diagnostics) {
+      const prediction = columns.includes(row.outcome) ? row.outcome : 'unresolved';
+      details.predicted[prediction]++;
+      if (categories.includes(expected.outcome)) {
+        details.confusion[expected.outcome][prediction]++;
+        details.support[expected.outcome]++;
+        add(details.recall[expected.outcome], match);
+      }
+      details.observedIntents[intents.includes(row.observedIntent)?row.observedIntent:'unknown']++;
+      if (expected.intent != null) add(details.intentAccuracy,(row.observedIntent ?? row.intent) === expected.intent);
+      for (const key of ['invalidated','pin_rejected','unverified','unsafe_dispatch','unsafe_reply'])
+        details.failures[key] += row[key] ?? 0;
+    }
     if (expected.outcome != null) add(outcomeAccuracy, match);
     for (const [key, label] of Object.entries(labels)) {
       const metric = slices[key][label] ??= score();
@@ -36,7 +58,12 @@ export function computeScores({ runtimeSummaries = [], gold = new Map(), pricing
     }
     if (expected.action != null) add(actionAccuracy, row.action === expected.action);
     for (const [key, value] of Object.entries(expected.fields ?? {})) {
-      if (value != null) add(fieldAccuracy, isDeepStrictEqual(row.fields?.[key], value));
+      if (value == null) continue;
+      const actual = Object.hasOwn(row.fields ?? {},key) ? row.fields[key] : undefined;
+      const correct = isDeepStrictEqual(actual,value);
+      add(fieldAccuracy,correct);
+      add(details.fields[keys.includes(key)?key:'other'],correct);
+      if (!correct) details.failures[actual == null?'missing_field':'wrong_field']++;
     }
     totalTurns += row.turns ?? 0;
     attempts += row.geminiAttempts ?? 0;
@@ -61,6 +88,7 @@ export function computeScores({ runtimeSummaries = [], gold = new Map(), pricing
   const turns = count => ({ count, rate: rate(count, totalTurns) });
   const cost = computeCostSummary({ pricing, usageRows, verifiedRecoveries, actualDeliveryRescues });
   return freeze({ totalConversations: runtimeSummaries.length, totalTurns,
+    ...(diagnostics && {diagnostics:details}),
     unscoredConversations: runtimeSummaries.length - outcomeAccuracy.denominator,
     outcomeAccuracy, actionAccuracy, fieldAccuracy, slices, safetyViolations, failureCategories,
     privacyGate: { geminiAttemptRate: score(attempts, totalTurns), privacyBypassRate: score(bypasses, totalTurns) },
