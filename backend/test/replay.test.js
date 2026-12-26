@@ -31,7 +31,7 @@ describe('eval/replay', () => {
     const { descriptors, expectations } = loadPublicFixtures(
       new URL('./fixtures/public-conversations.json', import.meta.url)
     );
-    expect(descriptors).toHaveLength(2);
+    expect(descriptors.length).toBeGreaterThan(2);
     expect(descriptors[0].expectation).toBeUndefined();
 
     const scores = computeScores({

@@ -90,7 +90,7 @@ const forbiddenKeys = new Set([
 
 function audit(value) {
   if (typeof value === 'string') {
-    const sensitive = /mongodb(?:\+srv)?:\/\/|-----BEGIN|Bearer\s|@|\d{10}/i;
+    const sensitive = /mongodb(?:\+srv)?:\/\/|-----BEGIN|Bearer\s|@|(?:\d[ -]?){10}|AIza|ghp_|sk-[a-z0-9]{12}/i;
     expect(sensitive.test(value), 'Sensitive marker in fixture').toBe(false);
   } else if (value && typeof value === 'object') {
     for (const [key, child] of Object.entries(value)) {
@@ -99,6 +99,10 @@ function audit(value) {
     }
   }
 }
+
+test('public conversations contain no sensitive fields or markers', () => {
+  audit(JSON.parse(readFileSync(new URL('./fixtures/public-conversations.json', import.meta.url), 'utf8')));
+});
 
 test('published fixtures contain only synthetic identifiers and safe fields', () => {
   const file = new URL('./fixtures/foundation-fixtures.json', import.meta.url);

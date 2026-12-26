@@ -1,4 +1,6 @@
 import { readFileSync } from 'node:fs';
+import { z } from 'zod';
+import { syntheticReason } from '../src/tms/contracts.js';
 
 export function loadOfficialConversations(filePath) {
   const lines = readFileSync(filePath, 'utf8').split(/\r?\n/).filter(Boolean);
@@ -25,19 +27,29 @@ export function loadOfficialGold(filePath) {
   return gold;
 }
 
+const text = z.string().trim().min(1);
+const synthetic = text.startsWith('Synthetic ');
+const row = z.strictObject({
+  id: text.regex(/^SYNTH-PUB-[\w-]+$/), awb: text.regex(/^SYNTH-AWB-[\w-]+$/), ndrId: text.regex(/^SYNTH-NDR-[\w-]+$/),
+  reasonCode: syntheticReason, language: z.enum(['en','hi','ta','hinglish']).nullable().default(null), city: synthetic,
+  turns: z.array(text).min(1).readonly(),
+  addressDraft: z.strictObject({ house: synthetic, addressLine: synthetic, landmark: synthetic, pin: text.regex(/^\d{5,6}$/) }).readonly().optional(),
+  expectation: z.strictObject({ outcome: z.enum(['reattempt','opt_out','address','prepaid','rto','unresolved']),
+    intent: text.optional(), action: text.optional(), fields: z.record(text, text).optional() }).readonly().optional(),
+});
+const corpus = z.strictObject({ version: z.literal(2), synthetic: z.literal(true), fixtures: z.array(row).min(1) });
+
 export function loadPublicFixtures(filePath) {
-  const data = JSON.parse(readFileSync(filePath, 'utf8'));
-  const descriptors = (data.fixtures ?? []).map((f) =>
-    Object.freeze({
-      id: f.id,
-      awb: f.awb,
-      ndrId: f.ndrId,
-      reasonCode: f.reasonCode,
-      language: f.language,
-      city: f.city,
-      turns: [...(f.turns ?? [])],
-    })
-  );
-  const expectations = new Map((data.fixtures ?? []).map((f) => [f.id, f.expectation ?? {}]));
-  return { descriptors, expectations };
+  try {
+    const { fixtures } = corpus.parse(JSON.parse(readFileSync(filePath, 'utf8')));
+    for (const key of ['id','awb','ndrId']) {
+      if (new Set(fixtures.map(f => f[key])).size !== fixtures.length) throw Error();
+    }
+    const expectations = new Map();
+    const descriptors = fixtures.map(({ expectation, ...descriptor }) => {
+      if (expectation) expectations.set(descriptor.id, expectation);
+      return Object.freeze(descriptor);
+    });
+    return { descriptors: Object.freeze(descriptors), expectations };
+  } catch { throw Error('Invalid synthetic public fixtures'); }
 }
