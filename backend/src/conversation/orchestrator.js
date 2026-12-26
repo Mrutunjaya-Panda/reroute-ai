@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto';
+import { isDeepStrictEqual as equal } from 'node:util';
+import { explicitConsent, afterAffirmative } from '../ai/local.js';
 import { resolveBrandConfig } from '../config/brand.js';
 import { safeText } from '../browser/input.js';
 import { selectInitialLanguage, switchLanguage } from './language.js';
@@ -10,6 +12,20 @@ import { evaluateCodPrepaid } from '../policies/cod.js';
 import { evaluateRefusal } from '../policies/refusal.js';
 import { buildStopDecision, isStopCommand } from '../policies/stop.js';
 import { assertSafeReply, classifySafetyInput } from '../policies/safety.js';
+
+function validProposal(state, seq, version, now, permits) {
+  const p = state.proposal, a = state.pendingAction;
+  if (!a || p?.revision !== seq || p.version !== version || p.stateVersion !== state.version ||
+      p.awb !== state.context.awb || p.reason !== state.reason || !equal(a,p.payload)) return false;
+  if (a.operation === 'reattempt') return permits('REATTEMPT') &&
+    equal(state.captured,{date:a.date,slot:a.slot}) && resolveReattemptChoice({dateInput:a.date,slotInput:a.slot,now}).valid;
+  if (a.operation === 'payment-mode') return permits('PREPAID') && state.reason === 'COD_NOT_READY' &&
+    equal(a,evaluateCodPrepaid({eligible:state.context.paymentMode==='COD',confirmed:true}).intent);
+  if (a.operation === 'rto') return permits('RTO') && state.reason === 'CUSTOMER_REFUSED' && a.reasonCode === state.reason;
+  if (a.action !== 'UPDATE_ADDRESS' || state.reason !== 'ADDRESS_ISSUE' || !permits(a.action)) return false;
+  const draftResult = validateAddressDraft({...state.captured,existingCity:state.context.city});
+  return equal(a,normalizeAddressIntent({draftResult,evidence:p.pin,confirmed:true}).intent);
+}
 
 export function createOrchestrator({
   conversations,
@@ -83,6 +99,8 @@ export function createOrchestrator({
     const base = conversations.scoped(scope);
     const owner = randomUUID();
     const end = now() + deadlineMs;
+    const stop = isStopCommand(afterAffirmative(text));
+    const consent = explicitConsent(text) && !addressDraft;
     const repo = { ...base,
       saveState: (id, state, seq) => base.saveState(id, state, seq, owner),
       appendMessage: async (id, msg, opts) => {
@@ -105,18 +123,32 @@ export function createOrchestrator({
 
       await repo.appendMessage(conversationId, { role: 'customer', text, at: now() }, { requestId });
 
-      if (loaded.suppressed || state.suppressed || (!isStopCommand(text) && (loaded.takeover || state.takeover || state.confirmed))) {
+      if (loaded.suppressed || state.suppressed || (!stop && (loaded.takeover || state.takeover || state.confirmed))) {
         return { conversationId, messages: [] };
       }
 
+      const invalidated = state.step === STATES.CONFIRMATION && !consent && !stop;
+      if (invalidated) {
+        state = applyCorrection(state, {});
+        stateSeq = await repo.saveState(conversationId,state,stateSeq);
+      }
+      async function publishProposal(msg) {
+        const pin = serviceabilityEvidence;
+        state.proposal = {revision:stateSeq+1, version, stateVersion:state.version, awb:state.context.awb,
+          reason:state.reason, payload:structuredClone(state.pendingAction),
+          pin:pin ? {pincode:pin.pincode,valid:pin.valid,serviceable:pin.serviceable} : null};
+        await repo.appendMessage(conversationId,{role:'assistant',text:msg,at:now()});
+        await repo.saveState(conversationId,state,stateSeq);
+        return {conversationId,messages:[msg]};
+      }
       if (jobs?.cancelByRef) {
         await jobs.cancelByRef(jobScope ?? scope, conversationId, ['reminder', 'handoff']);
       }
 
       // 1. Deterministic STOP override
-      if (isStopCommand(text)) {
+      if (stop) {
         const stopDecision = buildStopDecision({ alreadySuppressed: state.suppressed });
-        state = transitionState(state, STATES.OPT_OUT, { trusted: true });
+        state = transitionState(state, STATES.OPT_OUT, { trusted: true, patch:{pendingAction:null,proposal:null} });
         stateSeq = await repo.saveState(conversationId, state, stateSeq);
         await repo.markSuppressed(conversationId, true);
 
@@ -180,14 +212,18 @@ export function createOrchestrator({
       }
 
       // 4. Confirmation handling
-      if (state.step === STATES.CONFIRMATION && decision.intent === 'CONFIRM') {
-        const pending = state.pendingAction;
-        const action = { reattempt: 'REATTEMPT', rto: 'RTO', 'payment-mode': 'PREPAID', address: 'UPDATE_ADDRESS' }[pending?.operation] ?? pending?.action;
-        if (!permits(action)) return { conversationId, messages: [] };
+      if (state.step === STATES.CONFIRMATION && consent && decision.intent === 'CONFIRM') {
+        if (!validProposal(state,stateSeq,version,now,permits)) {
+          await repo.saveState(conversationId,applyCorrection(state,{}),stateSeq);
+          return { conversationId, messages: [] };
+        }
         const confirmationId = `confirm:${conversationId}:${state.pendingAction?.operation ?? 'action'}:${stateSeq}`;
         state = transitionState(state, STATES.DISPATCH, { trusted: true, patch: { confirmed: true } });
         stateSeq = await repo.saveState(conversationId, state, stateSeq);
 
+        const current = await repo.load(conversationId);
+        if (current?.stateSeq !== stateSeq || current.takeover || current.suppressed || !equal(current.state,state))
+          return {conversationId,messages:[]};
         const dispatchRes = await dispatch({
           scope,
           conversationId,
@@ -214,9 +250,7 @@ export function createOrchestrator({
         return { conversationId, messages: [msg], dispatch: dispatchRes };
       }
 
-      if (state.step === STATES.CONFIRMATION && decision.intent === 'REJECT_OR_CORRECT') {
-        state = applyCorrection(state, {});
-        await repo.saveState(conversationId, state, stateSeq);
+      if (invalidated && decision.intent === 'REJECT_OR_CORRECT' && !addressDraft) {
         const msg = safeReply('correction_ack', state.language);
         await repo.appendMessage(conversationId, { role: 'assistant', text: msg, at: now() });
         return { conversationId, messages: [msg] };
@@ -244,12 +278,10 @@ export function createOrchestrator({
           trusted: true,
           patch: { captured: draftRes.draft, pendingAction: intentRes.intent },
         });
-        await repo.saveState(conversationId, state, stateSeq);
         const msg = safeReply('confirm_summary', state.language, {
           summary: `${draftRes.draft.city} ${draftRes.draft.pin}`,
         });
-        await repo.appendMessage(conversationId, { role: 'assistant', text: msg, at: now() });
-        return { conversationId, messages: [msg] };
+        return await publishProposal(msg);
       }
 
       if (permits('REATTEMPT') && decision.intent === 'RESCHEDULE' && (decision.dateToken || decision.date) && decision.slot) {
@@ -270,16 +302,14 @@ export function createOrchestrator({
             pendingAction: { operation: 'reattempt', date: reattempt.date, slot: reattempt.slot },
           },
         });
-        await repo.saveState(conversationId, state, stateSeq);
         const msg = safeReply('confirm_repeat', state.language, {
           date: reattempt.date,
           slot: reattempt.slot,
         });
-        await repo.appendMessage(conversationId, { role: 'assistant', text: msg, at: now() });
-        return { conversationId, messages: [msg] };
+        return await publishProposal(msg);
       }
 
-      if (permits('PREPAID') && state.reason === 'COD_NOT_READY' && decision.intent === 'CONFIRM') {
+      if (consent && permits('PREPAID') && state.reason === 'COD_NOT_READY' && decision.intent === 'CONFIRM') {
         const codRes = evaluateCodPrepaid({
           eligible: state.context?.paymentMode === 'COD',
           confirmed: true,
@@ -289,10 +319,8 @@ export function createOrchestrator({
             trusted: true,
             patch: { pendingAction: codRes.intent },
           });
-          await repo.saveState(conversationId, state, stateSeq);
           const msg = safeReply('confirm_summary', state.language, { summary: 'prepaid' });
-          await repo.appendMessage(conversationId, { role: 'assistant', text: msg, at: now() });
-          return { conversationId, messages: [msg] };
+          return await publishProposal(msg);
         }
       }
 
@@ -307,10 +335,8 @@ export function createOrchestrator({
             trusted: true,
             patch: { pendingAction: { operation: 'rto', reasonCode: 'CUSTOMER_REFUSED' } },
           });
-          await repo.saveState(conversationId, state, stateSeq);
           const msg = safeReply('confirm_summary', state.language, { summary: 'RTO' });
-          await repo.appendMessage(conversationId, { role: 'assistant', text: msg, at: now() });
-          return { conversationId, messages: [msg] };
+          return await publishProposal(msg);
         }
       }
 

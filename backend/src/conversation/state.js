@@ -111,6 +111,7 @@ export function createInitialState({ reason, language = 'en', requiresLanguageCh
     language,
     captured: {},
     pendingAction: null,
+    proposal: null,
     confirmed: false,
     reminderSent: false,
     handoffTriggered: false,
@@ -146,6 +147,7 @@ export function applyCorrection(state, fields) {
     step: nextStep,
     confirmed: false,
     pendingAction: null,
+    proposal: null,
     captured: { ...state.captured, ...fields },
   };
 }

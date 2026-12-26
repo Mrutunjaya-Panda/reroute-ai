@@ -1,7 +1,11 @@
 import { detectLanguageHint } from '../conversation/language.js';
 
 const STOP_RE = /^(?:stop|unsubscribe|opt[\s-]?out|band karo|நிறுத்து)\b/i;
-const YES_RE = /^(?:yes|y|confirm|ok|okay|haan|ha|theek hai|சரி|ஆம்)\b/i;
+const affirmative = '(?:yes|y|confirm|ok|okay|haan|ha|theek hai|हाँ|हां|சரி|ஆம்)';
+const YES_RE = new RegExp(`^${affirmative}[.!।]*$`, 'iu');
+const prefix = new RegExp(`^${affirmative}[\\s,!.-]+`, 'iu');
+export const explicitConsent = text => typeof text === 'string' && YES_RE.test(text.trim());
+export const afterAffirmative = text => text.trim().replace(prefix,'');
 const NO_RE = /^(?:no|n|cancel|nahi|change|badlo|வேண்டாம்)\b/i;
 const OPTION_RE = /^([1-9])$/;
 
