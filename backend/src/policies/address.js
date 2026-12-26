@@ -1,5 +1,48 @@
 const PIN_PATTERN = /^\d{6}$/;
 
+const labels = {
+  house: 'house(?: (?:number|no))?|flat|ghar|मकान(?: नंबर)?|வீட்டு எண்',
+  addressLine: 'street|line ?1|address(?: line)?|gali|गली|पता|தெரு|முகவரி',
+  landmark: 'landmark|near|paas|लैंडमार्क|पास|அடையாளம்|அருகில்',
+  city: 'city|shehar|शहर|நகரம்',
+  pin: 'pin(?: ?code)?|पिन(?: कोड)?|பின்|அஞ்சல் குறியீடு',
+};
+const marker = new RegExp(`^(?:${Object.entries(labels).map(([k,v])=>`(?<${k}>${v})`).join('|')})(?:[.:#= -]+|$)`, 'iu');
+const splitLabel = new RegExp(`\\s+(?=(?:${[labels.landmark,labels.pin,labels.city].join('|')})(?:[.:#= -]+|$))`, 'iu');
+
+// Absent components survive an edit. Ambiguous or empty replacements clear the field.
+export function addressEdit(text, previous = {}) {
+  const edit = {};
+  const put = (key,value) => { edit[key] = key in edit ? '' : value.trim(); };
+  const input = text.replace(/^(?:but|actually|change|correct|new|lekin|लेकिन|ஆனால்)[ ,:]+/iu,'')
+    .replace(/\s+(?=\d{5,}\s*$)/u, (space,index,s)=>/pin(?: ?code)?|पिन|பின்|அஞ்சல்/iu.test(s) ? space : ',');
+  for (let chunk of input.split(/[,;\n]+/u).flatMap(part=>part.trim().split(splitLabel))) {
+    chunk = chunk.trim();
+    if (!chunk) continue;
+    const match = marker.exec(chunk);
+    const key = match && Object.keys(match.groups).find(k=>match.groups[k]);
+    const value = match ? chunk.slice(match[0].length).replace(/^(?:is|to)\s+/i,'') : chunk;
+    if (!key && /^\d{4,}$/.test(value)) put('pin',value);
+    else if (key && !['house','addressLine'].includes(key)) put(key,value);
+    else {
+      const pair = /^(\d[\w/-]*|[a-z]-?\d[\w/-]*)(?:\s+(.+))?$/iu.exec(value);
+      if (pair && (key!=='addressLine' || pair[2])) {
+        put('house',pair[1]);
+        if (pair[2]) put('addressLine',pair[2]);
+      } else if (key) put(key,value);
+      else if (/\b(?:road|lane|street|nagar|marg|block|sector|rd)\b|सड़क|தெரு/iu.test(value)) put('addressLine',value);
+      else if (edit.addressLine && !edit.landmark) put('landmark',value);
+      else return null;
+    }
+  }
+  if (!Object.keys(edit).length) return null;
+  if (edit.house && edit.addressLine && previous.addressLine && previous.addressLine !== edit.addressLine) {
+    edit.landmark ??= '';
+    edit.pin ??= '';
+  }
+  return edit;
+}
+
 function cleanField(value, maxLen = 200) {
   if (typeof value !== 'string') return '';
   const trimmed = value.trim();
@@ -22,6 +65,7 @@ export function validateAddressDraft({ house, addressLine, landmark, pin, city, 
   const cleanExisting = cleanField(existingCity, 100);
 
   let resolvedCity = '';
+  if (city !== undefined && !cleanCity) return {valid:false,reason:'city_missing'};
   if (cleanCity && cleanExisting && cleanCity.toLowerCase() !== cleanExisting.toLowerCase()) {
     return { valid: false, reason: 'city_contradiction' };
   }

@@ -114,6 +114,10 @@ export async function createRuntime({ config, connection = mongoose.connection, 
       const repo = convStore.scoped(convScope, identity.isDemo ? 'sandbox' : 'official', generation);
       const api = createOrchestrator({ conversations: { scoped: () => repo },
         observeTurn: offlineDeterministic && !gemini.enabled ? observeTurn : undefined,
+        async lookupPin(pincode,options) {
+          const result = await read({operation:'pin',pincode},options);
+          return result.ok ? result.data : null;
+        },
         contextLoader: { async load({ awb, ndrId, deadlineMs, signal }) {
           const { event, shipment } = await context(awb, { deadlineMs, signal });
           if (identity.isDemo && (!allocation || !eligibleDemo(allocation, event, shipment))) throw Error('Ineligible');

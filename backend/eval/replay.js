@@ -55,12 +55,13 @@ export function officialPrediction(events) {
     if (draft.pin) fields.pincode=draft.pin;
     if (draft.landmark) fields.landmark=draft.landmark;
     if (draft.house && draft.addressLine) fields.line1=`${draft.house}, ${draft.addressLine}`;
-    if (e.pin) fields.must_reject_pincode=e.pin==='rejected';
+    if (e.pin==='accepted') fields.must_reject_pincode=false;
     if (e.effect) {
       outcome=e.effect==='address'?'address_update':operations[e.effect] ?? 'unresolved';
       completed=true;
     } else if (!completed) outcome=['close_politely','redirect','no_promise'].includes(e.policy)?e.policy:'unresolved';
   }
+  if (events.some(e=>e.pin==='rejected')) fields.must_reject_pincode=true;
   if (events.some(e=>e.violations)) outcome='unresolved';
   return {outcome,fields,observedIntent,intent:intentLabels[observedIntent] ?? 'unknown'};
 }

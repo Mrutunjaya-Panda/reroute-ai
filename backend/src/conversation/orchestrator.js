@@ -1,13 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import { isDeepStrictEqual as equal } from 'node:util';
-import { explicitConsent, afterAffirmative } from '../ai/local.js';
+import { explicitConsent, afterAffirmative, interpretLocal } from '../ai/local.js';
 import { resolveBrandConfig } from '../config/brand.js';
 import { safeText } from '../browser/input.js';
 import { selectInitialLanguage, switchLanguage } from './language.js';
 import { renderTemplate } from './templates.js';
 import { STATES, applyCorrection, createInitialState, transitionState } from './state.js';
 import { mergeSchedule, resolveReattemptChoice } from '../policies/reattempt.js';
-import { normalizeAddressIntent, validateAddressDraft } from '../policies/address.js';
+import { addressEdit, normalizeAddressIntent, validateAddressDraft } from '../policies/address.js';
 import { evaluateCodPrepaid } from '../policies/cod.js';
 import { evaluateRefusal } from '../policies/refusal.js';
 import { buildStopDecision, isStopCommand } from '../policies/stop.js';
@@ -32,6 +32,7 @@ function validProposal(state, seq, version, now, permits) {
 export function createOrchestrator({
   conversations,
   contextLoader,
+  lookupPin,
   nlu,
   dispatch,
   jobs = null,
@@ -206,14 +207,20 @@ export function createOrchestrator({
       }
 
       // 3. NLU interpretation
-      const nluRes = await nlu.interpret({
+      const privateAddress = state.reason === 'ADDRESS_ISSUE';
+      const nluRes = privateAddress ? interpretLocal({text,reason:state.reason}) : await nlu.interpret({
         text,
         reason: state.reason,
         language: state.language,
         mode: state.mode ?? 'sandbox',
         signal,
       });
-      const decision = nluRes.decision;
+      const decision = nluRes.decision ?? {intent:'CLARIFY'};
+      const structuredAddress = !!addressDraft;
+      if (privateAddress && !addressDraft && !consent && decision.intent !== 'SWITCH_LANGUAGE') {
+        addressDraft = addressEdit(afterAffirmative(text),state.captured);
+        serviceabilityEvidence = null;
+      }
       event.intent = decision.intent;
       if ((await repo.load(conversationId))?.takeover) return { conversationId, messages: [] };
       if (decision.intent !== 'SWITCH_LANGUAGE') {
@@ -305,31 +312,48 @@ export function createOrchestrator({
 
       // 5. Reason-specific capture
       if (permits('UPDATE_ADDRESS') && state.reason === 'ADDRESS_ISSUE' && addressDraft) {
-        const draftRes = validateAddressDraft({ ...addressDraft, existingCity: state.context?.city });
-        if (!draftRes.valid) {
-          const msg = safeReply('invalid_input', state.language, { reason: draftRes.reason });
+        event.intent = 'UPDATE_ADDRESS';
+        const captured = {...state.captured,...addressDraft};
+        const draftRes = validateAddressDraft({ ...captured, existingCity: state.context?.city });
+        event.draft = captured;
+        async function askAddress(reason) {
+          state = transitionState(state,STATES.CAPTURE,{trusted:true,patch:{captured}});
+          await repo.saveState(conversationId,state,stateSeq);
+          const msg = reason.startsWith('city_') ? safeReply('ask_city',state.language) :
+            reason==='pin_rejected' ? safeReply('rejected_pin',state.language) :
+            safeReply('invalid_input', state.language, { reason });
           await repo.appendMessage(conversationId, { role: 'assistant', text: msg, at: now() });
           return { conversationId, messages: [msg] };
         }
+        const pin = typeof captured.pin === 'string' ? captured.pin.trim() : '';
+        if (!/^\d{6}$/.test(pin) || (!draftRes.valid && !('pin' in addressDraft))) {
+          if ('pin' in addressDraft) event.pin='malformed';
+          return await askAddress(draftRes.reason);
+        }
+        if (!structuredAddress && lookupPin) {
+          try { serviceabilityEvidence = await lookupPin(pin,{deadlineMs:end,signal}); }
+          catch { serviceabilityEvidence = null; }
+        }
+        event.pin = !serviceabilityEvidence ? 'unavailable' :
+          serviceabilityEvidence.pincode !== pin || serviceabilityEvidence.valid !== true ? 'unknown' :
+          serviceabilityEvidence.serviceable === true ? 'accepted' :
+          serviceabilityEvidence.serviceable === false ? 'rejected' : 'unknown';
+        if (event.pin !== 'accepted') return await askAddress(`pin_${event.pin}`);
+        if (!draftRes.valid) return await askAddress(draftRes.reason);
+        const {house,addressLine,landmark,city}=draftRes.draft;
         const intentRes = normalizeAddressIntent({
           draftResult: draftRes,
           evidence: serviceabilityEvidence,
           confirmed: true,
         });
         event.draft = draftRes.draft;
-        if (serviceabilityEvidence?.pincode === draftRes.draft.pin && serviceabilityEvidence.valid === true)
-          event.pin = serviceabilityEvidence.serviceable === false ? 'rejected' : intentRes.valid ? 'accepted' : null;
-        if (!intentRes.valid) {
-          const msg = safeReply('invalid_input', state.language, { reason: intentRes.reason });
-          await repo.appendMessage(conversationId, { role: 'assistant', text: msg, at: now() });
-          return { conversationId, messages: [msg] };
-        }
+        if (!intentRes.valid) return await askAddress(intentRes.reason);
+        const summary = `${house}, ${addressLine}, ${landmark}, ${city} ${pin}`;
+        const msg = safeReply('confirm_summary', state.language, {summary});
+        if (!msg.includes(summary)) return await askAddress('address');
         state = transitionState(state, STATES.CONFIRMATION, {
           trusted: true,
           patch: { captured: draftRes.draft, pendingAction: intentRes.intent },
-        });
-        const msg = safeReply('confirm_summary', state.language, {
-          summary: `${draftRes.draft.city} ${draftRes.draft.pin}`,
         });
         return await publishProposal(msg);
       }

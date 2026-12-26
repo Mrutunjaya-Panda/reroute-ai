@@ -13,6 +13,18 @@ const CATALOG = Object.freeze({
     hi: 'नमस्ते, आपका ऑर्डर डिलीवर करने के लिए पता सत्यापित करना आवश्यक है। कृपया अपना मकान नंबर, गली, लैंडमार्क और 6 अंकों का पिन कोड बताएं।',
     ta: 'வணக்கம், உங்கள் ஆர்டரை வழங்க முகவரியைச் சரிபார்க்க வேண்டும். தயவுசெய்து உங்கள் வீட்டு எண், தெரு, அடையாளம் மற்றும் 6 இலக்க அஞ்சல் குறியீட்டைப் பகிரவும்.',
   }),
+  ask_city: Object.freeze({
+    en:'Please verify the city and reply with City: followed by its name.',
+    hinglish:'Shehar check karein aur City: ke baad naam likhein.',
+    hi:'कृपया शहर जाँचें और शहर: के बाद नाम लिखें।',
+    ta:'நகரத்தைச் சரிபார்த்து நகரம்: என்று எழுதி பெயரைக் குறிப்பிடவும்.',
+  }),
+  rejected_pin: Object.freeze({
+    en:'Delivery is unavailable at this PIN. Please provide a different six-digit PIN.',
+    hinglish:'Is PIN par delivery nahi hai. Doosra 6-digit PIN batayein.',
+    hi:'इस पिन पर डिलीवरी उपलब्ध नहीं है। दूसरा छह अंकों का पिन बताएं।',
+    ta:'இந்த அஞ்சல் குறியீட்டில் சேவை இல்லை. வேறு ஆறு இலக்கக் குறியீட்டைத் தெரிவிக்கவும்.',
+  }),
   greeting_FUTURE_DELIVERY_REQUESTED: Object.freeze({
     en: 'Hello, we noted your request for a future delivery. Please confirm your preferred date and slot (morning, afternoon, or evening).',
     hinglish: 'Namaste, aapki future delivery ki request note kar li gayi hai. Kripya apni pasandida date aur slot (morning, afternoon, ya evening) confirm karein.',

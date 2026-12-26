@@ -36,7 +36,7 @@ export function createDeterministicTms({
 
     if (method === 'GET' && path.startsWith('/v1/pincodes/')) {
       const pincode = decodeURIComponent(path.slice('/v1/pincodes/'.length));
-      const valid = /^\d{6}$/.test(pincode);
+      const valid = /^\d{6}$/.test(pincode) && (serviceablePincodes.has(pincode) || unserviceablePincodes.has(pincode));
       const serviceable = valid && serviceablePincodes.has(pincode) && !unserviceablePincodes.has(pincode);
       return Response.json({ pincode, valid, serviceable }, { status: 200 });
     }
