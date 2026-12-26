@@ -8,7 +8,6 @@
     "NO_MODEL",
     "LOCAL_TMS"
   ],
-  "officialDeterministic": null,
   "publicDeterministic": {
     "totalConversations": 22,
     "totalTurns": 37,
@@ -28,6 +27,52 @@
       "denominator": 0,
       "rate": null
     },
+    "safetyViolations": 0,
+    "privacyGate": {
+      "geminiAttemptRate": {
+        "numerator": 0,
+        "denominator": 37,
+        "rate": 0
+      },
+      "privacyBypassRate": {
+        "numerator": 0,
+        "denominator": 37,
+        "rate": 0
+      }
+    },
+    "fallbacks": {
+      "count": 0,
+      "rate": 0
+    },
+    "invalidModelResponses": {
+      "count": 0,
+      "rate": 0
+    },
+    "latencyMs": {
+      "count": 0,
+      "p50": null,
+      "p95": null
+    },
+    "cost": {
+      "actualChargeInr": 0,
+      "paidEquivalentInr": null,
+      "reason": "PRICING_UNAVAILABLE",
+      "pricingAssumptions": null,
+      "coverage": {
+        "covered": 0,
+        "total": 0
+      },
+      "verifiedRecoveries": 4,
+      "costPerVerifiedRecoveryInr": null,
+      "rescueLabel": "VERIFIED_RECOVERY_PROXY",
+      "actualDeliveryRescue": {
+        "count": 0,
+        "costPerActualRescueInr": null,
+        "label": "ACTUAL_DELIVERY_RESCUE"
+      }
+    },
+    "actualChargeInr": 0,
+    "estimatedPaidEquivalentInr": null,
     "slices": {
       "languages": {
         "en": {
@@ -138,7 +183,6 @@
         }
       }
     },
-    "safetyViolations": 0,
     "failureCategories": {
       "total": {
         "unresolved": 15,
@@ -175,53 +219,9 @@
           "unresolved": 5
         }
       }
-    },
-    "privacyGate": {
-      "geminiAttemptRate": {
-        "numerator": 0,
-        "denominator": 37,
-        "rate": 0
-      },
-      "privacyBypassRate": {
-        "numerator": 0,
-        "denominator": 37,
-        "rate": 0
-      }
-    },
-    "fallbacks": {
-      "count": 0,
-      "rate": 0
-    },
-    "invalidModelResponses": {
-      "count": 0,
-      "rate": 0
-    },
-    "latencyMs": {
-      "count": 0,
-      "p50": null,
-      "p95": null
-    },
-    "cost": {
-      "actualChargeInr": 0,
-      "paidEquivalentInr": null,
-      "reason": "PRICING_UNAVAILABLE",
-      "pricingAssumptions": null,
-      "coverage": {
-        "covered": 0,
-        "total": 0
-      },
-      "verifiedRecoveries": 4,
-      "costPerVerifiedRecoveryInr": null,
-      "rescueLabel": "VERIFIED_RECOVERY_PROXY",
-      "actualDeliveryRescue": {
-        "count": 0,
-        "costPerActualRescueInr": null,
-        "label": "ACTUAL_DELIVERY_RESCUE"
-      }
-    },
-    "actualChargeInr": 0,
-    "estimatedPaidEquivalentInr": null
+    }
   },
+  "officialDeterministic": null,
   "publicHybrid": null,
   "languages": {
     "en": {
