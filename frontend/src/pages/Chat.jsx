@@ -53,6 +53,10 @@ function Conversation({row,live,send,busy,error}) {
   return <><div className="bar"><div><strong>{row.brand}</strong> · {languages[row.language]}<small>{alias(row.conversationId)}</small></div><Fresh live={live}/></div>
     <Banner row={row}/><Thread row={row}/>
     <div className="composeArea">
+      <details className="chat-guide"><summary>Sample PINs and status guide</summary>
+        <p>Synthetic examples: Sample PIN A is serviceable. Sample PIN B is unserviceable.</p>
+        <p>Confirm only if the proposed change is correct. Pending means wait. Uncertain means the result is unknown; don’t retry. Verified means the carrier recorded the change, not that delivery occurred.</p>
+      </details>
       {error && <p role="alert">{error}</p>}{busy && <small role="status">Processing…</small>}
       {row.pinState && <p className="notice">Sample PIN · {row.pinState}</p>}
       {!row.stopped && <>{row.confirmation && <p className="notice">{row.confirmation}</p>}

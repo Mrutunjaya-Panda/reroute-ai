@@ -17,5 +17,10 @@ export default function Landing() {
       <aside className="journey"><p className="eyebrow">Illustrative journey</p>{steps.map(([name,desc,d],i)=><div className="step" key={name}>
         <svg viewBox="0 0 64 64" aria-hidden="true"><path d={d} fill="none" stroke="currentColor" strokeWidth="3" strokeLinejoin="round" strokeLinecap="round"/></svg>
         <div><small>0{i+1}</small><h2>{name}</h2><p>{desc}</p></div></div>)}</aside></section>
+    <section className="panel quick-start"><h2>Judge quick-start</h2>
+      <ol><li>Try a sample in Customer Chat.</li><li>Open /ops in a second tab and sign in with the demo credentials shared separately.</li>
+        <li>Take over a conversation and reply, or inspect the Evaluation tab.</li></ol>
+      <p>Synthetic data only. Never enter real personal information. The engine uses deterministic rules first, with optional model assistance on sanitized inputs. The small synthetic evaluation does not measure pilot performance. Owner live checks are documented separately.</p>
+    </section>
     <footer>English · हिन्दी · Hinglish · தமிழ்</footer></main>;
 }

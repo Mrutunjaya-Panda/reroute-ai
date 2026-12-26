@@ -70,4 +70,13 @@ summary{margin-top:8px}summary:before{content:'+'}details[open]>summary:before{c
   .intro,.secondary{padding:16px}.chips{gap:4px}.chips>*{padding:4px 8px}.composeArea{padding:8px 8px max(8px,env(safe-area-inset-bottom))}.chat>.bar{padding:4px 12px}.fresh,.fresh small{font-size:.8rem}
   .chat .bar{gap:0}.chat .bar .fresh{margin-left:auto}.bubble{max-width:95%}.conversation{gap:4px}.chat .privacy{font-size:.8rem;padding:4px 8px}}
 @media(max-height:36rem){.chat header,.chat .fresh,.workspace header .badge,.conversation .fresh{display:none}.chat .bar{padding:4px 8px}.chips{flex-wrap:nowrap;overflow-x:auto}.chips>*{flex:none}.composeArea{padding-block:4px}}
-@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;animation:none!important;transition:none!important}}
+.quick-start,.chat-guide,.evaluation{overflow-wrap:anywhere}
+.quick-start ol,.eval-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr));gap:16px;margin:16px 0}
+.quick-start li{list-style:decimal;margin-left:1.5rem}
+.evaluation .panel{margin-top:16px;min-width:0}
+.evaluation h3{font-weight:700;margin-top:12px}
+.chat-guide{font-size:.875rem;max-height:25dvh;overflow:auto}
+.chat-guide summary{cursor:pointer;padding:12px 0;min-height:44px}
+button,.chips>*,.choice{min-height:44px}
+@media(max-width:32rem){.evaluation .panel,.quick-start{padding:14px}.quick-start ol,.eval-grid{gap:8px}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation:none!important;transition:none!important}}
