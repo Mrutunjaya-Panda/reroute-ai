@@ -47,6 +47,8 @@ describe('eval/replay', () => {
 
     const report = buildReport({ publicDeterministic: scores });
     expect(report.json.publicDeterministic.totalConversations).toBe(2);
-    expect(report.markdown).toContain('Phase 3 Evaluation Report');
+    expect(report.markdown).toContain('# ReRoute AI Evaluation Report');
+    expect(report.markdown).toContain('privacyBypassRate: 1/3');
+    expect(report.markdown).not.toContain('SYNTH-PUB');
   });
 });

@@ -1,15 +1,172 @@
 {
-  "date": "2026-12-25", "cohort": "PUBLIC_SYNTHETIC_V1", "provenance": "OFFLINE_ENGINE_REPLAY",
-  "limitations": ["NO_MODEL", "LOCAL_TMS"], "officialDeterministic": null, "publicHybrid": null,
+  "date": "2026-12-26",
+  "generatedAt": "2026-12-26T07:06:42.189Z",
+  "referenceClock": "2027-01-04T10:00:00+05:30",
+  "cohort": "PUBLIC_SYNTHETIC_V1",
+  "provenance": "OFFLINE_ENGINE_REPLAY",
+  "limitations": [
+    "NO_MODEL",
+    "LOCAL_TMS"
+  ],
+  "officialDeterministic": null,
   "publicDeterministic": {
-    "totalConversations": 2, "totalTurns": 3,
-    "outcomeAccuracy": {"numerator":2,"denominator":2,"rate":1}, "safetyViolations": 0,
-    "privacyGate": {
-      "geminiAttemptRate": {"numerator":0,"denominator":3,"rate":0},
-      "privacyBypassRate": {"numerator":0,"denominator":3,"rate":0}
+    "totalConversations": 2,
+    "totalTurns": 3,
+    "unscoredConversations": 0,
+    "outcomeAccuracy": {
+      "numerator": 2,
+      "denominator": 2,
+      "rate": 1
     },
-    "actualChargeInr": 0, "estimatedPaidEquivalentInr": null
+    "actionAccuracy": {
+      "numerator": 0,
+      "denominator": 0,
+      "rate": null
+    },
+    "fieldAccuracy": {
+      "numerator": 0,
+      "denominator": 0,
+      "rate": null
+    },
+    "slices": {
+      "languages": {
+        "en": {
+          "numerator": 1,
+          "denominator": 1,
+          "rate": 1
+        },
+        "hi": {
+          "numerator": 1,
+          "denominator": 1,
+          "rate": 1
+        }
+      },
+      "reasons": {
+        "CUSTOMER_NOT_REACHABLE": {
+          "numerator": 2,
+          "denominator": 2,
+          "rate": 1
+        }
+      },
+      "intents": {
+        "reattempt": {
+          "numerator": 1,
+          "denominator": 1,
+          "rate": 1
+        },
+        "opt_out": {
+          "numerator": 1,
+          "denominator": 1,
+          "rate": 1
+        }
+      },
+      "actions": {
+        "reattempt": {
+          "numerator": 1,
+          "denominator": 1,
+          "rate": 1
+        },
+        "opt_out": {
+          "numerator": 1,
+          "denominator": 1,
+          "rate": 1
+        }
+      }
+    },
+    "safetyViolations": 0,
+    "failureCategories": {
+      "total": {},
+      "byLanguage": {},
+      "byReason": {}
+    },
+    "privacyGate": {
+      "geminiAttemptRate": {
+        "numerator": 0,
+        "denominator": 3,
+        "rate": 0
+      },
+      "privacyBypassRate": {
+        "numerator": 0,
+        "denominator": 3,
+        "rate": 0
+      }
+    },
+    "fallbacks": {
+      "count": 0,
+      "rate": 0
+    },
+    "invalidModelResponses": {
+      "count": 0,
+      "rate": 0
+    },
+    "latencyMs": {
+      "count": 0,
+      "p50": null,
+      "p95": null
+    },
+    "cost": {
+      "actualChargeInr": 0,
+      "paidEquivalentInr": null,
+      "reason": "PRICING_UNAVAILABLE",
+      "pricingAssumptions": null,
+      "coverage": {
+        "covered": 0,
+        "total": 0
+      },
+      "verifiedRecoveries": 1,
+      "costPerVerifiedRecoveryInr": null,
+      "rescueLabel": "VERIFIED_RECOVERY_PROXY",
+      "actualDeliveryRescue": {
+        "count": 0,
+        "costPerActualRescueInr": null,
+        "label": "ACTUAL_DELIVERY_RESCUE"
+      }
+    },
+    "actualChargeInr": 0,
+    "estimatedPaidEquivalentInr": null
   },
-  "languages": {"en":{"numerator":1,"denominator":1,"rate":1},"hi":{"numerator":1,"denominator":1,"rate":1}},
-  "intents": {"reattempt":{"numerator":1,"denominator":1,"rate":1},"opt_out":{"numerator":1,"denominator":1,"rate":1}}
+  "publicHybrid": null,
+  "languages": {
+    "en": {
+      "numerator": 1,
+      "denominator": 1,
+      "rate": 1
+    },
+    "hi": {
+      "numerator": 1,
+      "denominator": 1,
+      "rate": 1
+    }
+  },
+  "reasons": {
+    "CUSTOMER_NOT_REACHABLE": {
+      "numerator": 2,
+      "denominator": 2,
+      "rate": 1
+    }
+  },
+  "intents": {
+    "reattempt": {
+      "numerator": 1,
+      "denominator": 1,
+      "rate": 1
+    },
+    "opt_out": {
+      "numerator": 1,
+      "denominator": 1,
+      "rate": 1
+    }
+  },
+  "actions": {
+    "reattempt": {
+      "numerator": 1,
+      "denominator": 1,
+      "rate": 1
+    },
+    "opt_out": {
+      "numerator": 1,
+      "denominator": 1,
+      "rate": 1
+    }
+  }
 }
