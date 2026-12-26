@@ -297,7 +297,7 @@ Every phase follows **DISCUSS → PLAN → EXECUTE → VERIFY → REVIEW**:
 
 ### Phase 5: Reliability Hardening, Evaluation and Submission
 
-**Status:** Planned — 15 plans in 10 waves (see `phases/5/RESEARCH.md` and `phases/5/*-PLAN.md`); execution pending approval. Carries Phase 4 owner live smoke and independent verification closure.
+**Status:** In Progress — Waves 1–4 complete (Plans 1–9); waiting at Plan 10 consolidated owner Run A–D checkpoint. Carries Phase 4 owner live smoke and independent verification closure.
 **Workflow gate:** DISCUSS → PLAN → EXECUTE → VERIFY → REVIEW
 **Objective:** Complete final deterministic-vs-hybrid evaluation, adversarial/unseen verification, deployment hardening, documentation, walkthrough preparation and submission readiness while keeping all prior evidence truthful and deployment accessible through 31 January 2027.
 **Depends on:** Phases 1–4 complete and approved (all P0 gates pass); strict Gemini privacy policy confirmed for official pilot replay; optional Cloudflare scheduler compatibility verified only if used; B1 voice only after mandatory phases pass verification and explicit approval (never a core dependency).
@@ -390,7 +390,7 @@ Every phase follows **DISCUSS → PLAN → EXECUTE → VERIFY → REVIEW**:
 | 2 — Reliable TMS Integration and Durable Processing | ✅ | 17 | 11 | 17/17 | PASS |
 | 3 — AI Conversation Engine and Evaluator APIs | ✅ | 27 | 16 | 27/27 | PASS |
 | 4 — Customer Experience and Operations Platform | Partial | 20 | 18 | 0/20 | PARTIAL (owner live gate pending) |
-| 5 — Reliability Hardening, Evaluation and Submission | Planned | 6 | 15 | 0/6 | — |
+| 5 — Reliability Hardening, Evaluation and Submission | In Progress | 6 | 15 | 0/6 | Owner Run A–D pending |
 | **Total** | **3/5 phases complete** | **78** | **68** | **52/78** | **Phases 1–3 PASS; Phase 4 PARTIAL** |
 
 ---
