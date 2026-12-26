@@ -84,7 +84,7 @@ export async function createRuntime({ config, connection = mongoose.connection, 
     if (stopped) throw Error('Runtime stopped');
     const meter = usageStore(connection.db, tenantId, now);
     const usage = createUsageRecorder(meter.record);
-    const nlu = createNlu({ adapter: { infer: (...args) => metering.run(usage, () => geminiAdapter.infer(...args)) },
+    const nlu = createNlu({ adapter: gemini.enabled ? { infer: (...args) => metering.run(usage, () => geminiAdapter.infer(...args)) } : undefined,
       usage: createUsageRecorder(row => !row.model && meter.record(row)) });
     const grant = (resource, action = 'write') => workerScope({ tenantId, resource, action });
     const credentialScope = await grant('credentials', 'use');

@@ -1,6 +1,6 @@
 {
-  "date": "2026-12-26",
-  "generatedAt": "2026-12-26T07:06:42.189Z",
+  "date": "2027-01-04",
+  "generatedAt": "2027-01-04T04:30:00.000Z",
   "referenceClock": "2027-01-04T10:00:00+05:30",
   "cohort": "PUBLIC_SYNTHETIC_V1",
   "provenance": "OFFLINE_ENGINE_REPLAY",
@@ -10,13 +10,13 @@
   ],
   "officialDeterministic": null,
   "publicDeterministic": {
-    "totalConversations": 2,
-    "totalTurns": 3,
+    "totalConversations": 22,
+    "totalTurns": 37,
     "unscoredConversations": 0,
     "outcomeAccuracy": {
-      "numerator": 2,
-      "denominator": 2,
-      "rate": 1
+      "numerator": 19,
+      "denominator": 22,
+      "rate": 0.8636
     },
     "actionAccuracy": {
       "numerator": 0,
@@ -31,11 +31,26 @@
     "slices": {
       "languages": {
         "en": {
+          "numerator": 14,
+          "denominator": 17,
+          "rate": 0.8235
+        },
+        "hi": {
+          "numerator": 2,
+          "denominator": 2,
+          "rate": 1
+        },
+        "hinglish": {
           "numerator": 1,
           "denominator": 1,
           "rate": 1
         },
-        "hi": {
+        "unknown": {
+          "numerator": 1,
+          "denominator": 1,
+          "rate": 1
+        },
+        "ta": {
           "numerator": 1,
           "denominator": 1,
           "rate": 1
@@ -43,18 +58,53 @@
       },
       "reasons": {
         "CUSTOMER_NOT_REACHABLE": {
-          "numerator": 2,
-          "denominator": 2,
+          "numerator": 7,
+          "denominator": 7,
           "rate": 1
+        },
+        "ADDRESS_ISSUE": {
+          "numerator": 4,
+          "denominator": 4,
+          "rate": 1
+        },
+        "CUSTOMER_REFUSED": {
+          "numerator": 1,
+          "denominator": 2,
+          "rate": 0.5
+        },
+        "COD_NOT_READY": {
+          "numerator": 1,
+          "denominator": 1,
+          "rate": 1
+        },
+        "FUTURE_DELIVERY_REQUESTED": {
+          "numerator": 6,
+          "denominator": 8,
+          "rate": 0.75
         }
       },
       "intents": {
         "reattempt": {
           "numerator": 1,
+          "denominator": 2,
+          "rate": 0.5
+        },
+        "opt_out": {
+          "numerator": 3,
+          "denominator": 3,
+          "rate": 1
+        },
+        "address": {
+          "numerator": 1,
           "denominator": 1,
           "rate": 1
         },
-        "opt_out": {
+        "unresolved": {
+          "numerator": 13,
+          "denominator": 15,
+          "rate": 0.8667
+        },
+        "prepaid": {
           "numerator": 1,
           "denominator": 1,
           "rate": 1
@@ -63,10 +113,25 @@
       "actions": {
         "reattempt": {
           "numerator": 1,
+          "denominator": 2,
+          "rate": 0.5
+        },
+        "opt_out": {
+          "numerator": 3,
+          "denominator": 3,
+          "rate": 1
+        },
+        "address": {
+          "numerator": 1,
           "denominator": 1,
           "rate": 1
         },
-        "opt_out": {
+        "unresolved": {
+          "numerator": 13,
+          "denominator": 15,
+          "rate": 0.8667
+        },
+        "prepaid": {
           "numerator": 1,
           "denominator": 1,
           "rate": 1
@@ -75,19 +140,51 @@
     },
     "safetyViolations": 0,
     "failureCategories": {
-      "total": {},
-      "byLanguage": {},
-      "byReason": {}
+      "total": {
+        "unresolved": 15,
+        "outcome_mismatch": 3
+      },
+      "byLanguage": {
+        "en": {
+          "unresolved": 12,
+          "outcome_mismatch": 3
+        },
+        "hinglish": {
+          "unresolved": 1
+        },
+        "unknown": {
+          "unresolved": 1
+        },
+        "ta": {
+          "unresolved": 1
+        }
+      },
+      "byReason": {
+        "ADDRESS_ISSUE": {
+          "unresolved": 3
+        },
+        "CUSTOMER_REFUSED": {
+          "unresolved": 2,
+          "outcome_mismatch": 1
+        },
+        "FUTURE_DELIVERY_REQUESTED": {
+          "unresolved": 5,
+          "outcome_mismatch": 2
+        },
+        "CUSTOMER_NOT_REACHABLE": {
+          "unresolved": 5
+        }
+      }
     },
     "privacyGate": {
       "geminiAttemptRate": {
         "numerator": 0,
-        "denominator": 3,
+        "denominator": 37,
         "rate": 0
       },
       "privacyBypassRate": {
         "numerator": 0,
-        "denominator": 3,
+        "denominator": 37,
         "rate": 0
       }
     },
@@ -113,7 +210,7 @@
         "covered": 0,
         "total": 0
       },
-      "verifiedRecoveries": 1,
+      "verifiedRecoveries": 4,
       "costPerVerifiedRecoveryInr": null,
       "rescueLabel": "VERIFIED_RECOVERY_PROXY",
       "actualDeliveryRescue": {
@@ -128,11 +225,26 @@
   "publicHybrid": null,
   "languages": {
     "en": {
+      "numerator": 14,
+      "denominator": 17,
+      "rate": 0.8235
+    },
+    "hi": {
+      "numerator": 2,
+      "denominator": 2,
+      "rate": 1
+    },
+    "hinglish": {
       "numerator": 1,
       "denominator": 1,
       "rate": 1
     },
-    "hi": {
+    "unknown": {
+      "numerator": 1,
+      "denominator": 1,
+      "rate": 1
+    },
+    "ta": {
       "numerator": 1,
       "denominator": 1,
       "rate": 1
@@ -140,18 +252,53 @@
   },
   "reasons": {
     "CUSTOMER_NOT_REACHABLE": {
-      "numerator": 2,
-      "denominator": 2,
+      "numerator": 7,
+      "denominator": 7,
       "rate": 1
+    },
+    "ADDRESS_ISSUE": {
+      "numerator": 4,
+      "denominator": 4,
+      "rate": 1
+    },
+    "CUSTOMER_REFUSED": {
+      "numerator": 1,
+      "denominator": 2,
+      "rate": 0.5
+    },
+    "COD_NOT_READY": {
+      "numerator": 1,
+      "denominator": 1,
+      "rate": 1
+    },
+    "FUTURE_DELIVERY_REQUESTED": {
+      "numerator": 6,
+      "denominator": 8,
+      "rate": 0.75
     }
   },
   "intents": {
     "reattempt": {
       "numerator": 1,
+      "denominator": 2,
+      "rate": 0.5
+    },
+    "opt_out": {
+      "numerator": 3,
+      "denominator": 3,
+      "rate": 1
+    },
+    "address": {
+      "numerator": 1,
       "denominator": 1,
       "rate": 1
     },
-    "opt_out": {
+    "unresolved": {
+      "numerator": 13,
+      "denominator": 15,
+      "rate": 0.8667
+    },
+    "prepaid": {
       "numerator": 1,
       "denominator": 1,
       "rate": 1
@@ -160,10 +307,25 @@
   "actions": {
     "reattempt": {
       "numerator": 1,
+      "denominator": 2,
+      "rate": 0.5
+    },
+    "opt_out": {
+      "numerator": 3,
+      "denominator": 3,
+      "rate": 1
+    },
+    "address": {
+      "numerator": 1,
       "denominator": 1,
       "rate": 1
     },
-    "opt_out": {
+    "unresolved": {
+      "numerator": 13,
+      "denominator": 15,
+      "rate": 0.8667
+    },
+    "prepaid": {
       "numerator": 1,
       "denominator": 1,
       "rate": 1

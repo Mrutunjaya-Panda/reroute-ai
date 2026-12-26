@@ -153,6 +153,7 @@
       "city": "Synthetic City",
       "turns": [
         "convert to prepaid",
+        "YES",
         "YES"
       ],
       "expectation": {

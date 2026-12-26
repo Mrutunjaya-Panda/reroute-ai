@@ -23,15 +23,15 @@ export function createDeterministicTms({
 
     if (method === 'GET' && path === '/v1/ndr') {
       const awb = parsed.searchParams.get('awb');
-      const events = ndrs.get(awb) ?? [];
-      return Response.json({ events }, { status: 200 });
+      const data = awb ? (ndrs.get(awb) ?? []).map(e => ({ ...e, status: 'open' })) : [...ndrs.values()].flat();
+      return Response.json({ data, page: 1, per_page: awb ? 1 : 50, total: data.length, next_page: null });
     }
 
     if (method === 'GET' && path.startsWith('/v1/shipments/')) {
       const awb = decodeURIComponent(path.slice('/v1/shipments/'.length));
       const shipment = shipments.get(awb);
       if (!shipment) return Response.json({ error: 'not_found' }, { status: 404 });
-      return Response.json({ shipment }, { status: 200 });
+      return Response.json(shipment);
     }
 
     if (method === 'GET' && path.startsWith('/v1/pincodes/')) {
@@ -47,24 +47,23 @@ export function createDeterministicTms({
         return Response.json(cached.body, { status: cached.status });
       }
       const body = options.body ? JSON.parse(options.body) : {};
-      const awb = body.awb;
+      const [, , , awb, operation] = path.split('/');
       const shipment = shipments.get(awb);
       if (!shipment) return Response.json({ error: 'not_found' }, { status: 404 });
 
-      let resBody = { ok: true, status: 'verified', actionId: `act-${requests.length}` };
+      const events = { reattempt: 'REATTEMPT_SCHEDULED', address: 'ADDRESS_UPDATED', 'payment-mode': 'PAYMENT_LINK_SENT', rto: 'RTO_CONFIRMED', 'opt-out': 'CUSTOMER_OPTED_OUT' };
       if (path.endsWith('/reattempt')) {
         shipment.status = 'REATTEMPT_SCHEDULED';
         shipment.next_attempt = { date: body.date, slot: body.slot };
       } else if (path.endsWith('/address')) {
         const pin = body.pincode;
         if (!/^\d{6}$/.test(pin) || !serviceablePincodes.has(pin) || unserviceablePincodes.has(pin)) {
-          return Response.json({ error: 'unserviceable_pincode' }, { status: 422 });
+          return Response.json({ error: { code: 'NOT_SERVICEABLE', message: 'Unsupported PIN' } }, { status: 422 });
         }
         shipment.address = { ...body };
       } else if (path.endsWith('/payment-mode')) {
         shipment.payment_mode = 'PREPAID_PENDING';
         shipment.payment_link = 'https://pay.example.invalid/pending';
-        resBody = { ok: true, status: 'pending', actionId: `act-${requests.length}` };
       } else if (path.endsWith('/rto')) {
         shipment.status = 'RTO_CONFIRMED';
       } else if (path.endsWith('/opt-out')) {
@@ -73,6 +72,8 @@ export function createDeterministicTms({
         return Response.json({ error: 'unknown_operation' }, { status: 404 });
       }
 
+      (shipment.timeline ??= []).push({ at: '2027-01-04T04:30:00Z', event: events[operation], detail: '' });
+      const resBody = structuredClone({ payment_link: null, ...shipment });
       if (idemKey) idempotency.set(idemKey, { status: 200, body: resBody });
       return Response.json(resBody, { status: 200 });
     }

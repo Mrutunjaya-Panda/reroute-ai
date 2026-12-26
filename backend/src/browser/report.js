@@ -11,8 +11,8 @@ const score = z.strictObject({numerator:count,denominator:count,rate})
   .refine(v => valid(v.numerator,v.denominator,v.rate));
 const frequency = z.strictObject({count,rate});
 const languages = z.enum(['en','hi','ta','hinglish','unknown']);
-const reasons = z.enum(['CUSTOMER_NOT_REACHABLE','ADDRESS_ISSUE','CUSTOMER_UNAVAILABLE','CUSTOMER_REFUSED','COD_DISPUTE','unknown']);
-const labels = z.enum(['reattempt','opt_out','address_update','escalate','cancel','unresolved','unknown']);
+const reasons = z.enum(['CUSTOMER_NOT_REACHABLE','ADDRESS_ISSUE','CUSTOMER_UNAVAILABLE','CUSTOMER_REFUSED','COD_DISPUTE','COD_NOT_READY','FUTURE_DELIVERY_REQUESTED','unknown']);
+const labels = z.enum(['reattempt','opt_out','address_update','address','prepaid','rto','escalate','cancel','unresolved','unknown']);
 const groups = { languages:z.partialRecord(languages,score), reasons:z.partialRecord(reasons,score),
   intents:z.partialRecord(labels,score), actions:z.partialRecord(labels,score) };
 const failures = z.partialRecord(z.enum(['outcome_mismatch','safety_violation','privacy_bypass','fallback',
