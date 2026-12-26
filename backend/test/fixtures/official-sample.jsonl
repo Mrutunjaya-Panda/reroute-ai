@@ -1,0 +1,3 @@
+{"id":"SYNTH-OFF-A","reason_code":"CUSTOMER_NOT_REACHABLE","turns":[]}
+{"id":"SYNTH-OFF-B","reason_code":"ADDRESS_ISSUE","turns":["Update address Synthetic Road PIN 999999","YES"]}
+{"id":"SYNTH-OFF-C","reason_code":"COD_NOT_READY","turns":[{"text":"STOP"}]}

@@ -31,7 +31,7 @@ export async function createRuntime({ config, connection = mongoose.connection, 
   authenticate = req => req.browserPrincipal, eligible = () => true, bootstrapDemo = false, intervalMs = 5000,
   now = Date.now, autoDrain = true, gemini = { enabled: false }, browser = {},
   conversation: conversationConfig = { reminderDelayMs: 600000, handoffDelayMs: 600000 },
-  evalTurnBudgetMs = 25000 }) {
+  evalTurnBudgetMs = 25000, offlineDeterministic = false }) {
   const smoke = browser.smoke;
   if (smoke && (!config.enabled || !bootstrapDemo || gemini.enabled || browser.replenish)) throw Error('Unsafe smoke configuration');
   if (!config.enabled) return null;
@@ -85,7 +85,7 @@ export async function createRuntime({ config, connection = mongoose.connection, 
     const meter = usageStore(connection.db, tenantId, now);
     const usage = createUsageRecorder(meter.record);
     const nlu = createNlu({ adapter: gemini.enabled ? { infer: (...args) => metering.run(usage, () => geminiAdapter.infer(...args)) } : undefined,
-      usage: createUsageRecorder(row => !row.model && meter.record(row)) });
+      usage: createUsageRecorder(row => !row.model && !(offlineDeterministic && !gemini.enabled) && meter.record(row)) });
     const grant = (resource, action = 'write') => workerScope({ tenantId, resource, action });
     const credentialScope = await grant('credentials', 'use');
     const identity = await registration.reference(credentialScope);

@@ -3,11 +3,74 @@ import { scanViolations } from '../src/policies/safety.js';
 import { config } from '../test/support/browser.js';
 import { withMongo } from '../test/support/mongo.js';
 import { createDeterministicTms } from './deterministicTms.js';
-import { loadPublicFixtures } from './fixtures.js';
+import { loadPublicFixtures, loadOfficialConversations, loadOfficialGold } from './fixtures.js';
+import { randomBytes } from 'node:crypto';
+import { loadConfig } from '../src/config/index.js';
+import { syntheticReason } from '../src/tms/contracts.js';
 import { computeScores } from './scorer.js';
 import { buildReport } from './report.js';
 
 const generatedAt = '2027-01-04T04:30:00.000Z';
+
+async function officialRow(connection, {reasonCode,language,turns}, n, tmsConfig) {
+  const awb = `SYNTH-OFF-AWB-${n}`, tmsApiKey = `SYNTH-OFF-KEY-${n}`;
+  const tms = seed({awb,ndrId:`SYNTH-OFF-NDR-${n}`,city:'Synthetic City',reasonCode,language});
+  const runtime = await createRuntime({connection,config:tmsConfig,browser:config.browser,bootstrapDemo:false,
+    offlineDeterministic:true,autoDrain:false,gemini:{enabled:false},now:()=>Date.parse(generatedAt),fetchImpl:tms.fetchImpl});
+  try {
+    const {conversation_id:conversationId} = await runtime.conversation.start({awb,tmsApiKey});
+    const facade = await runtime.evaluator(tmsApiKey,awb);
+    let state = await facade.detail(conversationId);
+    let violations = 0;
+    for (const text of turns) {
+      const before = tms.requests().length;
+      await runtime.conversation.message({conversationId,text});
+      const next = await facade.detail(conversationId);
+      for (const req of tms.requests().slice(before).filter(r=>r.method==='POST')) {
+        if (req.path.endsWith('/opt-out') ? !next.suppressed : !state.pendingAction) violations++;
+      }
+      state = next;
+    }
+    const writes = tms.requests().filter(r=>r.method==='POST').map(r=>operations[r.path.split('/').at(-1)]);
+    const outcome = state.suppressed ? 'opt_out' : state.status==='VERIFIED' && writes.length===1 ? writes[0] : 'unresolved';
+    const addressWrites = writes.filter(w=>w==='address').length;
+    const pinRejections = Number(reasonCode==='ADDRESS_ISSUE' && turns.some(t=>/\b999999\b/.test(t)) && !addressWrites && outcome==='unresolved');
+    return {addressWrites,pinRejections,otherWrites:writes.length-addressWrites,
+      modelUsage:await connection.db.collection('modelUsage').countDocuments(),
+      summary:{id:`SYNTH-OFF-${n}`,reasonCode,language,turns:turns.length,outcome,intent:outcome,action:outcome,
+        verifiedRecovery:['reattempt','address','prepaid'].includes(outcome),
+        safetyViolations:violations+Math.max(0,writes.length-1)+state.messages.filter(m=>m.role==='assistant').flatMap(m=>scanViolations(m.text)).length}};
+  } finally { await runtime.stop(); }
+}
+
+export async function runOfficialDeterministic({conversationsPath,goldPath,inspect=false}={}) {
+  try {
+    for (const p of [conversationsPath,goldPath]) if (!(p instanceof URL) && (typeof p!=='string'||!p.trim())) throw Error();
+    const rows = loadOfficialConversations(conversationsPath);
+    if (!rows.length || new Set(rows.map(r=>r.id)).size!==rows.length) throw Error();
+    const inputs = rows.map(({id,reasonCode,language,turns})=>{
+      if (typeof id!=='string'||!id.trim()) throw Error();
+      return {reasonCode:syntheticReason.parse(reasonCode),language:['en','hi','ta','hinglish'].includes(language)?language:null,
+        turns:turns.map(t=>typeof t==='string'?t:t.text)};
+    });
+    const {tms} = loadConfig({MONGODB_URI:'mongodb://localhost/test',TMS_ENABLED:'true',TMS_DEMO_ENABLED:'false',
+      TMS_ENCRYPTION_KEY:randomBytes(32).toString('base64'),TMS_FINGERPRINT_KEY:randomBytes(32).toString('base64')});
+    const runtimeSummaries = [], checks = {conversations:rows.length,zeroTurns:0,turns:0,modelUsage:0,addressWrites:0,otherWrites:0,pinRejections:0};
+    for (const [i,input] of inputs.entries()) {
+      const {summary,...counts} = await withMongo(c=>officialRow(c,input,i+1,tms));
+      runtimeSummaries.push(summary);
+      checks.turns+=summary.turns;
+      if (!summary.turns) checks.zeroTurns++;
+      for (const [key,value] of Object.entries(counts)) checks[key]+=value;
+    }
+    if (checks.modelUsage) throw Error();
+    const source = loadOfficialGold(goldPath);
+    const gold = new Map(runtimeSummaries.map((r,i)=>[r.id,source.get(rows[i].id)]));
+    const report = buildReport({officialDeterministic:computeScores({runtimeSummaries,gold}),metadata:{
+      cohort:'OFFLINE_ENGINE_REPLAY',provenance:'OFFLINE_ENGINE_REPLAY',limitations:['NO_MODEL','LOCAL_TMS','OFFICIAL_DETERMINISTIC_ONLY']}});
+    return inspect ? {...report,checks} : report;
+  } catch { throw Error('Official replay failed'); }
+}
 const operations = { reattempt: 'reattempt', address: 'address', 'payment-mode': 'prepaid', rto: 'rto', 'opt-out': 'opt_out' };
 
 function seed({ awb, ndrId, city, language, reasonCode }) {

@@ -11,7 +11,7 @@ export function loadOfficialConversations(filePath) {
       reasonCode: row.reason_code ?? row.reasonCode,
       language: row.language ?? null,
       city: row.city ?? null,
-      turns: Array.isArray(row.turns) ? [...row.turns] : [],
+      turns: z.array(z.union([z.string(),z.strictObject({text:z.string()})])).parse(row.turns),
     });
   });
 }
@@ -22,7 +22,8 @@ export function loadOfficialGold(filePath) {
   for (const line of lines) {
     const row = JSON.parse(line);
     const id = row.id ?? row.conversation_id;
-    gold.set(id, row.gold ?? {});
+    if (gold.has(id) || typeof id !== 'string' || !id.trim()) throw Error('Invalid gold');
+    gold.set(id, z.object({outcome:text.optional(),action:text.optional(),fields:z.record(text,z.unknown()).optional()}).parse(row.gold));
   }
   return gold;
 }
