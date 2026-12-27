@@ -1,4 +1,20 @@
-# Owner verification window — PENDING
+# Deployed evaluator — confirmed live sandbox write verified
+
+**2026-12-27 — demo authorized and provisioned.** One separate sandbox tenant created (201); authenticated first page validated, 2,000 open cases reported and five reasons observed. Browser configuration prepared privately. Local verification: 61 focused backend tests and 14 loopback browser tests passed after starting disposable test storage and moving rotation tooling outside the service runtime. Render activation and deployed browser verification remain pending. Earlier provisioning and write instructions are historical; do not repeat.
+
+**2026-12-27 07:55:15 UTC — owner-approved evaluator smoke completed.** Credentialed conversation creation, proposal and explicit confirmation each returned HTTP 200 with one message. Independent GET after proposal returned 200 and matched the original shipment exactly. Following confirmation, independent GET returned 200 with REATTEMPT_SCHEDULED for 28 December 2026 morning, opt-out false and exactly one additional scheduling event. No duplicate effect observed at read-back. Authorization consumed; do not repeat. This verifies one evaluator flow, not the browser demo.
+
+2026-12-27, 07:51 UTC: authenticated sandbox preflight (7 GETs, zero writes). Original selection failed eligibility. An English first-attempt open scheduling replacement passed lookup and shipment checks, including no opt-out, no booking and only the failed delivery event. No deployed evaluator credential submission yet. Registry fingerprints are role-bound: reserve separate sandbox tenants for simultaneous demo and evaluator use.
+
+Owner verified https://reroute-ai-2jxn.onrender.com after pushing and deploying latest main, auto-deploy temporarily off. GET `/health` and `/ready`: 200 each. POST `/api/eval/conversations` (empty payload) and `/api/eval/conversations/not-a-uuid/messages`: 400 INVALID_REQUEST each. GET `/api/chat/session` and `/api/ops/session`: 404 NOT_FOUND each. No repeat probes. No authenticated result inferred.
+
+**2026-12-27 — Owner confirmed key replacement and successful Render redeployment.** Read-only check succeeded with zero credentials, actions, conversations, messages and budgets. No migration required or applied. Both encryption and fingerprint keys replaced. Authenticated evaluator write and independent read-back pending.
+
+### Owner procedure (PowerShell, repository root; step 1 completed)
+
+1. If the deployed pair was exposed or uncertain, suspend application writers including workers. Secure a private backup and retain original keys for recovery. In ignored `.env.rotate` put the exact Render `MONGODB_URI` including database, `OLD_TMS_ENCRYPTION_KEY`, `OLD_TMS_FINGERPRINT_KEY`, `NEW_TMS_ENCRYPTION_KEY`, `NEW_TMS_FINGERPRINT_KEY`. Generate the new pair independently in a private secret manager (32 random bytes each, padded standard base64). No debug logging. Run `node --env-file=.env.rotate backend/scripts/rotate-encryption-keys.js`. If counts are all zero skip migration. Otherwise run `node --env-file=.env.rotate backend/scripts/rotate-encryption-keys.js --apply` once while stopped. On any failure keep writers stopped and reconcile; never reset storage. Install both new values in Render under the normal names without NEW_ before resuming. Rotate any potentially disclosed sandbox credentials at source too.
+2. For a single full deployment when public demo use is authorized, keep evaluator and TMS enabled, owner smoke off. Enable browser auth and TMS demo, supply the authorized demo key, session secret, demo user and hash only (omit private group), free Gemini key and `GEMINI_MODEL=gemini-3.5-flash-lite`. Allow inventory sync. Verify chat, sanitized hybrid usage and operator takeover/reply in two tabs. Official traffic stays deterministic.
+3. Privately set `EVALUATOR_TMS_API_KEY` (existing authorized separate non-demo tenant), `SMOKE_AWB` (unused synthetic open English scheduling case), `SMOKE_SLOT=morning`, `SMOKE_APPROVAL=confirm-one-reattempt` in ignored `.env.evaluator`. Reserve exclusive use. Run **once**: `node --env-file=.env.evaluator backend/scripts/evaluator-live-smoke.js`. This confirms the first non-Sunday after today IST. Require matching proposal, unchanged pre-confirmation state and one additional matching TMS timeline event via independent GET. On uncertainty reconcile by GET only; never repeat confirmation or run a second write for the same evidence.
 
 Owner only, after approval. Use existing free resources and synthetic live inputs. No new tenants, unapproved writes or quota exhaustion; stop on 429, isolation failure or leaks. Configure privately. Never share secrets, cookies, identifiers, PII, raw logs or payloads. Record only sanitized outcomes, UTC times and counts, including failures.
 
@@ -20,7 +36,7 @@ This is the smallest deployment for the organizer evaluator contract. It keeps b
 1. In Render, temporarily turn **Auto-Deploy off** so the environment update and push do not create duplicate deployments. Keep the existing free web service, Atlas namespace and public URL.
 2. From the repository root, confirm your local `main` is the intended revision and push it with your own credentials. Do not push from this AI session.
 3. In Render's environment settings, set `TMS_ENABLED` to `true`, `TMS_DEMO_ENABLED` to `false`, `EVAL_ROUTES_ENABLED` to `true`, `BROWSER_AUTH_ENABLED` to `false`, and `OWNER_SMOKE_ENABLED` to `false`. Supply `MONGODB_URI` privately (existing Atlas namespace).
-4. Supply `TMS_ENCRYPTION_KEY` and `TMS_FINGERPRINT_KEY` from the owner's private secret store as the existing valid pair for that namespace. If Render does not already carry a valid pair, use only the existing valid pair from the ignored local `.env.smoke`, and only when that namespace has no prior encrypted records; never mix old/new keys or copy the whole file. Leave `DEMO_TMS_API_KEY`, `GEMINI_API_KEY`, `BROWSER_SESSION_SECRET`, `DEMO_OPERATOR_USER`, `DEMO_OPERATOR_PASS_HASH`, `PRIVATE_OPERATOR_USER`, `PRIVATE_OPERATOR_PASS_HASH` and `PRIVATE_TENANT_ACL` unset.
+4. Use only the uncompromised namespace-specific key pair following the rotation instructions above. Leave browser, demo and Gemini credentials unset for restricted operation.
 5. Trigger **one** manual deploy of the pushed `main` revision, wait for Render Live, and record the deployed commit and elapsed deployment time. Re-enable Auto-Deploy only if you want later pushes to deploy automatically.
 
 After Live, run these unauthenticated, non-mutating probes with `curl.exe` (or equivalent); they must not contain real credentials or PII:
@@ -63,7 +79,7 @@ Rollback: stop affected processes, disable temporary flags, restore last safe co
 
 | Run | Result | Sanitized observations / decision |
 | --- | --- | --- |
-| A | PARTIAL | Restricted Stage A checks recorded above. Minimum evaluator-only deployment checklist is ready; full Run A pending public sandbox authorization. |
-| B | PENDING | |
+| A | PARTIAL | Restricted evaluator deployment verified by owner; authorized browser demo pending. |
+| B | Evaluator write verified | Separate browser-specific smoke not run. No repeat write authorized. |
 | C | PENDING | |
 | D | MEASURED (owner aggregate-only) | Deterministic-only local replay: v1 baseline 84/300 outcome/action, 58/461 fields, 35 recovery proxies; v2/v3 55/300 (18.33%), 14/461 (3.04%), 0 proxies, 126 invalidations, 441 missing, 6 wrong fields, 0 safety/privacy violations, 0 model usage. v3 matched v2; all outputs kept local; tracked public summary unchanged. |

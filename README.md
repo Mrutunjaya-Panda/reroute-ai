@@ -1,6 +1,6 @@
 # ReRoute AI
 
-Phase 5 plans and offline implementation are in progress. Mandatory owner live/deployed checks and independent verification remain pending. The optional Cloudflare scheduler is not deployed and is never a correctness dependency or artificial keep-alive.
+**27 Dec 2026:** The [deployed evaluator](https://reroute-ai-2jxn.onrender.com/) completed one confirmed sandbox reattempt with independent read-back. Browser demo and takeover are still pending deployment. [Live evidence](docs/evidence/phase5-owner.md) · [Official deterministic and separate synthetic hybrid results](docs/evidence/phase5-evaluation.md).
 
 **AI-assisted failed-delivery recovery for Indian last-mile logistics**
 

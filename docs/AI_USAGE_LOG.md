@@ -160,3 +160,10 @@ Add one entry per phase or meaningful work block using this structure:
 - Note any human corrections that changed AI-generated output materially.
 - Link to real verification evidence stored in the repository where appropriate.
 - Keep this log updated at meaningful milestones and phase boundaries.
+2026-12-27: AI provisioned one authorized isolated demo tenant, checked first-page inventory, prepared private Render settings and ran focused backend and loopback browser tests. No demo shipment mutation performed.
+
+2026-12-27 07:55 UTC: AI executed the single owner-approved evaluator reattempt. Independent GET confirmed one new scheduling event. Authorization consumed.
+
+# 2026-12-27 — Owner deployment support
+
+AI assisted with transactional key rotation, synthetic MongoDB tests and a controlled evaluator smoke client. Owner reported restricted deployment probes. Live credential migration and live write remain unverified.
