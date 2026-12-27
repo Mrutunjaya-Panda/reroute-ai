@@ -14,6 +14,9 @@ it('serializes active cap across clients, reasons and duplicate pages', () => wi
   const results = await Promise.all(events.map((ev, i) => allocate(repos[i % 2],
     { ownerHash: `u${i}`, reasonCode: ev.reason_code }, row => row.awb)));
   expect(results.filter(Boolean)).toHaveLength(5);
+  const capacity = await repos[0].capacity();
+  expect(capacity).toMatchObject({limit:5,occupied:5});
+  expect(Object.values(capacity.available).reduce((a,b)=>a+b,0)).toBe(25);
   expect(new Set(results.filter(Boolean).map(r => r.awb)).size).toBe(5);
 }));
 it('preserves old chat on denial, guards busy turns and never recycles touched rows', () => withMongo(async c => {

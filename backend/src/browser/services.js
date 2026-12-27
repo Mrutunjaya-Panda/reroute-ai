@@ -50,7 +50,10 @@ export function browserServices({ connection, tenantId, inventory, engine, read,
       messages: await bound.repo.readMessages(conversationId) };
   }
   const ops = operations({ db: connection.db, tenantId, demo: !!inventory, secret, detail, now });
-  const operator = { ...ops, detail, async metrics(query) {
+  const operator = { ...ops, detail, async health() {
+    const health = await ops.health();
+    return inventory?.capacity ? { ...health, demoCapacity: await inventory.capacity() } : health;
+  }, async metrics(query) {
     const window = dateWindow(query, now());
     if (!window) return null;
     return metrics(await ops.cohort(window), window, await meter.totals(window), prices);
@@ -87,6 +90,18 @@ export function browserServices({ connection, tenantId, inventory, engine, read,
     try {
       const { api, scope, repo } = engine(row.generation);
       const doc = await repo.load(conversationId);
+      if (addressDraft?.sameArea) {
+        if (!inventory || doc.takeover || doc.suppressed || isStopCommand(text) || doc.state.reason !== 'ADDRESS_ISSUE') {
+          addressDraft = null;
+        } else {
+          const shipment = await read({ operation: 'shipment', awb: row.awb });
+          const data = shipment?.data;
+          if (!shipment?.ok || data.awb !== row.awb || data.status !== 'NDR' || data.opted_out !== false ||
+              data.next_attempt !== null || !data.address?.city || data.address.city !== doc.state.context.city) return null;
+          addressDraft = { ...addressDraft, pin: data.address.pincode };
+          delete addressDraft.sameArea;
+        }
+      }
       const pin = addressDraft && !doc.takeover && !doc.suppressed && !isStopCommand(text)
         ? await read({ operation: 'pin', pincode: addressDraft.pin }) : null;
       await api.turn(scope, { conversationId, text, requestId, addressDraft, serviceabilityEvidence: pin?.data });

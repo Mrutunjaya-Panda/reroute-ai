@@ -29,7 +29,7 @@ export async function setup(connection, lost = false, copies = 1, clock = Date.n
       if (lost) throw Error('lost response');
     }
     const effect = posts.find(p => p.awb === row.awb);
-    const state = { ...shipment, awb: row.awb, payment_link: null };
+    const state = { ...shipment, address: { ...shipment.address, pincode: '560001' }, awb: row.awb, payment_link: null };
     if (effect?.line1 && !lost) {
       const { line1, landmark, city, pincode } = effect;
       state.address = { line1, landmark, city, pincode };

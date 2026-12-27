@@ -93,7 +93,13 @@ export async function createDemoPool(connection, tenantFor, { demoTenantId, now 
       busy: { $ne: true } }, { $set: { busy: true, touched: true } });
     const end = (row, status) => pool.updateOne({ ...key(row), busy: true }, { $set: { busy: false, status } });
     const count = reasonCode => pool.countDocuments({ tenantId, reasonCode, status: 'AVAILABLE' });
-    return { tenantId, current, materialize, claim, touch, finish, expire, begin, end, count };
+    async function capacity() {
+      const active = await pool.distinct('ownerHash', { tenantId, $or: [{ current: true }, { initializing: true }] });
+      const available = {};
+      for (const reason of reasons) available[reason] = await count(reason);
+      return { limit: poolSize, occupied: active.length, available };
+    }
+    return { tenantId, current, materialize, claim, touch, finish, expire, begin, end, count, capacity };
   }
   return { scoped };
 }

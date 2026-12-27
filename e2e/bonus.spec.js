@@ -16,7 +16,7 @@ test('PIN correction writes once only after serviceability and confirmation', as
   await expect(page.getByText('Sample PIN · UNSERVICEABLE', { exact: true })).toBeVisible();
   expect(await count()).toBe(start);
 
-  await click('Sample PIN A');
+  await click('Same area');
   await expect(page.getByText('Sample PIN · SERVICEABLE', { exact: true })).toBeVisible();
   await expect(page.getByText(/Please confirm:.*Test City 560001/)).toBeVisible();
   expect(await count()).toBe(start);

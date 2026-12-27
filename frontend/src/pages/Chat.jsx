@@ -54,7 +54,7 @@ function Conversation({row,live,send,busy,error}) {
     <Banner row={row}/><Thread row={row}/>
     <div className="composeArea">
       <details className="chat-guide"><summary>Sample PINs and status guide</summary>
-        <p>Synthetic examples: Sample PIN A is serviceable. Sample PIN B is unserviceable.</p>
+        <p>Serviceability is checked live. Same area keeps the shipment’s city and PIN and proposes Demo Unit, Example Road, near Sample Park.</p>
         <p>Confirm only if the proposed change is correct. Pending means wait. Uncertain means the result is unknown; don’t retry. Verified means the carrier recorded the change, not that delivery occurred.</p>
       </details>
       {error && <p role="alert">{error}</p>}{busy && <small role="status">Processing…</small>}
@@ -65,7 +65,7 @@ function Conversation({row,live,send,busy,error}) {
           <select aria-label="Conversation language" value={row.language} disabled={busy} onChange={e=>send(languages[e.target.value])}>
             {Object.entries(languages).filter(([code])=>!row.allowedLanguages || row.allowedLanguages.includes(code))
               .map(([code,label])=><option key={code} value={code}>{label}</option>)}</select>
-          {can('UPDATE_ADDRESS') && <>{chip('Sample PIN A','Check sample address','sample-a')}{chip('Sample PIN B','Check sample address','sample-b')}</>}
+          {can('UPDATE_ADDRESS') && <>{chip('Same area','Check sample address','same-area')}{chip('Sample PIN A','Check sample address','sample-a')}{chip('Sample PIN B','Check sample address','sample-b')}</>}
           {can('PREPAID') && chip('Explore prepaid',yes)}{can('REATTEMPT') && chip(when)}</>}
         {chip('STOP')}</div>
       <Composer send={send} disabled={busy}/></>}

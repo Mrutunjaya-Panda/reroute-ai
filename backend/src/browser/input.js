@@ -17,8 +17,9 @@ export function safeText(value) {
 
 export const browserText = z.string().trim().refine(safeText);
 export const startSchema = z.strictObject({ reasonCode: z.enum(reasons).optional(), startOver: z.boolean().optional() });
-export const messageSchema = z.strictObject({ text: browserText, addressAlias: z.enum(['sample-a', 'sample-b']).optional() });
+export const messageSchema = z.strictObject({ text: browserText, addressAlias: z.enum(['sample-a', 'sample-b','same-area']).optional() });
 export function syntheticDraft(alias) {
+  if (alias === 'same-area') return { house: 'Demo Unit', addressLine: 'Example Road', landmark: 'Sample Park', sameArea: true };
   if (!['sample-a', 'sample-b'].includes(alias)) return null;
   return { house: 'Demo Unit', addressLine: 'Example Road', landmark: 'Sample Park', pin: alias === 'sample-a' ? '560001' : '600001' };
 }
