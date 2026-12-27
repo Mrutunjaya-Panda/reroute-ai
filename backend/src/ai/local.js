@@ -70,6 +70,10 @@ const paymentClaim = words('paid|already|payment done|kar diya|भुगता�
 const refuseOrder = /^(?:i (?:refuse|do not want|don’t want|don't want) (?:this |the |my )?(?:order|delivery|parcel)|(?:mujhe )?order nahi chahiye|(?:मुझे )?ऑर्डर नहीं चाहिए|ஆர்டர் வேண்டாம்)[.!।]*$/iu;
 
 const refusalUncertain = /\?|\b(?:maybe|perhaps|might|not sure|unsure|think|thinking|decide|later|would rather|rather|prefer|should i|shall i|do i|what if)\b|(?:शायद|सोचता|सोचती|पता नहीं|बाद में|क्या मैं)|(?:ஒருவேளை|தெரியவில்லை|யோசிக்கிறேன்|பிறகு|நான் என்ன)/iu;
+// Negating delivery can be a refusal; negating a return is not.
+const conditionalRefusal = /\b(?:if|unless|provided|only|until|agar|yadi|warna|jab|toh)\b|अगर|यदि|वरना|जब|तो\s|என்றால்|விட்டால்|இல்லையெனில்|மட்டும்|ஆனால்|இல்லாட்டி/iu;
+const returnVerb = /\b(?:send|take|ship|give|bring|return|returning|refuse|decline|reject|wapas|wapis|vapas)\b|वापस|इनकार|मना|திருப்பி|திரும்ப/iu;
+const negativeQualifier = /\b(?:not|no|never|\w+n['’]?t|mat|nahi+n?|nhi|na)\b|नहीं|नही|मत|(?:^|\s)न(?:\s|$)|வேண்டா|இல்லை|கூடாது|ா(?:தே|தீ|மல்)/iu;
 const firmRefusal = new RegExp([
   String.raw`\b(?:send|take|ship|give|bring)\b[^.!?]{0,30}\bback\b`,
   String.raw`\b(?:return|returning)\b[^.!?]{0,30}\b(?:order|parcel|shipment|delivery|package|item|it|this|that)\b`,
@@ -254,7 +258,12 @@ export function interpretLocal({ text = '', reason } = {}) {
   }
   const local = intent => ({handled:true, route:'local', decision:{intent}});
   if (cancel.test(trimmed) || refuseOrder.test(trimmed)) return local('CANCEL_ORDER');
-  if (reason === 'CUSTOMER_REFUSED' && !refusalUncertain.test(trimmed) && firmRefusal.test(trimmed)) return local('CANCEL_ORDER');
+  if (reason === 'CUSTOMER_REFUSED' && firmRefusal.test(trimmed)) {
+    if (conditionalRefusal.test(trimmed) || (returnVerb.test(trimmed) && negativeQualifier.test(trimmed))) {
+      return local('REJECT_OR_CORRECT');
+    }
+    if (!refusalUncertain.test(trimmed)) return local('CANCEL_ORDER');
+  }
   if (reason === 'COD_NOT_READY' && paymentClaim.test(trimmed)) return local('REJECT_OR_CORRECT');
   const fields = scheduleFields(trimmed);
   if (negation.test(trimmed) || /^(?:n|cancel)[.!]*$/i.test(trimmed)) {
