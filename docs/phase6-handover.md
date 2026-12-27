@@ -1,4 +1,41 @@
-# Phase 6 — DeepSeek handover
+# Phase 6 — Astra handover | 27 Dec 2026
+
+**Batch 1 complete. Wait for explicit Batch 2 approval. Release blocked.** Branch `feat/accuracy-optimization`; evaluated source `1c42e69844d2e0dd40aa022700bc03c46763fbd5` at documentation tip `2d41dfc`. Keep `main` and `release-pre-accuracy` at `74bff23`. No merge, deployment, live writes, environment or credential changes.
+
+## Owner Run D — sanitized results
+
+Historical v3 → candidate, official deterministic offline replay, 300 scored, 499 turns, reference `2027-01-04T10:00:00+05:30`. Improvement established against v3; no fresh replay of the exact stable release. Supersedes the pending measurement in [the synthetic decision](evidence/phase6-decision.md).
+
+- Outcome/action (same prediction): 55 → 164/300 (18.33% → 54.67%, +36.33 pp). Fields: 14 → 278/461 (3.04% → 60.30%, +57.27 pp). Deltas from counts. Missing 441 → 160; wrong 6 → 23; invalidations 126 → 37.
+- Correct by reason: address 15 → 15/70; unreachable 23 → 69/101; refused 11 → 22/45; future 0 → 43/47; COD 6 → 15/37. English 16 → 57/94; Hinglish 12 → 35/88; Hindi 16 → 41/69; Tamil 11 → 31/49.
+- All 136 misses unresolved. Silent inputs scored 21/21: `backend/eval/replay.js` maps initialized sessions without turn events to no reply; this does not test timed reminders. `backend/eval/scorer.js` groups 91 unsupported fields under other. Preserve all denominators.
+- Zero recorded safety violations, unsafe dispatches/replies, unverified actions, model attempts or privacy bypasses. ₹0 model charges; 98 recovery proxies, no measured cost per delivered rescue. Focused consent, privacy, STOP, recovery and dispatch checks passed 58 + 19; full suite not certified. Use one worker after Windows paging failures.
+
+## Batch 2 queue — after approval only
+
+Use fresh failing synthetic tests before changes. Counts indicate exposure, not promised gains. Preserve fresh consent, suppression, idempotency and validation. Never tune on private data or holdout cases.
+
+1. **Safety blocker** (low effort, medium risk): synthetic negated and conditional returns both triggered cancellation intent in `backend/src/ai/local.js`; no unauthorized write demonstrated. Test proposal and dispatch in `backend/src/conversation/orchestrator.js`, including stale consent and the opt-out gap (14/15 correct).
+2. **Address** (medium–high effort, high risk): 55 misses, 55 lookups, zero writes/rejections. PIN 55/55, landmark 45/55, line 0/55, rejection field 0/11. Isolate `backend/src/policies/address.js` capture vs replay projection and `backend/eval/deterministicTms.js` restricted catalogue/synthetic city. Cause unresolved; do not relax validation or change evaluator.
+3. **Closure/redirect** (20 + 15 misses, medium effort/risk): trace policy vs projected outcome. Then prepaid (22, medium/medium), firm refusal (15, medium/high), scheduling (8, low–medium/medium). Include Hinglish controls throughout (53 overlapping misses).
+
+## Commands from root — historical replay outputs already exist
+
+Owner only: both commands below already ran. Agents must not run them or access inputs/gold. Preserve outputs; any newly authorized owner replay requires a new filename. Local mock TMS and disposable `rerouteTest` on `127.0.0.1:37127` only.
+
+```powershell
+node backend/scripts/replay.js --mode official-deterministic --conversations local-evaluation/run-d/inputs.jsonl --gold local-evaluation/run-d/gold.jsonl --out local-evaluation/run-d/aggregate-v3.json
+node backend/scripts/replay.js --mode official-deterministic --conversations local-evaluation/run-d/inputs.jsonl --gold local-evaluation/run-d/gold.jsonl --out local-evaluation/run-d/aggregate-p6-candidate.json
+```
+
+Synthetic regression commands:
+
+```powershell
+npm test --workspace backend -- runDConsent runDConfirmation policy-stop privacy recovery idempotency policy6 invalidation6 --maxWorkers=1
+npm test --workspace backend -- actions.test.js dispatch.test.js --maxWorkers=1
+```
+
+## Archived pre-evaluation handover — historical instructions only
 
 `feat/accuracy-optimization` starts at `main` = `release-pre-accuracy` = `74bff23`. On 27 Dec 2026 at 17:54 IST: 186 min to 21:00 submission target, deadline 23:59. Recheck time. Spend 30 min on audit, 75 on one evidenced fix, 30 on comparison. Freeze by 20:15; reserve 45 minutes for owner submission. Fall back to stable if late. Never merge or deploy without explicit approval.
 

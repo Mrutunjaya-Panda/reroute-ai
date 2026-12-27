@@ -7,9 +7,11 @@ deadline: 2026-12-27T23:59:00+05:30
 
 # ROADMAP.md — ReRoute AI
 
-> **Current Phase:** Phase 6 — Accuracy Optimization and Competitive Readiness (planned, branch only)
+> **Current Phase:** Phase 6 — Batch 1 evaluated; Batch 2 awaits approval. Branch only.
 
 ### Phase 6 — Accuracy Optimization and Competitive Readiness
+
+Owner Run D v3 → `1c42e69`: outcomes 55 → 164/300; fields 14 → 278/461. [Astra handover](../docs/phase6-handover.md) records evidence and commands. Release blocked: guard negated/conditional returns and verify opt-out first; isolate address capture vs mock/projection, then closure, redirect, prepaid, refusal and scheduling. No phase sign-off.
 
 Baseline: `release-pre-accuracy`. [6.1](phases/6/1-PLAN.md) freeze independent cases, reconcile slices and isolate actual policy failures. [6.2](phases/6/2-PLAN.md) fix a reproduced cause and compare locked cohorts; require measurable improvement, no safety or reliability regression and owner release approval. [Audit and DeepSeek handover](../docs/phase6-handover.md). Earlier phase totals remain historical.
 > **Status:** Phase 4 functional scope verified live. Phase 5 release checkpoint reached; idle timing and formal independent sign-off outstanding. [Release evidence](../docs/evidence/phase5-owner.md) supersedes historical planning counts below.
