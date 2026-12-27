@@ -1,5 +1,7 @@
 # ReRoute AI
 
+Cloudflare scheduler is disabled by default, never a correctness dependency, and should not be used for keep-alive.
+
 **Release checkpoint · 27 December 2026:** All five customer scenarios returned VERIFIED after explicit confirmation. The operator queue returned 2,000 cases, including 20 on page 100. Metrics, takeover, operator reply and automation pause passed live. A hybrid scheduling proposal coincided with one token-metered Gemini call.
 
 [Customer chat](https://reroute-ai-2jxn.onrender.com/chat) — choose a synthetic scenario and use sample addresses only. [Operations](https://reroute-ai-2jxn.onrender.com/ops) — request the demo login privately from the owner. Reuse the same browser session at capacity. The free service may take time to wake. [Live evidence](docs/evidence/phase5-owner.md) · [Results](docs/evidence/phase5-evaluation.md).
