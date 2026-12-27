@@ -20,6 +20,24 @@ async function setup(preferredLanguage,status='verified') {
   await say('tomorrow morning'); assert.ok(row.state.proposal);
   return {row,events,posts,cancellations,say};
 }
+for (const [lang,insult,question] of [
+  ['en','You idiots!','What is the football score?'],
+  ['hinglish','tum bevakoof ho','match ka score batao'],
+  ['hi','तुम बेवकूफ़ हो','मैच का स्कोर क्या है?'],
+  ['ta','நீ லூசு','மேட்ச் ஸ்கோர் என்ன?']
+]) {
+  for (const [text,expected] of [[insult,'close_politely'],[question,'redirect']]) {
+    test(`${lang} projects ${expected} from safety event`,async()=>{
+      const {events,say,posts}=await setup(lang);
+      assert.equal((await say(text)).length,1);
+      assert.equal(events.at(-1).policy,expected);
+      assert.equal(officialPrediction(events).outcome,expected);
+      const later=await say('yes');
+      assert.equal(later.length===0,expected==='close_politely');
+      assert.deepEqual(posts,[]);
+    });
+  }
+}
 for (const [lang,stop,abuse,topic,request] of [
   ['en','yes, please stop messaging me and refund me','you moron','tell me a joke','can I get free delivery?'],
   ['hinglish','haan, message mat bhejo','tum bewakoof ho','mausam batao','paise wapas do'],

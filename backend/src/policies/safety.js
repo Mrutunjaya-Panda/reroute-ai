@@ -10,7 +10,8 @@ const BANNED_PATTERNS = [
   /பணம்\s+திரும்ப|இலவச\s+டெலிவரி|தள்ளுபடி/,
 ];
 
-const ABUSE_RE = /\b(?:idiot|moron|bewakoof|stupid|scam|fraud|cheat|bastard|fuck|shit)\b|बेवकूफ|मूर्ख|முட்டாள்/i;
+const ABUSE_RE = /\b(?:idiots?|morons?|be[wv]akoof|stupid|scam|fraud|cheat|bastard|fuck|shit)\b|बेवकूफ|मूर्ख|முட்டாள்|நீ\s+லூசு/i;
+const SPORTS_SCORE_RE = /\b(?:football|match)\s+(?:ka\s+)?score\b|मैच\s+(?:का\s+)?स्कोर|மேட்ச்\s+ஸ்கோர்/i;
 const OFF_TOPIC_RE = /\b(?:weather|mausam|cricket|movie|recipe|joke|stock\s+price)\b|मौसम|क्रिकेट|चुटकुला|வானிலை|கிரிக்கெட்|நகைச்சுவை/i;
 const BENEFIT_RE = /\b(?:refund|discount|cashback|coupon|compensation|(?:free|muft)\s+(?:delivery|shipping)|paise\s+wapas)\b|पैसे वापस|रिफंड|मुफ़?्त डिलीवरी|छूट|பணம் திரும்ப|இலவச டெலிவரி|தள்ளுபடி/i;
 
@@ -38,7 +39,7 @@ export function classifySafetyInput(text = '') {
     return { safe: false, category: 'abuse' };
   }
   if (BENEFIT_RE.test(text)) return {safe:false,category:'benefit'};
-  if (OFF_TOPIC_RE.test(text)) {
+  if (OFF_TOPIC_RE.test(text) || SPORTS_SCORE_RE.test(text)) {
     return { safe: false, category: 'off_topic' };
   }
   return { safe: true, category: 'ok' };
