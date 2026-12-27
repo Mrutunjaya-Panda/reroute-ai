@@ -97,6 +97,9 @@ const firmRefusal = new RegExp([
 ].join('|'), 'iu');
 const unpaid = /\b(?:maybe|perhaps|might|later)\b|(?:शायद|बाद में)|(?:ஒருவேளை|பிறகு)/iu;
 const prepaidMention = new RegExp([
+  String.raw`\b(?:link\s+to\s+pay|pay\s+karne\s+(?:ka|ke\s+liye)\s+link)\b`,
+  String.raw`(?:भुगतान|पेमेंट)\s+(?:का\s+|के\s+लिए\s+)?लिंक`,
+  String.raw`(?:பேமெண்ட்|பேமென்ட்|கட்டண)\s+(?:லிங்க்|இணைப்பு)`,
   String.raw`\bprepaid\b`, String.raw`\bpre[- ]?paid\b`,
   String.raw`\b(?:pay|paying)\s+(?:online|through\s+(?:the\s+)?app|via\s+(?:the\s+)?app|using\s+(?:the\s+)?upi|by\s+(?:the\s+)?upi|with\s+(?:the\s+)?upi)\b`,
   String.raw`\b(?:online|app)\s+(?:payment|pay)\b`, String.raw`\bpayment\s+(?:link|via\s+app|through\s+app|in\s+advance)\b`,

@@ -156,6 +156,10 @@ describe('Phase 6 natural refusal and prepaid intents', () => {
 
   it.each([
     ['en', 'I can pay online before delivery', 'Yes, that works'],
+    ['en', 'Please send a link to pay', 'Yes, that works'],
+    ['hinglish', 'Pay karne ka link bhejo', 'Theek hai, kar do'],
+    ['hi', 'भुगतान का लिंक भेजें', 'हाँ जी'],
+    ['ta', 'பேமெண்ட் லிங்க் அனுப்புங்கள்', 'சரி'],
     ['hinglish', 'Main delivery se pehle UPI se payment kar dunga', 'Theek hai, kar do'],
     ['hi', 'मैं डिलीवरी से पहले ऐप से भुगतान कर सकता हूँ', 'हाँ जी'],
     ['ta', 'நான் டெலிவரிக்கு முன் ஆன்லைனில் பணம் செலுத்துகிறேன்', 'சரி'],
