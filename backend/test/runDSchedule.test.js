@@ -40,6 +40,25 @@ for (const reason of ['CUSTOMER_NOT_REACHABLE','FUTURE_DELIVERY_REQUESTED']) {
   });
 }
 
+test('date edits never borrow a previous date for ambiguous numeric input',async()=>{
+  const {say,row,posts}=await schedule();
+  await say('tomorrow morning');
+  await say('05/06 evening');
+  assert.deepEqual(row.state.captured,{slot:'evening'});
+  await say('yes');
+  assert.deepEqual(posts,[]);
+  await say('2027/01/06');
+  assert.deepEqual(row.state.pendingAction,{operation:'reattempt',date:'2027-01-06',slot:'evening'});
+});
+
+test('equivalent relative dates agree; a past Hindi reference cannot become tomorrow',async()=>{
+  const {say,row}=await schedule();
+  await say('tomorrow, in 1 day, morning');
+  assert.equal(row.state.pendingAction?.date,'2027-01-05');
+  await say('बीता कल शाम');
+  assert.deepEqual(row.state.captured,{slot:'evening'});
+});
+
 test('longest relative form, then independent revisions require separate consent',async()=>{
   const {say,posts}=await schedule();
   assert.equal((await say('day after tomorrow morning')).draft.date,'2027-01-06');

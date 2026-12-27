@@ -190,6 +190,8 @@ function relativeDateTokens(text) {
     });
     work = next;
   };
+  // Consume past expressions before their ambiguous short forms (kal / parso).
+  consume(/बीता\s+(?:कल|परसों)|\bbeeta\s+(?:kal|parso)\b|\bday\s+before\s+yesterday\b/giu, null);
   consume(/\b(?:day\s+after\s+tomorrow|day\s+after\s+tmrw|in\s+two\s+days|overmorrow)\b|(?<![\p{L}\p{M}])(?:parso|parson|परसों|परसो|நாளை\s*மறுநாள்|நாளைக்கு\s*மறுநாள்)(?![\p{L}\p{M}])/giu, 'day after tomorrow');
   consume(/\bin\s+(?:three|four|five|\d{1,2})\s+days?\b|\b(?:three|four|five|six|seven|\d{1,2})\s+days?\s+(?:later|after)\b|\b(?:three|four|five|six|seven|\d{1,2}|\b(?:ek|do|teen|char|panch|chhe|saat))\s+din\s+(?:baad|later|after)\b|\b(?:ek|do|teen|char|panch|chhe|saat)\s+din\s+(?:baad|later|after)\b|(?:एक|दो|तीन|चार|पांच|पाँच|छह|सात|\d{1,2})\s*दिन\s*(?:बाद|में)|(?:ஒன்று|இரண்டு|மூன்று|நான்கு|ஐந்து|ஆறு|ஏழு|\d{1,2})\s*நாட்கள(?:ில்|ுக்கு|்)\s*(?:கழித்து|பிறகு)?/giu, match => {
     const words = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, ek: 1, do: 2, teen: 3, char: 4, panch: 5, chhe: 6, saat: 7, एक: 1, दो: 2, तीन: 3, चार: 4, पांच: 5, पाँच: 5, छह: 6, सात: 7, ஒன்று: 1, இரண்டு: 2, மூன்று: 3, நான்கு: 4, ஐந்து: 5, ஆறு: 6, ஏழு: 7 };
@@ -214,8 +216,11 @@ const WEEKDAYS = [
 
 function dateTokenFor(text) {
   const values = [];
-  const iso = text.match(/\b\d{4}-\d{2}-\d{2}\b/g) ?? [];
-  values.push(...iso);
+  // An unrecognised date edit must clear the old day, even when a slot is clear.
+  for (const [raw] of text.matchAll(/\b(?:\d{4}[-/]\d{1,2}[-/]\d{1,2}|\d{1,2}[-/]\d{1,2}(?:[-/]\d{2,4})?)\b/g)) {
+    const iso = /^(\d{4})([-/])(\d{1,2})\2(\d{1,2})$/.exec(raw);
+    values.push(iso ? `${iso[1]}-${iso[3].padStart(2,'0')}-${iso[4].padStart(2,'0')}` : null);
+  }
   for (const [month, re] of MONTH_NAMES) {
     for (const match of text.matchAll(new RegExp(re.source, 'giu'))) {
       const start = match.index, end = start + match[0].length;
@@ -230,7 +235,8 @@ function dateTokenFor(text) {
   for (const [index, name, re] of WEEKDAYS) {
     if (re.test(relative.work)) values.push(`weekday:${name}`);
   }
-  const unique = new Set(values);
+  const aliases = new Map([['days:0','today'],['days:1','tomorrow'],['days:2','day after tomorrow']]);
+  const unique = new Set(values.map(value => aliases.get(value) ?? value));
   if (!unique.size) return undefined;
   if (unique.has(null) || unique.size > 1) return null;
   return unique.values().next().value;
