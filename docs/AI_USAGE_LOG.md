@@ -160,6 +160,10 @@ Add one entry per phase or meaningful work block using this structure:
 - Note any human corrections that changed AI-generated output materially.
 - Link to real verification evidence stored in the repository where appropriate.
 - Keep this log updated at meaningful milestones and phase boundaries.
+2026-12-27: AI exercised live synthetic browser proposals, correction, PIN rejection and negative access checks. Operator login owner-reported. No demo action confirmed.
+
+2026-12-27: AI checked public links in isolated Chrome contexts and tested deployed chat starts for all five reasons and four language settings. Sixth session hit capacity. No browser-resolution claim or new evaluation run.
+
 2026-12-27: AI investigated Render timeout at f8f1518. Local npm start bound in 3.86s before and 2.41s after stage timing and a 90s CLI watchdog. Health/readiness and browser sessions returned 200; disposable Mongo cleanup timed out after requests. 58 targeted tests passed. Render cause unconfirmed.
 
 2026-12-27: AI provisioned one authorized isolated demo tenant, checked first-page inventory, prepared private Render settings and ran focused backend and loopback browser tests. No demo shipment mutation performed.

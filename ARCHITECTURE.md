@@ -1,6 +1,6 @@
 # Architecture — ReRoute AI
 
-ReRoute AI is a deterministic-first, multilingual failed-delivery recovery platform for Indian last-mile logistics. This document explains the implemented boundaries as of **2026-12-26**. Current verification status remains governed by [README.md](README.md) and the evidence under `docs/evidence/`.
+ReRoute AI is a deterministic-first, multilingual failed-delivery recovery platform for Indian last-mile logistics. At `69264ec`, the production process waits for storage and demo registration before listening. A 90-second startup watchdog reports the last initialization stage. Inventory sync runs in the background. `DEMO_POOL_SIZE` bounds concurrent session owners (default five), independently of shipment count. Closing a browser does not immediately release its assignment; the default lease lasts one hour. See [live evidence](docs/evidence/phase5-owner.md).
 
 ## System context and components
 

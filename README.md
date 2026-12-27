@@ -1,12 +1,12 @@
 # ReRoute AI
 
-**27 Dec 2026:** The [deployed evaluator](https://reroute-ai-2jxn.onrender.com/) completed one confirmed sandbox reattempt with independent read-back. Browser demo and takeover are still pending deployment. [Live evidence](docs/evidence/phase5-owner.md) · [Official deterministic and separate synthetic hybrid results](docs/evidence/phase5-evaluation.md).
+**27 Dec 2026 · Live at `69264ec`.** [Customer chat](https://reroute-ai-2jxn.onrender.com/chat) — choose a synthetic scenario, use sample addresses only. [Operations](https://reroute-ai-2jxn.onrender.com/ops) — demo login provided privately to judges. Five reasons opened and four language settings worked. One evaluator booking was independently verified. Browser takeover and full browser outcomes remain unverified. At capacity, reuse the same browser session or wait for an assignment to expire. [Live evidence](docs/evidence/phase5-owner.md) · [Results](docs/evidence/phase5-evaluation.md).
 
 **AI-assisted failed-delivery recovery for Indian last-mile logistics**
 
 > **Status (2026-12-26):** Phases 1–3 are implemented and independently verified where recorded in `.gsd/`. Phase 4 (customer chat, operations console, auth/isolation, demo pool, metrics and evaluation view) passes the consolidated offline build/backend/browser gates, but verification is recorded as inline-degraded **PARTIAL** (11/12 roadmap criteria; the independent `gsd-verifier` subagent was unavailable) and the mandatory owner-only live sandbox smoke is pending and carried to Phase 5. Do not treat Phase 4 as a full PASS or as live-verified until that gate is recorded. See [Phase 4 evidence index](docs/evidence/phase4-index.md) and [owner gate](docs/evidence/phase4-owner.md).
 
-Phase 5 planning artifacts and the completed offline waves are recorded in `.gsd/phases/5/` and the repository history; final live, evaluation and independent verification evidence is still pending. See [the consolidated owner checklist](docs/evidence/phase5-owner.md) and [architecture](ARCHITECTURE.md).
+Official deterministic outcome/action: 55/300 (18.33%); fields 14/461 (3.04%). Independent synthetic hybrid: 15/16 outcomes (93.75%), 21/23 fields (91.3%). Different datasets and inference policies prevent a direct uplift claim. See [architecture](ARCHITECTURE.md).
 
 ReRoute AI pairs a mobile-first multilingual customer web chat with an authenticated operations console on one shared backend. Deterministic policies, confirmations and TMS reconciliation own every business action; a replaceable Gemini adapter may assist sanitized NLU with deterministic fallback. Built as a solo entry for **India AI Open, Round 2 — Forward Deployed Engineer Build** by **Mrutunjaya Panda**.
 
