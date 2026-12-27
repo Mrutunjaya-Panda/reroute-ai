@@ -1,39 +1,60 @@
 const PIN_PATTERN = /^\d{6}$/;
 
 const labels = {
-  house: 'house(?: (?:number|no))?|flat|ghar|मकान(?: नंबर)?|வீட்டு எண்',
-  addressLine: 'street|line ?1|address(?: line)?|gali|गली|पता|தெரு|முகவரி',
-  landmark: 'landmark|near|paas|लैंडमार्क|पास|அடையாளம்|அருகில்',
+  house: 'house(?: (?:number|no\\.?))?|flat(?: (?:number|no\\.?))?|plot(?: (?:number|no\\.?))?|door(?: (?:number|no\\.?))?|building(?: (?:number|no\\.?))?|ghar(?: (?:number|no\\.?))?|मकान(?: नंबर| नं\\.?| नम्बर)?|வீட்டு எண்|வீடு(?: எண்)?',
+  addressLine: 'street|line ?1|address(?: ?line)?(?: ?1)?|gali|गली|पता|தெரு|முகவரி',
+  landmark: 'landmark|near|behind|opposite|beside|next to|in front of|across from|close to|adjacent to|paas|ke paas|ke saamne|ke samne|ke peeche|लैंडमार्क|के पास|के सामने|के पीछे|पास|அடையாளம்|அருகில்|எதிரே|பின்னால்',
   city: 'city|shehar|शहर|நகரம்',
   pin: 'pin(?: ?code)?|पिन(?: कोड)?|பின்|அஞ்சல் குறியீடு',
 };
 const marker = new RegExp(`^(?:${Object.entries(labels).map(([k,v])=>`(?<${k}>${v})`).join('|')})(?:[.:#= -]+|$)`, 'iu');
-const splitLabel = new RegExp(`\\s+(?=(?:${[labels.landmark,labels.pin,labels.city].join('|')})(?:[.:#= -]+|$))`, 'iu');
+const splitLabel = new RegExp(`\\s+(?=(?:${[labels.landmark,labels.pin].join('|')})(?:[.:#= -]+|$))`, 'iu');
+const roadPattern = /(?<![\p{L}\p{M}])(?:road|rd|lane|ln|street|st|avenue|ave|marg|nagar|colony|enclave|residency|layout|block|sector|phase|extension|main|cross|bazaar|chowk|puram|path|gali|gully|gardens?|parkway|highway|expressway)(?![\p{L}\p{M}])|रोड|सड़क|मार्ग|गली|नगर|कॉलोनी|बाजार|மார்க்கம்|சாலை|தெரு|வீதி|நகர்|பகுதி/iu;
+
+function stripAddressPreamble(text) {
+  return text.trim()
+    .replace(/^(?:please\s+|kindly\s+)?(?:(?:can|could|would)\s+you\s+)?(?:please\s+)?(?:update|change|correct|replace|set)\s+(?:my\s+|the\s+|our\s+|mera\s+|meri\s+|मेरा\s+|मेरी\s+|என்\s+)?(?:new\s+|naya\s+|नया\s+|புதிய\s+)?(?:delivery\s+|shipping\s+)?(?:address|pata|पता|முகவரி)\s*(?:to|is|as|:|=|-)?\s*/iu, '')
+    .replace(/^(?:my\s+|mera\s+|meri\s+|मेरा\s+|मेरी\s+|என்\s+)(?:new\s+|naya\s+|नया\s+|புதிய\s+)?(?:delivery\s+|shipping\s+)?(?:address|pata|पता|முகவரி)\s*(?:है|हैं)?\s*(?:is|:|=|-)?\s*/iu, '')
+    .replace(/^(?:(?:please|kindly)\s+)?(?:deliver|send)\s+(?:it\s+|this\s+|that\s+|the\s+(?:order|parcel|shipment|package)\s+)?(?:to|at)\s+/iu, '')
+    .replace(/^(?:please\s+)?(?:address|पता|முகவரி)\s*(?:is|:|=|-)\s*/iu, '')
+    .replace(/^(?:but|actually|new|lekin|लेकिन|ஆனால்)\s*[:,]?\s*/iu, '')
+    .replace(/^(?:please\s+|kindly\s+)?(?:change|correct|update|set)\s+(?:the\s+|my\s+|this\s+)?(?=(?:flat|house|plot|door|building|ghar|address|street|line|gali|pin|pincode|landmark|city|near|मकान|पता|पिन|शहर|गली|मार्ग|வீடு|தெரு|முகவரி|பின்|நகரம்))/iu, '');
+}
 
 // Absent components survive an edit. Ambiguous or empty replacements clear the field.
 export function addressEdit(text, previous = {}) {
   const edit = {};
   const put = (key,value) => { edit[key] = key in edit ? '' : value.trim(); };
-  const input = text.replace(/^(?:but|actually|change|correct|new|lekin|लेकिन|ஆனால்)[ ,:]+/iu,'')
+  let input = stripAddressPreamble(text)
+    .replace(/([^,;\n]+?)\s+(?:ke\s+|के\s+|க்கு\s*)?(?:paas|samne|saamne|peeche|पास|सामने|पीछे|அருகில்|அருகே|எதிரே|பின்னால்)(?=\s*(?:[,;.\n]|$))/giu, (match, name) =>
+      /^(?:near|behind|opposite|beside|paas|ke\s+paas)\b/i.test(name.trim()) || name.includes('அருக') ? match : `near ${name.trim()}`)
     .replace(/\s+(?=\d{5,}\s*$)/u, (space,index,s)=>/pin(?: ?code)?|पिन|பின்|அஞ்சல்/iu.test(s) ? space : ',');
   for (let chunk of input.split(/[,;\n]+/u).flatMap(part=>part.trim().split(splitLabel))) {
     chunk = chunk.trim();
     if (!chunk) continue;
     const match = marker.exec(chunk);
     const key = match && Object.keys(match.groups).find(k=>match.groups[k]);
-    const value = match ? chunk.slice(match[0].length).replace(/^(?:is|to)\s+/i,'') : chunk;
-    if (!key && /^\d{4,}$/.test(value)) put('pin',value);
-    else if (key && !['house','addressLine'].includes(key)) put(key,value);
-    else {
-      const pair = /^(\d[\w/-]*|[a-z]-?\d[\w/-]*)(?:\s+(.+))?$/iu.exec(value);
-      if (pair && (key!=='addressLine' || pair[2])) {
-        put('house',pair[1]);
-        if (pair[2]) put('addressLine',pair[2]);
-      } else if (key) put(key,value);
-      else if (/\b(?:road|lane|street|nagar|marg|block|sector|rd)\b|सड़क|தெரு/iu.test(value)) put('addressLine',value);
-      else if (edit.addressLine && !edit.landmark) put('landmark',value);
-      else return null;
+    const value = (match ? chunk.slice(match[0].length).replace(/^(?:is|to)\s+/i,'') : chunk).trim().replace(/[.!।]+$/u, '');
+    if (!key && /^\d{4,}$/.test(value)) { put('pin',value); continue; }
+    if (key && !['house','addressLine'].includes(key)) {
+      if (key === 'pin' && /^[\d\s-]+$/.test(value)) put(key,value.replace(/\D/g,''));
+      else put(key,value);
+      continue;
     }
+    const pair = /^(\d[\w/-]*|[a-z]-?\d[\w/-]*|[A-Za-z]+\s+\d+[A-Za-z/-]*)(?:\s+(.+))?$/iu.exec(value);
+    if (pair && (key !== 'addressLine' || pair[2])) {
+      put('house',pair[1]);
+      if (pair[2]) put('addressLine',pair[2].replace(/^(?:to|is)\s+/i,''));
+      continue;
+    }
+    if (key) { put(key,value); continue; }
+    if (/^(?:india|भारत|இந்தியா)$/iu.test(value)) continue;
+    if (roadPattern.test(value)) { put('addressLine',value); continue; }
+    if ((edit.addressLine || previous.addressLine) && !edit.landmark) { put('landmark',value); continue; }
+  }
+  if (!('pin' in edit)) {
+    const pins = [...input.matchAll(/(?<!\d)(\d{6})(?!\d)/gu)];
+    if (pins.length) put('pin', pins.at(-1)[1]);
   }
   if (!Object.keys(edit).length) return null;
   if (edit.house && edit.addressLine && previous.addressLine && previous.addressLine !== edit.addressLine) {

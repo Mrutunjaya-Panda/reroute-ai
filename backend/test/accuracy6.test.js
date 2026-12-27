@@ -3,10 +3,12 @@ import { fileURLToPath } from 'node:url';
 import { runPublicDeterministic } from '../eval/replay.js';
 
 const fixture = name => fileURLToPath(new URL(`./fixtures/${name}`, import.meta.url));
+// Baseline frozen in 4bd7244: public 20/22, hybrid 4/16 & 8/23, holdout 6/14 & 1/13.
+// Candidate expectations are locked only after the aggregate after-measurement passed.
 const cohorts = [
-  { name: 'public-conversations.json', conversations: 22, turns: 37, minOutcomes: 20, fields: [0, 0] },
-  { name: 'hybrid-conversations.json', conversations: 16, turns: 34, minOutcomes: 4, fields: [8, 23] },
-  { name: 'holdout6.json', conversations: 14, turns: 27, minOutcomes: 6, fields: [1, 13] },
+  { name: 'public-conversations.json', conversations: 22, turns: 37, outcomes: 21, fields: [0, 0] },
+  { name: 'hybrid-conversations.json', conversations: 16, turns: 34, outcomes: 15, fields: [23, 23] },
+  { name: 'holdout6.json', conversations: 14, turns: 27, outcomes: 13, fields: [11, 13] },
 ];
 
 async function measure(name) {
@@ -25,7 +27,7 @@ describe('Phase 6 cohort measurement', () => {
     expect(report.totalTurns).toBe(cohort.turns);
     expect(report.unscoredConversations).toBe(0);
     expect(report.outcomeAccuracy.denominator).toBe(cohort.conversations);
-    expect(report.outcomeAccuracy.numerator).toBeGreaterThanOrEqual(cohort.minOutcomes);
+    expect(report.outcomeAccuracy.numerator).toBe(cohort.outcomes);
     expect([report.fieldAccuracy.numerator, report.fieldAccuracy.denominator]).toEqual(cohort.fields);
     expect(report.safetyViolations).toBe(0);
     expect(report.privacyGate.geminiAttemptRate).toEqual({ numerator: 0, denominator: cohort.turns, rate: 0 });

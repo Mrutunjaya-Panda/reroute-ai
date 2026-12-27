@@ -1,59 +1,245 @@
 import { languageSelection } from '../conversation/language.js';
 import { isStopCommand } from '../policies/stop.js';
 
-const affirmative = '(?:yes|y|confirm|ok|okay|haan|ha|theek hai|हाँ|हां|சரி|ஆம்)';
-// Accept a complete polite affirmation, never a prefix before an edit or condition.
-const confirmations = [
-  affirmative,
-  '(?:yes|ok|okay),? +please',
-  '(?:(?:yes|ok|okay),? +)?(?:i confirm|confirmed|(?:please )?(?:go ahead|proceed|confirm(?: it)?|do it))',
-  '(?:haan|ha|ji haan|theek hai)(?:,? +(?:ji|(?:please )?(?:confirm )?(?:kar do|karo|kar dijiye)))?',
-  '(?:हाँ|हां|जी हाँ|जी हां|ठीक है)(?:,? +(?:जी|(?:कृपया )?(?:पुष्टि|कन्फर्म|कंफर्म) (?:करें|कर दो|कर दें|कर दीजिए)))?',
-  '(?:ஆம்|ஆமாம்|சரி)(?:,? +(?:தயவு செய்து )?(?:உறுதி செய்யுங்கள்|உறுதிப்படுத்துங்கள்|செய்யுங்கள்|செய்யவும்))?',
+// Explicit, context-free agreement turns only. Conditions, edits, questions,
+// negation and stop commands are never consent.
+const agreementPieces = [
+  'that works for me', 'that works', 'works for me', 'that is fine', 'that is okay',
+  'that is good', 'that is great', 'that sounds good', 'sounds good', 'sounds fine',
+  'of course', 'go right ahead', 'go ahead', 'right ahead', 'go for it',
+  'please go ahead', 'please proceed', 'please do', 'i confirm', 'confirm it',
+  'thank you', 'thanks', 'all right', 'alright', 'absolutely', 'definitely',
+  'certainly', 'exactly', 'please', 'proceed', 'confirmed', 'confirm', 'correct',
+  'right', 'sure', 'yes', 'yeah', 'yep', 'okay', 'ok', 'fine', 'y', 'do', 'it',
+  'haan ji', 'ji haan', 'haan', 'theek hai', 'theek', 'bilkul', 'sahi hai', 'sahi',
+  'zaroor', 'chalo', 'chalega', 'kar do', 'kar dijiye', 'karo', 'kar dena', 'ji',
+  'जी हाँ', 'जी हां', 'हाँ जी', 'हां जी', 'हाँ', 'हां', 'ठीक है', 'ठीक', 'सही है',
+  'सही', 'बिल्कुल', 'ज़रूर', 'जरूर', 'कर दीजिए', 'कर दें', 'कर दो', 'करो', 'करें',
+  'पुष्टि कर दें', 'पुष्टि करें', 'पुष्टि', 'कन्फर्म कर दें', 'कन्फर्म करें', 'कन्फर्म',
+  'कंफर्म', 'कृपया', 'जी', 'हो जाएगा', 'आगे बढ़ें', 'आगे बढ़िए',
+  'உறுதி செய்யுங்கள்', 'உறுதிப்படுத்துங்கள்', 'அப்படியே செய்யுங்கள்', 'அப்படியே',
+  'செய்துவிடுங்கள்', 'செய்யுங்கள்', 'செய்யவும்', 'தயவு செய்து', 'உறுதி',
+  'நிச்சயமாக', 'கண்டிப்பாக', 'ஆமாம்', 'ஆம்', 'சரி',
 ];
-const YES_RE = new RegExp(`^(?:${confirmations.join('|')})[.!।]*$`, 'iu');
-const prefix = new RegExp(`^${affirmative}[\\s,!.-]+`, 'iu');
-export const explicitConsent = text => typeof text === 'string' && YES_RE.test(text.trim());
+const agreementStrong = new Set([
+  'yes', 'yeah', 'yep', 'y', 'ok', 'okay', 'sure', 'fine', 'alright', 'all right',
+  'right', 'correct', 'exactly', 'absolutely', 'definitely', 'certainly', 'of course',
+  'sounds good', 'sounds fine', 'that works for me', 'that works',
+  'works for me', 'that is fine', 'that is okay', 'that is good', 'that is great',
+  'that sounds good', 'go ahead', 'go right ahead', 'right ahead', 'go for it',
+  'proceed', 'do it', 'please do', 'please go ahead', 'please proceed', 'i confirm',
+  'confirm it', 'confirm', 'confirmed',
+  'haan ji', 'ji haan', 'haan', 'ha', 'theek hai', 'theek', 'bilkul', 'sahi hai', 'sahi',
+  'zaroor', 'chalo', 'chalega', 'kar do', 'kar dijiye', 'karo', 'kar dena',
+  'हाँ', 'हां', 'जी हाँ', 'जी हां', 'ठीक है', 'ठीक', 'सही है', 'सही', 'बिल्कुल',
+  'ज़रूर', 'जरूर', 'पुष्टि', 'कन्फर्म', 'कंफर्म', 'हो जाएगा',
+  'ஆம்', 'ஆமாம்', 'சரி', 'நிச்சயமாக', 'கண்டிப்பாக', 'உறுதி',
+  'உறுதி செய்யுங்கள்', 'உறுதிப்படுத்துங்கள்', 'அப்படியே செய்யுங்கள்',
+  'அப்படியே', 'செய்யுங்கள்', 'செய்யவும்', 'செய்துவிடுங்கள்',
+]);
+const agreementForbidden = /[?¿]|\b(?:if|unless|only|except|but|however|although|though|maybe|perhaps|probably|might|may|later|before|after|tomorrow|today|yesterday|morning|afternoon|evening|night|change|edit|replace|update|instead|wait|hold|cancel|return|refund|stop|unsubscribe|not|no|never|don['’]?t|dont|can['’]?t|cannot|won['’]?t)\b|(?:लेकिन|पर|अगर|यदि|सिर्फ|केवल|शायद|बाद|पहले|कल|आज|सुबह|शाम|दोपहर|रात|बदल|नहीं|मत|रुको|रुकिए|वापस|रद्द|शिकायत)|(?:ஆனால்|மட்டும்|என்றால்|பிறகு|முன்|நாளை|இன்று|காலை|மாலை|மதியம்|இரவு|மாற்று|வேண்டாம்|இல்லை|நிறுத்து|ஒருவேளை)/iu;
+const agreementRe = new RegExp(`^(?:${agreementPieces.map(piece => piece.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})(?=$|[\\s,]+)`, 'iu');
+const strongRe = new RegExp(`^(?:${[...agreementStrong].sort((a, b) => b.length - a.length).map(piece => piece.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})$`, 'iu');
+const weakAgreement = new Set(['please', 'ji', 'जी', 'कृपया', 'தயவு செய்து', 'thanks', 'thank you', 'do', 'it']);
+
+function isExplicitConsent(value) {
+  if (typeof value !== 'string') return false;
+  let rest = value.trim().replace(/[.!।]+$/u, '').trim();
+  if (!rest || agreementForbidden.test(rest)) return false;
+  let strong = false;
+  for (let guard = 0; guard < 12; guard++) {
+    rest = rest.replace(/^[\s,]+/u, '');
+    if (!rest) break;
+    const match = agreementRe.exec(rest);
+    if (!match) return false;
+    const piece = match[0].toLowerCase();
+    if (strongRe.test(match[0]) || !weakAgreement.has(piece)) strong = true;
+    rest = rest.slice(match[0].length);
+  }
+  return strong && rest === '';
+}
+export const explicitConsent = isExplicitConsent;
+const prefix = /^(?:yes|yeah|yep|y|okay|ok|sure|fine|alright|all right|haan ji|ji haan|haan|ha|theek hai|theek|bilkul|हाँ|हां|जी हाँ|जी हां|ठीक है|ठीक|बिल्कुल|ஆமாம்|ஆம்|சரி|நிச்சயமாக|கண்டிப்பாக)(?:[\s,!.\-]+|$)/iu;
 export const afterAffirmative = text => text.trim().replace(prefix,'');
+
 const words = pattern => new RegExp(`(?<![\\p{L}\\p{M}\\p{N}])(?:${pattern})(?![\\p{L}\\p{M}\\p{N}])`, 'iu');
 const negation = words("no|not|never|don't|don’t|do not|nahi[n]?|mat|नहीं|नही|मत|வேண்டாம்|இல்லை");
 const correction = words('change|correct|badlo|बदलो|बदलें|மாற்று|மாற்றவும்');
 const cancel = /^(?:please )?(?:cancel (?:my |the |this )?(?:order|delivery|it)|(?:order|ऑर्डर) (?:cancel|रद्द|कैंसिल) (?:kar do|karo|कर दो|करो|करें)|(?:ஆர்டர்|ஆர்டரை) ரத்து (?:செய்|செய்யவும்|செய்யுங்கள்|பண்ணுங்க))(?: please)?[.!।]*$/iu;
-const prepaid = words('prepaid|pay online|online payment|payment link|online pay|ऑनलाइन भुगतान|प्रीपेड|पेमेंट लिंक|ஆன்லைன்|முன்பணம்');
 const paymentClaim = words('paid|already|payment done|kar diya|भुगतान कर दिया|कर दिया|செலுத்திவிட்டேன்|ஏற்கனவே');
-const refuseOrder = /^(?:i (?:refuse|do not want|don’t want|don\x27t want) (?:this |the |my )?(?:order|delivery|parcel)|(?:mujhe )?order nahi chahiye|(?:मुझे )?ऑर्डर नहीं चाहिए|ஆர்டர் வேண்டாம்)[.!।]*$/iu;
-const OPTION_RE = /^([1-9])$/;
+const refuseOrder = /^(?:i (?:refuse|do not want|don’t want|don't want) (?:this |the |my )?(?:order|delivery|parcel)|(?:mujhe )?order nahi chahiye|(?:मुझे )?ऑर्डर नहीं चाहिए|ஆர்டர் வேண்டாம்)[.!।]*$/iu;
 
-const days = [
-  [words('day[ -]+after[ -]+tomorrow|in two days|parson?|परसों|परसो|நாளை\\s*மறுநாள்'), 'day after tomorrow'],
-  [words('yesterday|next week|sunday|बीता कल|நேற்று|ஞாயிறு|\\d+ days?'), null],
-  [words('today|aaj|आज|இன்று|இன்றைக்கு'), 'today'],
-  [words('tomorrow|tmrw|kal|कल|நாளை|நாளைக்கு'), 'tomorrow'],
-];
-const slots = [
-  [words('morning|subah|सुबह|காலை|காலையில்'), 'morning'],
-  [words('afternoon|dopahar|dupehar|दोपहर|மதியம்|மதியத்தில்'), 'afternoon'],
-  [words('evening|shaam|sham|शाम|மாலை|மாலையில்'), 'evening'],
-  [words('night|midnight|noon|raat|रात|இரவு|\\d+(:\\d+)?\\s*(am|pm)'), null],
-];
+const refusalUncertain = /\?|\b(?:maybe|perhaps|might|not sure|unsure|think|thinking|decide|later|would rather|rather|prefer|should i|shall i|do i|what if)\b|(?:शायद|सोचता|सोचती|पता नहीं|बाद में|क्या मैं)|(?:ஒருவேளை|தெரியவில்லை|யோசிக்கிறேன்|பிறகு|நான் என்ன)/iu;
+const firmRefusal = new RegExp([
+  String.raw`\b(?:send|take|ship|give|bring)\b[^.!?]{0,30}\bback\b`,
+  String.raw`\b(?:return|returning)\b[^.!?]{0,30}\b(?:order|parcel|shipment|delivery|package|item|it|this|that)\b`,
+  String.raw`\b(?:refuse|decline|reject)\b[^.!?]{0,30}\b(?:order|parcel|shipment|delivery|package|item|it|this|that)\b`,
+  String.raw`\b(?:don['’]?t|do not|dont|won['’]?t|will not|cannot|can['’]?t)\s+(?:accept|take|want|receive)\b[^.!?]{0,30}\b(?:order|parcel|shipment|delivery|package|item|it|this|that)\b`,
+  String.raw`\b(?:don['’]?t|do not|dont|won['’]?t|will not)\s+(?:want|need)\s+(?:this|that|the|my)?\s*(?:order|parcel|shipment|delivery|package|item|it)\b`,
+  String.raw`\breturn\s+to\s+sender\b`,
+  String.raw`\b(?:wapas|wapis|vapas)\s+(?:bhej\s*(?:do|dena|den|na|o|dunga)?|bhejo|bhejna|karna|kar\s*(?:do|dena|o)|do|dena|chahiye)\b`,
+  String.raw`\b(?:mujhe|hume|humein|ye|yeh|is|parcel|order|delivery|shipment|saman|saaman)?\s*(?:nahi+n?|mat)\s+(?:chahiye|chaiye|lunga|lungi|lena)\b`,
+  String.raw`\b(?:order|parcel|delivery|shipment|saman|saaman)\s+(?:nahi+n?|mat)\s+(?:chahiye|chaiye|lunga|lena)\b`,
+  String.raw`\breturn\s+(?:karna|kar\s+(?:do|dena|o|dunga)|karo)\b`,
+  String.raw`(?:वापस\s*(?:भेज\s*(?:दें|दो|दीजिए|ना|ना है)?|भेजो|भेजें|भेजिए|कर\s*(?:दो|दें|दीजिए|ना|ना है)?|दें|दीजिए|चाहिए))`,
+  String.raw`(?:ऑर्डर|पार्सल|डिलीवरी|सामान|यह|ये|इसे|मुझे|हमें)?\s*(?:नहीं|मत)\s+(?:चाहिए|लूंगा|लूँगा|लेना|स्वीकार)`,
+  String.raw`(?:स्वीकार\s+नहीं|इनकार|मना\s+करता)`,
+  String.raw`திருப்பி\s*(?:அனுப்ப(?:ுங்கள்|வும்|ு|ி)?|கொடு(?:ங்கள்)?|தா(?:ருங்கள்)?)`,
+  String.raw`திரும்ப\s*(?:அனுப்ப(?:ுங்கள்|வும்|ு|ி)?|கொடு(?:ங்கள்)?|தா(?:ருங்கள்)?)`,
+  String.raw`(?:ஆர்டர்|பார்சல்|டெலிவரி|பொருள்|இதை|இது)\s*(?:வேண்டாம்|வேண்டாங்க|வேண்டியதில்லை)`,
+  String.raw`(?:ஏற்க|ஒப்புக்கொள்ள|வாங்க)\s*(?:மாட்டேன்|மாட்டோம்)`,
+].join('|'), 'iu');
+const unpaid = /\b(?:maybe|perhaps|might|later)\b|(?:शायद|बाद में)|(?:ஒருவேளை|பிறகு)/iu;
+const prepaidMention = new RegExp([
+  String.raw`\bprepaid\b`, String.raw`\bpre[- ]?paid\b`,
+  String.raw`\b(?:pay|paying)\s+(?:online|through\s+(?:the\s+)?app|via\s+(?:the\s+)?app|using\s+(?:the\s+)?upi|by\s+(?:the\s+)?upi|with\s+(?:the\s+)?upi)\b`,
+  String.raw`\b(?:online|app)\s+(?:payment|pay)\b`, String.raw`\bpayment\s+(?:link|via\s+app|through\s+app|in\s+advance)\b`,
+  String.raw`\b(?:upi|gpay|google\s+pay|phonepe|paytm)\b`,
+  String.raw`\bpay\b[^.!?]{0,40}\bbefore\s+(?:the\s+)?delivery\b`,
+  String.raw`\b(?:delivery\s+se\s+pehle|delivery\s+se\s+pahle)\b[^.!?]{0,40}\b(?:payment|paise|pay|bhugtan)\b`,
+  String.raw`\b(?:online\s+payment|payment\s+online|advance\s+payment|prepaid\s+karna|payment\s+kar\s+(?:dunga|dena|dungi)|payment\s+karna\s+hai|pay\s+kar\s+(?:dunga|dena))\b`,
+  String.raw`(?:ऑनलाइन(?:\s*(?:भुगतान|पेमेंट))?|प्रीपेड|पेमेंट\s+लिंक|ऑनलाइन\s+भुगतान|ऐप\s+से\s+(?:भुगतान|पेमेंट|पैसे)|अग्रिम\s+भुगतान|यूपीआई|जीपे|फोनपे|पेटीएम|डिलीवरी\s+से\s+पहले[^।.!?]{0,40}(?:भुगतान|पेमेंट|पैसे|यूपीआई|ऐप))`,
+  String.raw`(?:ஆன்லைன்(?:இல்|ல்)?|ஆப்(?:\s+மூலம்)?|யுபிஐ|ஜிபே|போன்பே|பேட்மி|முன்பணம்|முன்\s+பணம்|ஆன்லைனில்|பணம்\s+செலுத்த|கட்டணம்\s+செலுத்த|டெலிவரிக்கு\s+முன்[^.!?]{0,40}(?:பணம்|செலுத்த|கட்டணம்))`,
+].join('|'), 'iu');
+const OPTION_RE = /^[1-9]$/;
 
-// Undefined means absent (keep a compatible draft); null explicitly clears it.
-function component(text, patterns, values = new Set()) {
-  for (const [pattern,value] of patterns) {
-    if (pattern.test(text)) {
-      values.add(value);
-      text = text.replace(new RegExp(pattern,'giu'),' ');
+const MONTH_NAMES = [
+  [1, ['january', 'jan', 'janvari', 'janawari', 'जनवरी', 'ஜனவரி']],
+  [2, ['february', 'feb', 'farwari', 'फरवरी', 'फ़रवरी', 'பிப்ரவரி']],
+  [3, ['march', 'mar', 'मार्च', 'மார்ச்']],
+  [4, ['april', 'apr', 'अप्रैल', 'ஏப்ரல்']],
+  [5, ['may', 'मई', 'மே']],
+  [6, ['june', 'jun', 'जून', 'ஜூன்']],
+  [7, ['july', 'jul', 'जुलाई', 'ஜூலை']],
+  [8, ['august', 'aug', 'अगस्त', 'ஆகஸ்ட்']],
+  [9, ['september', 'sept', 'sep', 'सितंबर', 'सितम्बर', 'செப்டம்பர்']],
+  [10, ['october', 'oct', 'अक्टूबर', 'अक्तूबर', 'அக்டோபர்']],
+  [11, ['november', 'nov', 'नवंबर', 'नवम्बर', 'நவம்பர்']],
+  [12, ['december', 'dec', 'दिसंबर', 'दिसम्बर', 'டிசம்பர்']],
+].map(([month, names]) => [month, new RegExp(`(?<![\\p{L}\\p{M}])(?:${names.join('|')})(?![\\p{L}\\p{M}])`, 'iu')]);
+const ENGLISH_DAY_WORDS = {
+  one: 1, first: 1, two: 2, second: 2, three: 3, third: 3, four: 4, fourth: 4, five: 5, fifth: 5,
+  six: 6, sixth: 6, seven: 7, seventh: 7, eight: 8, eighth: 8, nine: 9, ninth: 9, ten: 10, tenth: 10,
+  eleven: 11, eleventh: 11, twelve: 12, twelfth: 12, thirteen: 13, thirteenth: 13, fourteen: 14, fourteenth: 14,
+  fifteen: 15, fifteenth: 15, sixteen: 16, sixteenth: 16, seventeen: 17, seventeenth: 17, eighteen: 18, eighteenth: 18,
+  nineteen: 19, nineteenth: 19, twenty: 20, twentieth: 20, 'twenty one': 21, 'twenty first': 21,
+  'twenty two': 22, 'twenty second': 22, 'twenty three': 23, 'twenty third': 23, 'twenty four': 24, 'twenty fourth': 24,
+  'twenty five': 25, 'twenty fifth': 25, 'twenty six': 26, 'twenty sixth': 26, 'twenty seven': 27, 'twenty seventh': 27,
+  'twenty eight': 28, 'twenty eighth': 28, 'twenty nine': 29, 'twenty ninth': 29, thirty: 30, thirtieth: 30,
+  'thirty one': 31, 'thirty first': 31,
+};
+const HINDI_DAY_WORDS = {
+  'एक': 1, 'पहली': 1, 'पहला': 1, 'दो': 2, 'दूसरी': 2, 'तीन': 3, 'तीसरी': 3, 'चार': 4, 'चौथी': 4,
+  'पांच': 5, 'पाँच': 5, 'पांचवीं': 5, 'पांचवी': 5, 'छह': 6, 'छः': 6, 'छठी': 6, 'सात': 7, 'सातवीं': 7,
+  'आठ': 8, 'आठवीं': 8, 'नौ': 9, 'नौवीं': 9, 'दस': 10, 'दसवीं': 10, 'ग्यारह': 11, 'ग्यारहवीं': 11,
+  'बारह': 12, 'बारहवीं': 12, 'तेरह': 13, 'चौदह': 14, 'पंद्रह': 15, 'सोलह': 16, 'सत्रह': 17, 'अठारह': 18,
+  'उन्नीस': 19, 'बीस': 20, 'इक्कीस': 21, 'बाईस': 22, 'तेईस': 23, 'चौबीस': 24, 'पच्चीस': 25,
+  'छब्बीस': 26, 'सत्ताईस': 27, 'अट्ठाईस': 28, 'उनतीस': 29, 'तीस': 30, 'इकतीस': 31,
+};
+const TAMIL_DAY_WORDS = {
+  'ஒன்று': 1, 'முதல்': 1, 'இரண்டு': 2, 'இரண்டாம்': 2, 'மூன்று': 3, 'மூன்றாம்': 3, 'நான்கு': 4, 'நான்காம்': 4,
+  'ஐந்து': 5, 'ஐந்தாம்': 5, 'ஆறு': 6, 'ஆறாம்': 6, 'ஏழு': 7, 'ஏழாம்': 7, 'எட்டு': 8, 'எட்டாம்': 8,
+  'ஒன்பது': 9, 'ஒன்பதாம்': 9, 'பத்து': 10, 'பத்தாம்': 10, 'பதினொன்று': 11, 'பன்னிரண்டு': 12,
+  'பதின்மூன்று': 13, 'பதினான்கு': 14, 'பதினைந்து': 15, 'பதினாறு': 16, 'பதினேழு': 17, 'பதினெட்டு': 18,
+  'பத்தொன்பது': 19, 'இருபது': 20, 'இருபத்தொன்று': 21, 'இருபத்திரண்டு': 22, 'இருபத்துமூன்று': 23,
+  'இருபத்துநான்கு': 24, 'இருபத்தைந்து': 25, 'இருபத்தாறு': 26, 'இருபத்தேழு': 27, 'இருபத்தெட்டு': 28,
+  'இருபத்தொன்பது': 29, 'முப்பது': 30, 'முப்பத்தொன்று': 31,
+};
+function dayNumber(token = '') {
+  const raw = token.toLowerCase();
+  const numeric = /^(\d{1,2})(?:st|nd|rd|th)?$/i.exec(raw);
+  if (numeric) {
+    const value = Number(numeric[1]);
+    return value >= 1 && value <= 31 ? value : null;
+  }
+  const tamilStem = raw.replace(/(?:ஆம்|ஆவது|வது)$/u, '');
+  return TAMIL_DAY_WORDS[raw] ?? TAMIL_DAY_WORDS[tamilStem] ?? TAMIL_DAY_WORDS[`${raw}ஆம்`] ??
+    HINDI_DAY_WORDS[raw] ?? ENGLISH_DAY_WORDS[raw] ?? null;
+}
+const dayFillers = new Set(['on', 'the', 'of', 'ko', 'tareekh', 'tarikh', 'date', 'din', 'को', 'तारीख', 'दिन', 'தேதி', 'அன்று', 'of']);
+function dayFromSide(side, fromEnd) {
+  const tokens = side.match(/[\p{L}\p{M}\d]+/gu) ?? [];
+  const picks = fromEnd ? tokens.slice().reverse() : tokens;
+  for (const token of picks) {
+    if (dayFillers.has(token.toLowerCase())) continue;
+    return dayNumber(token);
+  }
+  return null;
+}
+function relativeDateTokens(text) {
+  let work = text;
+  const values = [];
+  const consume = (re, token) => {
+    const next = work.replace(re, match => {
+      values.push(typeof token === 'function' ? token(match) : token);
+      return ' ';
+    });
+    work = next;
+  };
+  consume(/\b(?:day\s+after\s+tomorrow|day\s+after\s+tmrw|in\s+two\s+days|overmorrow)\b|(?<![\p{L}\p{M}])(?:parso|parson|परसों|परसो|நாளை\s*மறுநாள்|நாளைக்கு\s*மறுநாள்)(?![\p{L}\p{M}])/giu, 'day after tomorrow');
+  consume(/\bin\s+(?:three|four|five|\d{1,2})\s+days?\b|\b(?:three|four|five|six|seven|\d{1,2})\s+days?\s+(?:later|after)\b|\b(?:three|four|five|six|seven|\d{1,2}|\b(?:ek|do|teen|char|panch|chhe|saat))\s+din\s+(?:baad|later|after)\b|\b(?:ek|do|teen|char|panch|chhe|saat)\s+din\s+(?:baad|later|after)\b|(?:एक|दो|तीन|चार|पांच|पाँच|छह|सात|\d{1,2})\s*दिन\s*(?:बाद|में)|(?:ஒன்று|இரண்டு|மூன்று|நான்கு|ஐந்து|ஆறு|ஏழு|\d{1,2})\s*நாட்கள(?:ில்|ுக்கு|்)\s*(?:கழித்து|பிறகு)?/giu, match => {
+    const words = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, ek: 1, do: 2, teen: 3, char: 4, panch: 5, chhe: 6, saat: 7, एक: 1, दो: 2, तीन: 3, चार: 4, पांच: 5, पाँच: 5, छह: 6, सात: 7, ஒன்று: 1, இரண்டு: 2, மூன்று: 3, நான்கு: 4, ஐந்து: 5, ஆறு: 6, ஏழு: 7 };
+    const digits = match.match(/\d{1,2}/u);
+    const n = digits ? Number(digits[0]) : words[match.match(new RegExp(Object.keys(words).join('|'), 'iu'))?.[0]?.toLowerCase()];
+    return `days:${n}`;
+  });
+  consume(/\b(?:tomorrow|tmrw|tomorow|tommorow)\b|(?<![\p{L}\p{M}])(?:kal|कल|நாளைக்கு|நாளை)(?![\p{L}\p{M}])/giu, 'tomorrow');
+  consume(/\b(?:today)\b|(?<![\p{L}\p{M}])(?:aaj|आज|இன்று|இன்றைக்கு)(?![\p{L}\p{M}])/giu, 'today');
+  consume(/\b(?:yesterday|next\s+week)\b|(?<![\p{L}\p{M}])(?:बीता\s+कल|நேற்று|ஞாயிறு|sunday)(?![\p{L}\p{M}])|\b\d+\s+days?\b/giu, null);
+  return { values, work };
+}
+const WEEKDAYS = [
+  [0, 'sunday', ['sunday', 'ravivar', 'रविवार', 'ஞாயிறு']],
+  [1, 'monday', ['monday', 'somvar', 'सोमवार', 'திங்கள்']],
+  [2, 'tuesday', ['tuesday', 'mangalvar', 'मंगलवार', 'செவ்வாய்']],
+  [3, 'wednesday', ['wednesday', 'budhvar', 'बुधवार', 'புதன்']],
+  [4, 'thursday', ['thursday', 'guruvar', 'गुरुवार', 'வியாழன்']],
+  [5, 'friday', ['friday', 'shukravar', 'शुक्रवार', 'வெள்ளி']],
+  [6, 'saturday', ['saturday', 'shanivar', 'शनिवार', 'சனி']],
+].map(([index, name, aliases]) => [index, name, new RegExp(`(?<![\\p{L}\\p{M}])(?:${aliases.join('|')})(?![\\p{L}\\p{M}])`, 'iu')]);
+
+function dateTokenFor(text) {
+  const values = [];
+  const iso = text.match(/\b\d{4}-\d{2}-\d{2}\b/g) ?? [];
+  values.push(...iso);
+  for (const [month, re] of MONTH_NAMES) {
+    for (const match of text.matchAll(new RegExp(re.source, 'giu'))) {
+      const start = match.index, end = start + match[0].length;
+      const left = text.slice(Math.max(0, start - 32), start).replace(/[\s,]+$/u, '');
+      const right = text.slice(end, Math.min(text.length, end + 32));
+      const day = dayFromSide(left, true) ?? dayFromSide(right, false);
+      if (day) values.push(`md:${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`);
     }
   }
-  return values.size > 1 ? null : values.values().next().value;
+  const relative = relativeDateTokens(text);
+  values.push(...relative.values);
+  for (const [index, name, re] of WEEKDAYS) {
+    if (re.test(relative.work)) values.push(`weekday:${name}`);
+  }
+  const unique = new Set(values);
+  if (!unique.size) return undefined;
+  if (unique.has(null) || unique.size > 1) return null;
+  return unique.values().next().value;
 }
+const MORNING_RE = /\b(?:morning|forenoon|morn|daybreak|sunrise|dawn)\b|\b(?:before|prior\s+to)\s+(?:lunch|lunchtime|noon|midday)\b|\b(?:start|beginning|early\s+part)\s+of\s+(?:the\s+)?day\b|\bday\s*start\b|\b(?:subah|savera)(?:\s+ke\s+samay)?\b|(?<![\p{L}\p{M}])(?:सुबह|सवेरा|प्रातः|तड़के|दिन\s+की\s+शुरुआत|दिन\s+के\s+शुरू\s+में|காலை(?:யில்|யின்|க்கு|க்குள்|யிலிருந்து)?|விடியற்காலை(?:யில்)?|அதிகாலை(?:யில்)?)(?![\p{L}\p{M}])|\b(?:din\s+(?:shuru|start)|subah\s+ke\s+samay)\b/iu;
+const AFTERNOON_RE = /\b(?:afternoon|post[- ]?lunch|after[- ]+lunch|mid[- ]?day|midday)\b|\bafter\s+(?:noon|lunch|lunchtime)\b|(?<![\p{L}\p{M}])(?:dopahar|dupehar|dopehar|dophar|दोपहर|मध्याह्न|दिन\s+के\s+मध्य|भोजन\s+के\s+बाद|लंच\s+के\s+बाद|மதிய(?:ம்|த்தில்|த்திற்கு|த்தின்)?|பிற்பகல்(?:இல்|ில்)?|மத்தியானம்|உணவுக்குப்\s+பிறகு)(?![\p{L}\p{M}])/iu;
+const EVENING_RE = /\b(?:evening|dusk|twilight|sundown|sunset|nightfall)\b|\bafter\s+(?:sunset|sundown)\b|(?<![\p{L}\p{M}])(?:shaam|sham|suraj\s+doobne|suraj\s+dubne|sooraj\s+doobne|(?:suraj|sooraj)\s+(?:doobne|dubne)(?:\s+ke\s+baad)?|शाम|संध्या|गोधूलि|सूरज\s+डूबने(?:\s+के\s+बाद)?|सूर्यास्त(?:\s+के\s+बाद)?|सूरज\s+ढलने(?:\s+के\s+बाद)?|दिन\s+ढलने(?:\s+के\s+बाद)?|மாலை(?:யில்|க்கு|யின்)?|அந்தி(?:யில்|க்கு|யின்)?|சூரியன்\s+மறையும்|சூரியன்\s+மறைவுக்குப்\s+பிறகு|மாலை\s+நேரம்)(?![\p{L}\p{M}])/iu;
+const INVALID_SLOT_RE = /\b(?:night|midnight|late\s+night)\b|(?<!after\s)(?<!before\s)\bnoon\b|(?<![\p{L}\p{M}])(?:raat|रात|मध्यरात्रि|இரவு(?:யில்|க்கு)?)(?![\p{L}\p{M}])/iu;
 
+function slotFor(text) {
+  const hits = new Set();
+  if (MORNING_RE.test(text)) hits.add('morning');
+  if (AFTERNOON_RE.test(text)) hits.add('afternoon');
+  if (EVENING_RE.test(text)) hits.add('evening');
+  if (INVALID_SLOT_RE.test(text)) hits.add(null);
+  if (!hits.size) return undefined;
+  return hits.size === 1 ? hits.values().next().value : null;
+}
 function scheduleFields(text) {
-  const dates = new Set(text.match(/\b\d{4}-\d{2}-\d{2}\b/g) ?? []);
-  const dateToken = component(text,days,dates);
-  const slot = component(text,slots);
+  const dateToken = dateTokenFor(text);
+  const slot = slotFor(text);
   if (dateToken === undefined && slot === undefined) return null;
-  return {dateToken,slot};
+  return { dateToken, slot };
 }
 
 export function interpretLocal({ text = '', reason } = {}) {
@@ -63,11 +249,12 @@ export function interpretLocal({ text = '', reason } = {}) {
   if (isStopCommand(afterAffirmative(trimmed))) {
     return { handled: true, route: 'local', decision: { intent: 'OPT_OUT' } };
   }
-  if (YES_RE.test(trimmed)) {
+  if (isExplicitConsent(trimmed)) {
     return { handled: true, route: 'local', decision: { intent: 'CONFIRM', confirmation: true } };
   }
   const local = intent => ({handled:true, route:'local', decision:{intent}});
   if (cancel.test(trimmed) || refuseOrder.test(trimmed)) return local('CANCEL_ORDER');
+  if (reason === 'CUSTOMER_REFUSED' && !refusalUncertain.test(trimmed) && firmRefusal.test(trimmed)) return local('CANCEL_ORDER');
   if (reason === 'COD_NOT_READY' && paymentClaim.test(trimmed)) return local('REJECT_OR_CORRECT');
   const fields = scheduleFields(trimmed);
   if (negation.test(trimmed) || /^(?:n|cancel)[.!]*$/i.test(trimmed)) {
@@ -78,7 +265,7 @@ export function interpretLocal({ text = '', reason } = {}) {
     }
     return { handled: true, route: 'local', decision: { intent: 'REJECT_OR_CORRECT', confirmation: false } };
   }
-  if (reason === 'COD_NOT_READY' && prepaid.test(trimmed)) return local('PREPAID');
+  if (reason === 'COD_NOT_READY' && !unpaid.test(trimmed) && prepaidMention.test(trimmed)) return local('PREPAID');
 
   const optMatch = OPTION_RE.exec(trimmed);
   if (optMatch) {

@@ -50,8 +50,21 @@ export function resolveReattemptDate(dateInput, now = Date.now) {
   else if (raw === 'tomorrow' || raw === 'kal') resolved = addDaysIst(today, 1);
   else if (raw === 'day after tomorrow' || raw === 'parso') resolved = addDaysIst(today, 2);
   else if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) resolved = raw;
+  else if (/^days:(\d{1,2})$/.test(raw)) resolved = addDaysIst(today, Number(raw.slice(5)));
+  else if (/^weekday:(sunday|monday|tuesday|wednesday|thursday|friday|saturday)$/.test(raw)) {
+    const names = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+    const target = names.indexOf(raw.slice(8));
+    const current = new Date(`${today}T12:00:00+05:30`).getUTCDay();
+    resolved = addDaysIst(today, (target - current + 7) % 7);
+  } else if (/^md:(\d{2})-(\d{2})$/.test(raw)) {
+    const [, month, day] = /^md:(\d{2})-(\d{2})$/.exec(raw);
+    const year = Number(today.slice(0, 4));
+    const candidate = `${year}-${month}-${day}`;
+    resolved = candidate < today ? `${year + 1}-${month}-${day}` : candidate;
+  }
 
-  if (!resolved || !Number.isFinite(Date.parse(resolved)) || new Date(resolved).toISOString().slice(0,10) !== resolved)
+  if (!resolved || !Number.isFinite(Date.parse(`${resolved}T12:00:00+05:30`)) ||
+      toIstDateString(Date.parse(`${resolved}T12:00:00+05:30`)) !== resolved)
     return { valid: false, reason: 'invalid_date_format' };
 
   const maxDate = addDaysIst(today, 3);
