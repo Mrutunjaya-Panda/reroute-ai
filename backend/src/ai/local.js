@@ -2,7 +2,16 @@ import { languageSelection } from '../conversation/language.js';
 import { isStopCommand } from '../policies/stop.js';
 
 const affirmative = '(?:yes|y|confirm|ok|okay|haan|ha|theek hai|हाँ|हां|சரி|ஆம்)';
-const YES_RE = new RegExp(`^${affirmative}[.!।]*$`, 'iu');
+// Accept a complete polite affirmation, never a prefix before an edit or condition.
+const confirmations = [
+  affirmative,
+  '(?:yes|ok|okay),? +please',
+  '(?:(?:yes|ok|okay),? +)?(?:i confirm|confirmed|(?:please )?(?:go ahead|proceed|confirm(?: it)?|do it))',
+  '(?:haan|ha|ji haan|theek hai)(?:,? +(?:ji|(?:please )?(?:confirm )?(?:kar do|karo|kar dijiye)))?',
+  '(?:हाँ|हां|जी हाँ|जी हां|ठीक है)(?:,? +(?:जी|(?:कृपया )?(?:पुष्टि|कन्फर्म|कंफर्म) (?:करें|कर दो|कर दें|कर दीजिए)))?',
+  '(?:ஆம்|ஆமாம்|சரி)(?:,? +(?:தயவு செய்து )?(?:உறுதி செய்யுங்கள்|உறுதிப்படுத்துங்கள்|செய்யுங்கள்|செய்யவும்))?',
+];
+const YES_RE = new RegExp(`^(?:${confirmations.join('|')})[.!।]*$`, 'iu');
 const prefix = new RegExp(`^${affirmative}[\\s,!.-]+`, 'iu');
 export const explicitConsent = text => typeof text === 'string' && YES_RE.test(text.trim());
 export const afterAffirmative = text => text.trim().replace(prefix,'');
