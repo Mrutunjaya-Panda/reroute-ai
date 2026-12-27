@@ -1,13 +1,17 @@
 ---
 milestone: v1.0 — India AI Open Round 2 submission
 version: 0.1.0-roadmap
-updated: 2026-12-26
+updated: 2026-12-27
 deadline: 2026-12-27T23:59:00+05:30
 ---
 
 # ROADMAP.md — ReRoute AI
 
-> **Current Phase:** Phase 5 — Reliability Hardening, Evaluation and Submission
+> **Current Phase:** Phase 6 — Accuracy Optimization and Competitive Readiness (planned, branch only)
+
+### Phase 6 — Accuracy Optimization and Competitive Readiness
+
+Baseline: `release-pre-accuracy`. [6.1](phases/6/1-PLAN.md) freeze independent cases, reconcile slices and isolate actual policy failures. [6.2](phases/6/2-PLAN.md) fix a reproduced cause and compare locked cohorts; require measurable improvement, no safety or reliability regression and owner release approval. [Audit and DeepSeek handover](../docs/phase6-handover.md). Earlier phase totals remain historical.
 > **Status:** Phase 4 functional scope verified live. Phase 5 release checkpoint reached; idle timing and formal independent sign-off outstanding. [Release evidence](../docs/evidence/phase5-owner.md) supersedes historical planning counts below.
 > **Milestone:** v1.0 — working zero-cost ReRoute AI pilot, evaluated and documented
 > **Deadline:** 27 December 2026, 11:59 PM IST

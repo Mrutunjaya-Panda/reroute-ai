@@ -1,5 +1,7 @@
 # AI Usage Log — ReRoute AI
 
+Phase 6 preparation: aggregate diagnostics, source audit and synthetic state/projection probe. No private case inspection or measured accuracy change.
+
 ## Purpose and Privacy Boundary
 
 This log records meaningful AI-assisted work on ReRoute AI, the tools used, human review and corrections. It is written for reviewers and future project sessions.
