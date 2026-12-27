@@ -1,6 +1,6 @@
 # ReRoute AI — 20-Minute Walkthrough and Rehearsal Checklist
 
-**Status:** Owner Run A rehearsal is **PENDING**. This is a script for the live demo; it does not claim deployed behavior or pass results before the owner records them. Follow the consolidated [owner verification window](evidence/phase5-owner.md) and never show private env values, cookies, tokens, logs, raw pilot records or customer PII.
+**Judge quick start:** [Five sample conversations and login instructions](../README.md#try-the-demo) · [Recorded live checks](evidence/phase5-owner.md) · [Final offline replay](evidence/phase6-rc.md). This script is for a fresh demonstration. Keep credentials, cookies, tokens, logs, raw pilot records and customer PII off screen.
 
 ## Time-boxed outline (20 minutes)
 
@@ -19,7 +19,7 @@
 2. **Address/PIN or reattempt flow.** Use a clearly synthetic scenario. Show that a PIN/address is validated for serviceability and that invalid input gets an honest rejection message rather than a guessed result. Confirm details explicitly before any write. For a safe scripted flow, show the confirmation step and the resulting verified, pending or uncertain state without claiming more than the evidence shows.
 3. **Operations console.** Open `/ops` in a second tab, sign in with judge credentials shared **out of band** by the owner, locate the case in the queue, inspect the timeline, take over the conversation and send one reply. Show that automation is suspended for human handling; return to `/chat` and confirm the reply and refreshed state appear.
 4. **Metrics and evaluation.** Open Metrics to show IST windows, denominators, recovery proxy vs verified recovery, and null cost when pricing/coverage is missing. Open Evaluation to show provenance (`OFFLINE_ENGINE_REPLAY`, public fixture scope) separately from any later owner-approved aggregate evidence.
-5. **Honest limits.** State clearly what is unavailable or pending: no real calls/SMS/payments, demo inventory is finite and replenishment is off by default, and live Run A–D results are recorded separately after owner verification.
+5. **Honest limits.** No real calls, SMS or payment collection. Demo inventory is finite and replenishment is off by default. Show STOP last: the composer disappears and further automated contact is suppressed.
 
 ## Evaluation methodology and provenance
 
@@ -42,10 +42,12 @@
 
 ## Rehearsal checklist — owner Run A
 
+The original checklist began with “Owner Run A rehearsal is **PENDING**.” See the [owner record](evidence/phase5-owner.md) for completed checks. Use these boxes for a new session.
+
 - [ ] Owner has privately configured the existing Render service and Atlas namespace; no secrets are shown on screen or shared in notes.
 - [ ] `/health`, `/ready`, `/`, `/chat` and `/ops` load on desktop and mobile width; keyboard and reduced-motion checks are noted.
 - [ ] Five reasons and four language/native-script modes behave honestly; invalid input and prohibited promises are handled safely.
 - [ ] Second-tab takeover and reply, confirmation step and verified/pending/uncertain read-back behavior are demonstrated.
 - [ ] Metrics denominators and evaluation provenance/limitations are explained without overclaiming.
 - [ ] Owner records sanitized Run A observations in `docs/evidence/phase5-owner.md`; timing stays within 20 minutes.
-- [ ] Known gaps for the session: owner Run A–D, official 300 aggregate replay, hybrid public comparison and independent verification remain **PENDING** until recorded evidence exists.
+- [ ] Before presenting, confirm the judge has the restricted demo login through an organizer-approved private channel. Mark access **PENDING** until receipt is confirmed. Use the linked evidence for the official replay, synthetic hybrid run and live checks separately.

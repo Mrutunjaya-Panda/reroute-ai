@@ -20,9 +20,14 @@ For example, a customer can say **“Kal subah”**, change the slot to **“श
 
 ## Try the demo
 
+> **First visit:** [Customer chat](https://reroute-ai-2jxn.onrender.com/chat) needs no login. Allow about a minute for the free Render service to wake after inactivity; actual startup time varies. If it is still loading, check [readiness](https://reroute-ai-2jxn.onrender.com/ready) and refresh the same tab. Demo inventory is finite.
+
 ### 01 · Customer chat
 
-Open [chat](https://reroute-ai-2jxn.onrender.com/chat) and select a sample case. Reply in **English**, **Hinglish**, **हिन्दी** or **தமிழ்**. Review the summary, correct one field, then confirm. Use synthetic details only. The free service may take a moment to wake.
+1. Select **Missed the call**. Use sample details only. Note the **Case** label to find this conversation in Operations.
+2. Choose a language and send one version of “tomorrow morning”: `Tomorrow morning` · `Kal subah` · `कल सुबह` · `நாளை காலை`. If tomorrow is Sunday, use another eligible date within the next three days.
+3. To try a correction, send `Evening` instead of confirming. Check the revised date and slot. For a read-only preview of the proposal, stop before confirmation.
+4. **Write-back:** Confirm the current summary once to request a sandbox TMS change. Check the chat status and, if signed in, the **Action timeline** in Operations. Only **Verified** means the carrier read-back matched. If the result is pending or uncertain, avoid resubmitting.
 
 <p align="center">
   <a href="docs/evidence/chat-mobile.png"><img src="docs/evidence/chat-mobile.png" width="270" alt="Mobile chat showing the customer’s request for help, a human handoff notice and STOP control" /></a>
@@ -31,7 +36,10 @@ Open [chat](https://reroute-ai-2jxn.onrender.com/chat) and select a sample case.
 
 ### 02 · Operations console
 
-Open [operations](https://reroute-ai-2jxn.onrender.com/ops) in a second tab. Demo access is shared out of band. Find the case in the queue, inspect its timeline, take over and reply. Check the automation pause in chat, then explore metrics.
+**Judge login:** Open [Operations](https://reroute-ai-2jxn.onrender.com/ops) in a second tab. Enter the isolated demo operator username and password shared out of band, then select **Sign in**. If the login is missing from your private judging materials, ask the organizer to request demo access from the submitter. No evaluator API key is needed.
+
+- **Human takeover:** Use an open case **before** confirmation. Match the Case label in the inbox, select **Take over**, and send `Checking now`. Return to chat to see the operator reply and the automation-paused notice.
+- **STOP suppression:** Try this last. Select **STOP** in chat and check that the composer disappears. This opts the case out of further automated contact. It does not undo earlier carrier changes.
 
 <p align="center">
   <a href="docs/evidence/ops-inbox.png"><img src="docs/evidence/ops-inbox.png" width="100%" alt="Operator inbox showing a refusal case, an operator reply and the shipment action timeline" /></a>
@@ -42,13 +50,13 @@ Both images are Playwright captures from the local synthetic demo. Select an ima
 
 ### Implemented capabilities
 
-| Delivery exception | What the agent does |
+| Choose a scenario | Sample input → expected behavior |
 |---|---|
-| Customer unreachable | Collects a date and slot across turns; schedules a confirmed reattempt. |
-| Address issue | Collects house, street, landmark and PIN; checks city consistency and serviceability. |
-| Future delivery | Resolves relative dates in IST; accepts today through day three, excluding Sundays. |
-| Customer refused | Clarifies ambiguous intent and requires explicit confirmation before return to origin. |
-| COD not ready | Offers prepaid conversion when eligible. A payment link does not prove payment. |
+| Missed the call | Send `Kal` then `subah` → combines the date and slot across turns for a reattempt. |
+| Address needs a check | Select **Same area** → checks the shipment PIN using a synthetic house, street and landmark. Review serviceability before confirming. |
+| Need a later delivery | `परसों शाम` → proposes the day after tomorrow in the evening if eligible. Dates use IST, today through day three, excluding Sundays. |
+| Refused the parcel | `திருப்பி அனுப்பவும்` → requests a return to origin. A firm request still needs separate confirmation. |
+| Cash not ready | `Send me a link to pay` → offers prepaid conversion if eligible. A payment link does not prove payment. |
 
 ## Evaluation
 
@@ -65,7 +73,9 @@ Both images are Playwright captures from the local synthetic demo. Select an ima
 
 The submission resolved **107 more outcomes correctly** than v3 (162 vs 55). It finished two outcomes below Batch 1 while retaining the later safeguards for negated and conditional returns. The offline TMS verified 98 recovery actions. Actual deliveries and cost per delivered rescue remain unmeasured.
 
-**Hybrid evidence is separate.** An earlier synthetic run with Gemini assistance scored 15/16 outcomes and 21/23 fields. Different cases and inference settings prevent a direct comparison. The final official run made zero model calls. [Release evidence](docs/evidence/phase6-rc.md) · [Hybrid methodology](docs/evidence/phase5-evaluation.md)
+- **[Official dataset](docs/evidence/phase6-rc.md):** Owner-run offline replay with a local TMS and zero model calls. The table above reports this cohort only.
+- **[Synthetic hybrid](docs/evidence/phase5-evaluation.md):** An earlier Gemini-assisted run scored 15/16 outcomes and 21/23 fields on independent examples. The cases and inference settings differ. The console’s Evaluation tab shows offline evidence; use the release report for the final 300-case results.
+- **[Live integration](docs/evidence/phase5-owner.md):** The owner previously demonstrated all five sandbox paths and operator takeover. These checks establish that the flows worked in those demonstrations, not an accuracy rate or a delivery count.
 
 ## Architecture
 
@@ -155,7 +165,7 @@ Persisted claims and leases protect retries. Tenant-scoped sessions and role che
 
 ## Local setup and tests
 
-Use **Node.js 22.23.1** and npm. Copy `.env.example` to `.env` locally, supply a private development MongoDB URI and configure only the integrations you need. Browser access, TMS and evaluator routes require their own configuration. [Configuration guide](docs/phase4-platform.md)
+Use **Node.js 22.23.1** and npm. Copy [`.env.example`](.env.example) to `.env` locally, supply a private development MongoDB URI and configure only the integrations you need. Browser access, TMS and evaluator routes require their own configuration. [Configuration guide](docs/phase4-platform.md)
 
 ```sh
 npm ci

@@ -1,5 +1,7 @@
 # AI Usage Log — ReRoute AI
 
+Judge guide: AI helped diagnose failed badge requests, prepare repository-local SVGs, check public pages without signing in, and align synthetic examples and evaluation labels with the implementation.
+
 Submission release: AI assisted with aggregate comparisons, README text, original SVG, Mermaid diagrams and selection of existing synthetic Playwright screenshots. The final official measurement was run by the owner with no model calls.
 
 Phase 6 candidate: AI-assisted comparison of owner-supplied aggregates, independent synthetic tests, multilingual refusal scoping, ambiguous date handling, address retention and localized prompts. Debugger delegation hit a usage limit; diagnosis continued inline. Official inputs and labels stay owner-only.
