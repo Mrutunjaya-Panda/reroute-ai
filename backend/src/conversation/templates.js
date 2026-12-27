@@ -13,6 +13,28 @@ const CATALOG = Object.freeze({
     hi: 'नमस्ते, आपका ऑर्डर डिलीवर करने के लिए पता सत्यापित करना आवश्यक है। कृपया अपना मकान नंबर, गली, लैंडमार्क और 6 अंकों का पिन कोड बताएं।',
     ta: 'வணக்கம், உங்கள் ஆர்டரை வழங்க முகவரியைச் சரிபார்க்க வேண்டும். தயவுசெய்து உங்கள் வீட்டு எண், தெரு, அடையாளம் மற்றும் 6 இலக்க அஞ்சல் குறியீட்டைப் பகிரவும்.',
   }),
+  missing_house: Object.freeze({
+    en:'What is your house or flat number?', hinglish:'Ghar ya flat ka number batayein.',
+    hi:'मकान या फ़्लैट नंबर बताएं।', ta:'வீட்டு எண் அல்லது குடியிருப்பு எண்ணைத் தெரிவிக்கவும்.',
+  }),
+  missing_address_line: Object.freeze({
+    en:'Please share the street or locality, starting with Street:', hinglish:'Gali: ke baad sadak ya area ka naam likhein.',
+    hi:'गली: के बाद सड़क या इलाके का नाम लिखें।', ta:'தெரு: எனத் தொடங்கி தெரு அல்லது பகுதியின் பெயரை எழுதவும்.',
+  }),
+  missing_landmark: Object.freeze({
+    en:'What landmark is nearby? Start with Near.', hinglish:'Paas mein kaunsa landmark hai?',
+    hi:'पास में कौन सा लैंडमार्क है?', ta:'அருகில் உள்ள அடையாளம் என்ன?',
+  }),
+  invalid_pin: Object.freeze({
+    en:'Please share one six-digit delivery PIN.', hinglish:'Delivery ke liye ek 6-digit PIN batayein.',
+    hi:'डिलीवरी के लिए एक छह अंकों का पिन बताएं।', ta:'ஒரு ஆறு இலக்க அஞ்சல் குறியீட்டைத் தெரிவிக்கவும்.',
+  }),
+  check_pin: Object.freeze({
+    en:'I could not verify this PIN. Please check and resend the six digits.',
+    hinglish:'PIN verify nahi hua. Check karke 6 digits dobara bhejein.',
+    hi:'पिन की पुष्टि नहीं हो पाई। जाँचकर छह अंक फिर भेजें।',
+    ta:'அஞ்சல் குறியீட்டைச் சரிபார்க்க முடியவில்லை. ஆறு இலக்கங்களையும் சரிபார்த்து மீண்டும் அனுப்பவும்.',
+  }),
   ask_city: Object.freeze({
     en:'Please verify the city and reply with City: followed by its name.',
     hinglish:'Shehar check karein aur City: ke baad naam likhein.',

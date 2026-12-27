@@ -39,9 +39,16 @@ export function addressEdit(text, previous = {}) {
     const key = match && Object.keys(match.groups).find(k=>match.groups[k]);
     const value = (match ? chunk.slice(match[0].length).replace(/^(?:is|to)\s+/i,'') : chunk).trim().replace(/[.!।]+$/u, '');
     if (!key && /^\d{4,}$/.test(value)) { put('pin',value); continue; }
+    if (!key && /^\d{6}\s+(?:or|ya|या|அல்லது)(?:\s|$)/iu.test(value)) { put('pin',''); continue; }
     if (key && !['house','addressLine'].includes(key)) {
       if (key === 'pin' && /^[\d\s-]+$/.test(value)) put(key,value.replace(/\D/g,''));
       else put(key,value);
+      continue;
+    }
+    // A numbered locality is not a second house number. Keep adjacent road
+    // components together, but never combine two explicitly labelled edits.
+    if (!key && /^(?:sector|block|phase|सेक्टर|ब्लॉक|பகுதி)\s+\d/iu.test(value)) {
+      edit.addressLine = edit.addressLine ? `${edit.addressLine}, ${value}` : value;
       continue;
     }
     const pair = /^(\d[\w/-]*|[a-z]-?\d[\w/-]*|[A-Za-z]+\s+\d+[A-Za-z/-]*)(?:\s+(.+))?$/iu.exec(value);
@@ -55,10 +62,9 @@ export function addressEdit(text, previous = {}) {
     if (roadPattern.test(value)) { put('addressLine',value); continue; }
     if ((edit.addressLine || previous.addressLine) && !edit.landmark) { put('landmark',value); continue; }
   }
-  if (!('pin' in edit)) {
-    const pins = [...input.matchAll(/(?<!\d)(\d{6})(?!\d)/gu)];
-    if (pins.length) put('pin', pins.at(-1)[1]);
-  }
+  const pins = new Set(input.match(/(?<!\d)\d{6}(?!\d)/gu));
+  if (pins.size > 1) edit.pin = '';
+  else if (pins.size && !('pin' in edit)) put('pin', [...pins][0]);
   if (!Object.keys(edit).length) return null;
   if (edit.house && edit.addressLine && previous.addressLine && previous.addressLine !== edit.addressLine) {
     edit.landmark ??= '';

@@ -348,9 +348,10 @@ export function createOrchestrator({
         async function askAddress(reason) {
           state = transitionState(state,STATES.CAPTURE,{trusted:true,patch:{captured}});
           await repo.saveState(conversationId,state,stateSeq);
-          const msg = reason.startsWith('city_') ? safeReply('ask_city',state.language) :
-            reason==='pin_rejected' ? safeReply('rejected_pin',state.language) :
-            safeReply('invalid_input', state.language, { reason });
+          const prompt = reason.startsWith('city_') ? 'ask_city' :
+            reason==='pin_rejected' ? 'rejected_pin' :
+            reason.startsWith('pin_') ? 'check_pin' : reason;
+          const msg = safeReply(prompt, state.language);
           await repo.appendMessage(conversationId, { role: 'assistant', text: msg, at: now() });
           return { conversationId, messages: [msg] };
         }

@@ -51,6 +51,24 @@ for (const [lang,input,street,yes] of [
   assert.deepEqual(posts.map(p=>p.addressLine),[street]);
 });
 
+test('multi-part locality stays in the line and conflicting PINs require correction',async()=>{
+  const {say,posts,events}=await session();
+  await say('Flat 21, Willow Road, Sector 8, near Blue Gate, 560001 or 400001');
+  assert.equal(events.at(-1).draft.addressLine,'Willow Road, Sector 8');
+  assert.equal(events.at(-1).draft.pin,'');
+  await say('yes');
+  assert.deepEqual(posts,[]);
+  await say('PIN 560001');
+  await say('yes');
+  assert.equal(posts[0].addressLine,'Willow Road, Sector 8');
+});
+
+test('incomplete address asks specifically for a landmark in Hindi',async()=>{
+  const {say}=await session('hi');
+  const {messages}=await say('मकान 24, कमल मार्ग, पिन 560001');
+  assert.match(messages[0],/लैंडमार्क|पहचान/);
+});
+
 test('unknown PIN preserves captured line without rejection or confirmation',async()=>{
   const {say,events,posts}=await session('en',pincode=>({pincode,valid:false,serviceable:false}));
   await say(full);
