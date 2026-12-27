@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 270" role="img" aria-labelledby="title desc">
+ <title id="title">ReRoute AI</title><desc id="desc">A delivery route detours around a failed stop to a verified outcome.</desc>
+ <defs>
+  <linearGradient id="bg" x2="1" y2="0.4"><stop stop-color="#081b34"/><stop offset="1" stop-color="#064e51"/></linearGradient>
+  <pattern id="dots" width="24" height="24" patternUnits="userSpaceOnUse"><circle cx="4" cy="4" r="1.4" fill="#93eee5" opacity=".2"/></pattern>
+ </defs>
+ <rect width="1120" height="270" rx="24" fill="url(#bg)"/>
+ <path fill="url(#dots)" d="M560 0h536q24 0 24 24v222q0 24-24 24H560z"/>
+ <g font-family="Segoe UI,Arial,sans-serif" fill="#f1fafc">
+  <text x="56" y="61" font-size="17" font-weight="bold" letter-spacing="4" fill="#75e6d3">LAST-MILE LOGISTICS  /  INDIA</text>
+  <text x="51" y="154" font-size="86" font-weight="bold" letter-spacing="-4">ReRoute <tspan fill="#5eead4">AI</tspan></text>
+  <text x="56" y="211" font-size="26">A second chance for failed deliveries.</text>
+ </g>
+ <g fill="none" stroke-linecap="round" stroke-width="7">
+  <path d="M648 192H1010" stroke="#82b5be" stroke-dasharray="3 16"/>
+  <path d="M648 192h50q36 0 36-36v-45q0-36 36-36h108q36 0 36 36v45q0 36 36 36h60" stroke="#5eead4"/>
+  <circle cx="648" cy="192" r="14" fill="#103953" stroke="#fff"/>
+  <circle cx="824" cy="192" r="22" fill="#123945" stroke="#fdbe72" stroke-width="3"/>
+  <path d="M817 185l14 14m0-14-14 14" stroke="#fdbe72" stroke-width="4"/>
+  <path d="M816 61l15 14-15 14" stroke="#fff"/>
+  <circle cx="1010" cy="192" r="33" fill="#5eead4" stroke="#165e63"/>
+  <path d="M996 192l10 10 18-21" stroke="#073845"/>
+ </g>
+</svg>
