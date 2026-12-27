@@ -21,6 +21,7 @@ async function run(...turns) {
 }
 
 it.each(["Don't return it", 'Never send it back', 'Send it back only if damaged', 'Wapas bhejna nahi',
+  'I cannot take it back', 'मुझे नहीं चाहिए लेकिन वापस मत भेजना', 'I do not want it but never return it',
   'Dont return this shipment', 'I do not want this parcel, do not send it back',
   'Parcel nahi chahiye, wapas mat bhejo', 'यह डिलीवरी नहीं चाहिए, अगर देर हो तो वापस भेज दें',
   'இந்த பார்சல் வேண்டாம், திருப்பி அனுப்ப வேண்டாம்',
@@ -34,6 +35,8 @@ it.each(["Don't return it", 'Never send it back', 'Send it back only if damaged'
 });
 
 it.each(['send it back','wapas bhej do','वापस भेज दो','திருப்பி அனுப்பவும்',
+  'I will not take this parcel', 'Mujhe nahi chahiye wapas bhej do',
+  'मुझे यह नहीं चाहिए वापस भेज दीजिए', 'எனக்கு இது வேண்டாம், திருப்பி அனுப்புங்கள்',
   'I do not want this shipment, send it back', 'Parcel nahi chahiye, wapas bhej do',
   'मुझे पार्सल नहीं चाहिए। वापस भेज दो', 'ஆர்டர் வேண்டாம், திருப்பி அனுப்பவும்'])('requires fresh consent: %s',async text=>{
   const {events,writes} = await run(text,'yes');
