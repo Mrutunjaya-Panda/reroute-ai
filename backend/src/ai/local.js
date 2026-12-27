@@ -25,10 +25,10 @@ const refuseOrder = /^(?:i (?:refuse|do not want|don’t want|don\x27t want) (?:
 const OPTION_RE = /^([1-9])$/;
 
 const days = [
-  [words('day[ -]+after[ -]+tomorrow|parson?|परसों|परसो|நாளை\\s*மறுநாள்'), 'day after tomorrow'],
+  [words('day[ -]+after[ -]+tomorrow|in two days|parson?|परसों|परसो|நாளை\\s*மறுநாள்'), 'day after tomorrow'],
   [words('yesterday|next week|sunday|बीता कल|நேற்று|ஞாயிறு|\\d+ days?'), null],
   [words('today|aaj|आज|இன்று|இன்றைக்கு'), 'today'],
-  [words('tomorrow|kal|कल|நாளை|நாளைக்கு'), 'tomorrow'],
+  [words('tomorrow|tmrw|kal|कल|நாளை|நாளைக்கு'), 'tomorrow'],
 ];
 const slots = [
   [words('morning|subah|सुबह|காலை|காலையில்'), 'morning'],

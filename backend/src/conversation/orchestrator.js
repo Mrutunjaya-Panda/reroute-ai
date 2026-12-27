@@ -232,7 +232,11 @@ export function createOrchestrator({
       const decision = nluRes.decision ?? {intent:'CLARIFY'};
       const structuredAddress = !!addressDraft;
       if (privateAddress && !addressDraft && !consent && decision.intent !== 'SWITCH_LANGUAGE') {
-        addressDraft = addressEdit(afterAffirmative(text),state.captured);
+        // Canonicalize explicit labels only at field boundaries, not inside values.
+        const addressText = afterAffirmative(text)
+          .replace(/(^|[,;\n])\s*flat +(?:no\.?|number)(?=[ :#=]|$)/giu,'$1Flat')
+          .replace(/(^|[,;\n])\s*address +line *1(?=[ :#=]|$)/giu,'$1Line1');
+        addressDraft = addressEdit(addressText,state.captured);
         serviceabilityEvidence = null;
       }
       event.intent = decision.intent;

@@ -50,6 +50,22 @@ test('longest relative form, then independent revisions require separate consent
   assert.deepEqual(posts,[{operation:'reattempt',date:'2027-01-05',slot:'evening'}]);
 });
 
+test('split relative date and abbreviated correction survive reload; conflicting dates clear',async()=>{
+  const {say,row,posts}=await schedule();
+  await say('in two days');
+  assert.deepEqual(row.state.captured,{date:'2027-01-06'});
+  await say('afternoon');
+  await say('tomorrow or in two days');
+  assert.deepEqual(row.state.captured,{slot:'afternoon'});
+  await say('yes');
+  await say('tmrw');
+  const expected={operation:'reattempt',date:'2027-01-05',slot:'afternoon'};
+  assert.deepEqual(row.state.pendingAction,expected);
+  assert.deepEqual(posts,[]);
+  await say('Yes, I confirm');
+  assert.deepEqual(posts,[expected]);
+});
+
 test('invalid and conflicting replacements clear only incompatible fields',async()=>{
   for (const [edit,remain] of [['night',{date:'2027-01-05'}],['morning or evening',{date:'2027-01-05'}],
     ['today or tomorrow',{slot:'morning'}],['2027-01-08',{slot:'morning'}],['yesterday',{slot:'morning'}]]) {

@@ -37,6 +37,35 @@ for(const [language,house,line,landmark,pin,edit,yes] of [
 });
 
 const full='12, Maple Road, near Blue Gate, 560001';
+test('explicit flat and line labels are not stored as values; edits recheck PIN',async()=>{
+  const {say,events,posts,pins}=await session();
+  for(const t of ['Flat No. 23B','Address line 1: Cedar Lane','near Elm Park','city Sample','560001','Flat No. 24B']) await say(t);
+  const expected={house:'24B',addressLine:'Cedar Lane',landmark:'Elm Park',city:'Sample'};
+  assert.deepEqual(events.at(-1).draft,{...expected,pin:'560001'});
+  assert.deepEqual(pins,['560001','560001']);
+  assert.deepEqual(posts,[]);
+  await say('I confirm');
+  assert.deepEqual(posts,[{action:'UPDATE_ADDRESS',...expected,pincode:'560001'}]);
+});
+
+test('independent split corrections reach synthetic TMS verification',{timeout:30000},async()=>{
+  mkdirSync('.local-verification',{recursive:true});
+  const dir=mkdtempSync('.local-verification/synthetic-split-');
+  try {
+    const conversationsPath=join(dir,'input.jsonl'),goldPath=join(dir,'expected.jsonl');
+    const cases=[{id:'alpha',language:'en',reasonCode:'ADDRESS_ISSUE',turns:[
+      'Flat No. 42','Address line 1: Willow Road','near Red Arch','560001','Flat No. 43','Yes, please go ahead']},
+      {id:'beta',language:'en',reasonCode:'FUTURE_DELIVERY_REQUESTED',turns:['in two days','evening','tmrw','I confirm']}];
+    const expected=[{id:'alpha',gold:{outcome:'address_update',fields:{pincode:'560001',line1:'43, Willow Road',landmark:'Red Arch'}}},
+      {id:'beta',gold:{outcome:'reattempt',fields:{day_offset:1,slot:'evening'}}}];
+    for(const [path,rows] of [[conversationsPath,cases],[goldPath,expected]]) writeFileSync(path,rows.map(r=>JSON.stringify(r)).join('\n'));
+    const {checks,json}=await runOfficialDeterministic({conversationsPath,goldPath,inspect:true});
+    assert.equal(checks.addressWrites,1);assert.equal(checks.otherWrites,1);
+    assert.equal(json.officialDeterministic.safetyViolations,0);
+    assert.equal(json.officialDeterministic.outcomeAccuracy.numerator,2);
+    assert.equal(json.officialDeterministic.fieldAccuracy.numerator,5);
+  } finally {rmSync(dir,{recursive:true,force:true});}
+});
 test('PIN alone is checked but cannot borrow shipment details',async()=>{
   const {say,posts,pins,events}=await session();
   await say('999999');await say('560001');await say('yes');
