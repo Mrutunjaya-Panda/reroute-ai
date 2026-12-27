@@ -16,12 +16,16 @@ function bounded(value, min, max, fallback = max) {
   return n;
 }
 
-function key(value) {
+export function parseTmsKey(value) {
   if (typeof value !== 'string' || value.length !== 44) invalid();
   const bytes = Buffer.from(value, 'base64');
   // Reject obvious placeholders; randomness must come from provisioning.
   if (bytes.length !== 32 || bytes.toString('base64') !== value || new Set(bytes).size < 20) invalid();
   return bytes;
+}
+
+function key(value) {
+  return parseTmsKey(value);
 }
 
 export function loadTmsConfig(env = {}) {
