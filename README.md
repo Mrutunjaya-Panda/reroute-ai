@@ -4,11 +4,11 @@
 
 [**Live application ↗**](https://reroute-ai-2jxn.onrender.com) · [**Customer chat**](https://reroute-ai-2jxn.onrender.com/chat) · [**Operations console**](https://reroute-ai-2jxn.onrender.com/ops)
 
-![Node](https://img.shields.io/badge/Node.js-22-23744a?logo=nodedotjs&logoColor=white) ![React](https://img.shields.io/badge/React-19-123757?logo=react) ![Render](https://img.shields.io/badge/Render-web_service-503aa8?logo=render) ![Languages](https://img.shields.io/badge/languages-4-087f82) ![Regression](https://img.shields.io/badge/backend_tests-671_passed-127355)
+![Node.js 22 and React 19](docs/evidence/stack.svg) ![Render web service and four languages](docs/evidence/platform.svg) [![671 backend tests passed](docs/evidence/regression.svg)](docs/evidence/phase6-rc.md)
 
 **India AI Open · Round 2 · Forward Deployed Engineer Build**<br/>Solo submission by **Mrutunjaya Panda**
 
-[Demo](#try-the-demo) · [Results](#evaluation) · [Architecture](#architecture) · [Requirements](#requirements-coverage) · [Setup](#local-setup-and-tests)
+[Demo](#try-the-demo) · [Scenarios](#implemented-capabilities) · [Results](#evaluation) · [Architecture](#architecture) · [Requirements](#requirements-coverage) · [Setup](#local-setup-and-tests) · [API](#evaluator-api)
 
 </div>
 
@@ -20,16 +20,25 @@ For example, a customer can say **“Kal subah”**, change the slot to **“श
 
 ## Try the demo
 
-**Customer ·** Open [chat](https://reroute-ai-2jxn.onrender.com/chat), select a sample case and reply in **English**, **Hinglish**, **हिन्दी** or **தமிழ்**. Use synthetic details only. Review the summary, correct one field, then confirm. The free service may take a moment to wake.
+### 01 · Customer chat
 
-**Operator ·** Open [operations](https://reroute-ai-2jxn.onrender.com/ops) in a second tab. Demo access is shared out of band. Find the case in the queue, inspect its timeline, take over and reply. Check the automation pause in chat, then explore metrics. [Full demo script →](docs/walkthrough.md)
+Open [chat](https://reroute-ai-2jxn.onrender.com/chat) and select a sample case. Reply in **English**, **Hinglish**, **हिन्दी** or **தமிழ்**. Review the summary, correct one field, then confirm. Use synthetic details only. The free service may take a moment to wake.
 
 <p align="center">
-  <img src="docs/evidence/chat-mobile.png" width="19%" alt="Mobile chat with automation paused after handoff" />
-  <img src="docs/evidence/ops-inbox.png" width="78%" alt="Operator inbox with a synthetic refusal case, human reply and action timeline" />
+  <a href="docs/evidence/chat-mobile.png"><img src="docs/evidence/chat-mobile.png" width="270" alt="Mobile chat showing the customer’s request for help, a human handoff notice and STOP control" /></a>
+  <br/><sub>Customer view · The handoff notice tells the customer that automation has paused.</sub>
 </p>
 
-*Actual Playwright captures from the local synthetic demo: mobile handoff and desktop operator inbox.*
+### 02 · Operations console
+
+Open [operations](https://reroute-ai-2jxn.onrender.com/ops) in a second tab. Demo access is shared out of band. Find the case in the queue, inspect its timeline, take over and reply. Check the automation pause in chat, then explore metrics.
+
+<p align="center">
+  <a href="docs/evidence/ops-inbox.png"><img src="docs/evidence/ops-inbox.png" width="100%" alt="Operator inbox showing a refusal case, an operator reply and the shipment action timeline" /></a>
+  <br/><sub>Operator view · Queue on the left, conversation in the center, next action and timeline on the right.</sub>
+</p>
+
+Both images are Playwright captures from the local synthetic demo. Select an image for full resolution. [Full demo script →](docs/walkthrough.md)
 
 ### Implemented capabilities
 
@@ -45,12 +54,14 @@ For example, a customer can say **“Kal subah”**, change the slot to **“श
 
 **Official deterministic replay · 300 conversations · 499 turns · 461 scored fields**
 
-| Revision | Outcome / action | Fields | Recovery proxies | Recorded safety violations |
-|---|---:|---:|---:|---:|
-| Historical v3 | 18.33% | 3.04% | 0 | 0 |
-| Batch 1 | 54.67% | 60.30% | 98 | 0 |
-| Batch 2 | 52.33% | 60.30% | 98 | 0 |
-| **Submission** | **54.00%** | **59.87%** | **98** | **0** |
+| Revision | Outcome / action | Fields | Recovery proxies |
+|:---|---:|---:|---:|
+| Historical v3 | 18.33% | 3.04% | 0 |
+| Batch 1 | 54.67% | 60.30% | 98 |
+| Batch 2 | 52.33% | 60.30% | 98 |
+| **Submission** | **54.00%** | **59.87%** | **98** |
+
+**Zero recorded safety violations** in each of the four runs. The submission scored **162/300 outcomes** and **276/461 fields**.
 
 The submission resolved **107 more outcomes correctly** than v3 (162 vs 55). It finished two outcomes below Batch 1 while retaining the later safeguards for negated and conditional returns. The offline TMS verified 98 recovery actions. Actual deliveries and cost per delivered rescue remain unmeasured.
 
@@ -60,12 +71,15 @@ The submission resolved **107 more outcomes correctly** than v3 (162 vs 55). It 
 
 ```mermaid
 flowchart TD
-  A[Customer chat] & B[Operator console] & C[Evaluator API] --> D[Express · tenant boundary]
+  A[Customer chat] --> D[Express · tenant boundary]
+  B[Operator console] --> D
+  C[Evaluator API] --> D
   D --> E[Conversation orchestrator]
   E --> F[Local interpretation]
-  F -->|Unresolved and safe| G[Privacy gate → Gemini]
-  F --> H[Policy and confirmation]
-  G -->|Structured proposal| H
+  F -->|Needs help| G[Privacy gate]
+  G -->|Sanitized text| L[Gemini]
+  F -->|Local proposal| H[Policy and confirmation]
+  L -->|Model proposal| H
   H --> I[Durable jobs and TMS adapter]
   I <--> J[Carrier TMS]
   E <--> K[(MongoDB · state and timeline)]
@@ -76,7 +90,7 @@ flowchart TD
   classDef data fill:#fef3c7,stroke:#d97706,color:#78350f
   class A,B,C ui
   class D,E,F,H core
-  class G model
+  class G,L model
   class I,J,K data
 ```
 
@@ -85,17 +99,23 @@ Local interpretation runs first. Gemini can assist on eligible sanitized text; p
 ### Conversation lifecycle
 
 ```mermaid
-stateDiagram-v2
-    [*] --> Capture
-    Capture --> Capture: Missing or ambiguous detail
-    Capture --> Review: Valid proposal
-    Review --> Capture: Correction invalidates proposal
-    Review --> Dispatch: Explicit consent
-    Capture --> Human: Takeover or escalation
-    Review --> Human: Takeover
-    Capture --> Suppressed: STOP
-    Review --> Suppressed: STOP
-    Dispatch --> Reconcile
+flowchart TD
+    C[Capture details] -->|Ambiguous| Q[Ask for clarification]
+    Q --> C
+    C -->|Valid proposal| R[Review summary]
+    R -->|Correction| C
+    C -->|Takeover or escalation| H[Human support]
+    R -->|Takeover| H
+    C -->|STOP| S[Suppress contact]
+    R -->|STOP| S
+    R -->|Explicit consent| D[Dispatch action]
+    D --> V[Reconcile with TMS]
+    classDef input fill:#dff6ff,stroke:#0284c7,color:#082f49
+    classDef action fill:#ccfbf1,stroke:#0d9488,color:#134e4a
+    classDef pause fill:#fef3c7,stroke:#d97706,color:#78350f
+    class C,Q,R input
+    class D,V action
+    class S,H pause
 ```
 
 ### TMS write-back
@@ -105,14 +125,15 @@ sequenceDiagram
     participant A as Agent
     participant W as Action ledger
     participant T as TMS
-    A->>W: Claim confirmed operation by idempotency key
-    W->>T: Submit change
+    A->>W: Claim by idempotency key
+    W->>T: Submit confirmed change
     W->>T: Read shipment state
-    alt Expected change found
-        W-->>A: Verified · record timeline
-    else Incomplete or conflicting evidence
+    T-->>W: Current shipment state
+    alt Matches request
+        W-->>A: Verified · update timeline
+    else Missing or conflicting evidence
         W-->>A: Pending, uncertain or failed
-        Note over W,T: Reconcile before repeating a write
+        Note over W,T: Reconcile before retrying
     end
 ```
 

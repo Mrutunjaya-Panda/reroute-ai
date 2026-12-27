@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="184" height="28" viewBox="0 0 184 28" role="img" aria-label="Node.js 22 and React 19">
+  <g font-family="Arial,sans-serif" font-size="12" font-weight="bold" fill="#fff">
+    <rect width="91" height="28" rx="7" fill="#145837"/>
+    <path d="M15 7l6 3.5v7L15 21l-6-3.5v-7z" fill="none" stroke="#a7f3d0" stroke-width="2"/>
+    <text x="28" y="18">Node.js 22</text>
+    <rect x="96" width="88" height="28" rx="7" fill="#103957"/>
+    <g fill="none" stroke="#7dd3fc" stroke-width="1.2">
+      <ellipse cx="111" cy="14" rx="8" ry="3"/>
+      <ellipse cx="111" cy="14" rx="8" ry="3" transform="rotate(60 111 14)"/>
+      <ellipse cx="111" cy="14" rx="8" ry="3" transform="rotate(-60 111 14)"/>
+    </g>
+    <text x="124" y="18">React 19</text>
+  </g>
+</svg>

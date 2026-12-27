@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="193" height="28" viewBox="0 0 193 28" role="img" aria-label="Render web service and four languages">
+  <g font-family="Arial,sans-serif" font-size="12" font-weight="bold" fill="#fff">
+    <rect width="81" height="28" rx="7" fill="#503a92"/>
+    <path d="M9 19h12m-6-3V7m-4 4 4-4 4 4" stroke="#ddd6fe" stroke-width="2" fill="none" stroke-linecap="round"/>
+    <text x="28" y="18">Render</text>
+    <rect x="86" width="107" height="28" rx="7" fill="#0f535e"/>
+    <g fill="none" stroke="#99f6e4" stroke-width="1.2">
+      <circle cx="101" cy="14" r="7"/><ellipse cx="101" cy="14" rx="3" ry="7"/><path d="M94 14h14"/>
+    </g>
+    <text x="114" y="18">4 languages</text>
+  </g>
+</svg>
