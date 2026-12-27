@@ -73,7 +73,9 @@ const refusalUncertain = /\?|\b(?:maybe|perhaps|might|not sure|unsure|think|thin
 // Negating delivery can be a refusal; negating a return is not.
 const conditionalRefusal = /\b(?:if|unless|provided|only|until|agar|yadi|warna|jab|toh)\b|अगर|यदि|वरना|जब|तो\s|என்றால்|விட்டால்|இல்லையெனில்|மட்டும்|ஆனால்|இல்லாட்டி/iu;
 const returnVerb = /\b(?:send|take|ship|give|bring|return|returning|refuse|decline|reject|wapas|wapis|vapas)\b|वापस|इनकार|मना|திருப்பி|திரும்ப/iu;
-const negativeQualifier = /\b(?:not|no|never|\w+n['’]?t|mat|nahi+n?|nhi|na)\b|नहीं|नही|मत|(?:^|\s)न(?:\s|$)|வேண்டா|இல்லை|கூடாது|ா(?:தே|தீ|மல்)/iu;
+const negativeQualifier = /\b(?:not|no|never|\w+n['’]t|(?:do|does|did|wo|would|ca|could|should|must|is|are|was|were|has|have|had|ai)nt|mat|nahi+n?|nhi|na)\b|नहीं|नही|मत|(?:^|\s)न(?:\s|$)|வேண்டா|இல்லை|கூடாது|ா(?:தே|தீ|மல்)/iu;
+// Only remove an explicit unwanted-item clause; keep every qualifier on the return.
+const unwantedItemPrefix = /^(?:i (?:do not|don['’]?t) want (?:this |the |my )?(?:order|parcel|shipment|package|delivery)|(?:mujhe )?(?:yeh? )?(?:order|parcel|delivery) nahi+n? chahiye|(?:मुझे )?(?:यह |ये )?(?:ऑर्डर|पार्सल|डिलीवरी) नहीं चाहिए|(?:இந்த )?(?:பார்சல்|ஆர்டர்) வேண்டாம்)\s*[,;.!।]\s*/iu;
 const firmRefusal = new RegExp([
   String.raw`\b(?:send|take|ship|give|bring)\b[^.!?]{0,30}\bback\b`,
   String.raw`\b(?:return|returning)\b[^.!?]{0,30}\b(?:order|parcel|shipment|delivery|package|item|it|this|that)\b`,
@@ -259,7 +261,8 @@ export function interpretLocal({ text = '', reason } = {}) {
   const local = intent => ({handled:true, route:'local', decision:{intent}});
   if (cancel.test(trimmed) || refuseOrder.test(trimmed)) return local('CANCEL_ORDER');
   if (reason === 'CUSTOMER_REFUSED' && firmRefusal.test(trimmed)) {
-    if (conditionalRefusal.test(trimmed) || (returnVerb.test(trimmed) && negativeQualifier.test(trimmed))) {
+    const remainder = trimmed.replace(unwantedItemPrefix, '');
+    if (conditionalRefusal.test(trimmed) || (returnVerb.test(trimmed) && negativeQualifier.test(remainder))) {
       return local('REJECT_OR_CORRECT');
     }
     if (!refusalUncertain.test(trimmed)) return local('CANCEL_ORDER');

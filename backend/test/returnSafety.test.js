@@ -21,6 +21,9 @@ async function run(...turns) {
 }
 
 it.each(["Don't return it", 'Never send it back', 'Send it back only if damaged', 'Wapas bhejna nahi',
+  'Dont return this shipment', 'I do not want this parcel, do not send it back',
+  'Parcel nahi chahiye, wapas mat bhejo', 'यह डिलीवरी नहीं चाहिए, अगर देर हो तो वापस भेज दें',
+  'இந்த பார்சல் வேண்டாம், திருப்பி அனுப்ப வேண்டாம்',
   'Agar late ho to wapas bhej do', 'वापस भेजना नहीं', 'अगर देर हो तो वापस भेज दो',
   'திருப்பி அனுப்ப வேண்டாம்', 'தாமதம் என்றால் திருப்பி அனுப்பவும்'])('withdraws without reproposing: %s', async text=>{
   const {events,writes} = await run('return it',text,'yes');
@@ -30,7 +33,9 @@ it.each(["Don't return it", 'Never send it back', 'Send it back only if damaged'
   expect(writes).toEqual([]);
 });
 
-it.each(['send it back','wapas bhej do','वापस भेज दो','திருப்பி அனுப்பவும்'])('requires fresh consent: %s',async text=>{
+it.each(['send it back','wapas bhej do','वापस भेज दो','திருப்பி அனுப்பவும்',
+  'I do not want this shipment, send it back', 'Parcel nahi chahiye, wapas bhej do',
+  'मुझे पार्सल नहीं चाहिए। वापस भेज दो', 'ஆர்டர் வேண்டாம், திருப்பி அனுப்பவும்'])('requires fresh consent: %s',async text=>{
   const {events,writes} = await run(text,'yes');
   expect(events[1].approved).toBe(events[0].proposed.revision);
   expect(writes).toEqual(['rto']);
