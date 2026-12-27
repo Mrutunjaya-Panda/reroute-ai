@@ -29,7 +29,7 @@ import { createOrchestrator } from './conversation/orchestrator.js';
 // Composition inputs are trusted server dependencies, never request options.
 export async function createRuntime({ config, connection = mongoose.connection, logger, fetchImpl,
   authenticate = req => req.browserPrincipal, eligible = () => true, bootstrapDemo = false, intervalMs = 5000,
-  now = Date.now, autoDrain = true, gemini = { enabled: false }, browser = {},
+  now = Date.now, autoDrain = true, gemini = { enabled: false }, browser = {}, onStage = () => {},
   conversation: conversationConfig = { reminderDelayMs: 600000, handoffDelayMs: 600000 },
   evalTurnBudgetMs = 25000, offlineDeterministic = false, replayMeter, clientFactory, observeTurn }) {
   const smoke = browser.smoke;
@@ -58,7 +58,9 @@ export async function createRuntime({ config, connection = mongoose.connection, 
   const adapter = createTmsAdapter(connection, config, { fetchImpl, config, now, authorizeWrite: service.authorizeWrite });
   const registration = await createRegistration(connection, { adapter, tenantFor, DEMO_TMS_API_KEY: config.demoApiKey });
   const syncFor = await createSync({ ...common, jobs, registration });
+  if (bootstrapDemo) onStage('demo_registration');
   const demo = bootstrapDemo ? await registration.demo() : null;
+  onStage('conversation_storage');
   const pool = demo && browser.enabled && await createDemoPool(connection, tenantFor, { ...browser, demoTenantId: demo.tenantId, now });
   const rateLimit = pool && await createLimits(connection, { ...browser, now });
   const boundary = createScopeBoundary({ authenticate, demoTenantId: demo?.tenantId ?? 'disabled' });
@@ -66,6 +68,7 @@ export async function createRuntime({ config, connection = mongoose.connection, 
   const convStore = await createConversationStore(connection, convCrypto, tenantFor, { now });
   await connection.db.collection('modelUsage').createIndex({ tenantId: 1, at: 1 });
   const metering = new AsyncLocalStorage();
+  onStage('gemini_adapter');
   const geminiAdapter = createGeminiAdapter({ config: gemini, now, clientFactory(options) {
     const client = clientFactory ? clientFactory(options) : new GoogleGenAI(options);
     return { models: { async generateContent(args) {

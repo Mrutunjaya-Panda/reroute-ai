@@ -160,6 +160,8 @@ Add one entry per phase or meaningful work block using this structure:
 - Note any human corrections that changed AI-generated output materially.
 - Link to real verification evidence stored in the repository where appropriate.
 - Keep this log updated at meaningful milestones and phase boundaries.
+2026-12-27: AI investigated Render timeout at f8f1518. Local npm start bound in 3.86s before and 2.41s after stage timing and a 90s CLI watchdog. Health/readiness and browser sessions returned 200; disposable Mongo cleanup timed out after requests. 58 targeted tests passed. Render cause unconfirmed.
+
 2026-12-27: AI provisioned one authorized isolated demo tenant, checked first-page inventory, prepared private Render settings and ran focused backend and loopback browser tests. No demo shipment mutation performed.
 
 2026-12-27 07:55 UTC: AI executed the single owner-approved evaluator reattempt. Independent GET confirmed one new scheduling event. Authorization consumed.
