@@ -1,5 +1,7 @@
 # AI Usage Log — ReRoute AI
 
+Phase 6 candidate: AI-assisted comparison of owner-supplied aggregates, independent synthetic tests, multilingual refusal scoping, ambiguous date handling, address retention and localized prompts. Debugger delegation hit a usage limit; diagnosis continued inline. Official inputs and labels stay owner-only.
+
 Phase 6 preparation: aggregate diagnostics, source audit and synthetic state/projection probe. No private case inspection or measured accuracy change.
 
 ## Purpose and Privacy Boundary

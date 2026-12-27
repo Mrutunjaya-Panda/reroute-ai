@@ -1,5 +1,7 @@
 # ReRoute AI
 
+**Offline evaluation (300 conversations):** Historical v3 scored 18.33% on outcomes and 3.04% on fields. Batch 1 scored 54.67% and 60.30%; Batch 2 scored 52.33% and 60.30%. The subsequent refusal, scheduling and address fixes passed 671 backend tests and await official replay. [Candidate evidence and release instructions](docs/evidence/phase6-rc.md).
+
 Cloudflare scheduler is disabled by default, never a correctness dependency, and should not be used for keep-alive.
 
 **Release checkpoint · 27 December 2026:** All five customer scenarios returned VERIFIED after explicit confirmation. The operator queue returned 2,000 cases, including 20 on page 100. Metrics, takeover, operator reply and automation pause passed live. A hybrid scheduling proposal coincided with one token-metered Gemini call.
