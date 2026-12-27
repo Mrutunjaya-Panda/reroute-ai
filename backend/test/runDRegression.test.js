@@ -2,7 +2,6 @@ const test = import.meta.vitest?.test ?? (await import('node:test')).default;
 import assert from 'node:assert/strict';
 import {mkdtempSync,writeFileSync,rmSync} from 'node:fs';
 import {join} from 'node:path';
-import {tmpdir} from 'node:os';
 import {auditTurn,officialPrediction,runOfficialDeterministic} from '../eval/replay.js';
 import {computeScores} from '../eval/scorer.js';
 
@@ -31,7 +30,7 @@ test('five reasons and four modes: verified text effects, strict scoring and per
     [missed,'hi',['रिफंड दो'],'no_promise'],
     [missed,'en',['tomorrow'],'reattempt',{day_offset:1,slot:'morning'}],
   ];
-  const dir=mkdtempSync(join(tmpdir(),'synthetic-matrix-'));
+  const dir=mkdtempSync(join(process.cwd(),'synthetic-matrix-'));
   try {
     const write=(file,rows)=>{const path=join(dir,file);writeFileSync(path,rows.map(r=>JSON.stringify(r)).join('\n'));return path;};
     const inputs=cases.map(([reasonCode,language,turns],i)=>({reasonCode,language,turns,id:`CANARY-${i}`}));
