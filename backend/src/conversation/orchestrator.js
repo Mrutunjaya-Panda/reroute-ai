@@ -418,7 +418,8 @@ export function createOrchestrator({
       }
 
       if (permits('RTO') && state.reason === 'CUSTOMER_REFUSED') {
-        const firm = decision.intent === 'CANCEL_ORDER';
+        // A bare cancel may refer to the conversation, even when NLU predicts an order cancellation.
+        const firm = decision.intent === 'CANCEL_ORDER' && !/^cancel[.!?।]*$/iu.test(text.trim());
         const refRes = evaluateRefusal({
           firm,
           confirmed: false,
