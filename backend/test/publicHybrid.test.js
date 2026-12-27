@@ -1,8 +1,17 @@
 import {it,expect,vi} from 'vitest';
 import {runPublicHybrid} from '../eval/replay.js';
+import {loadPublicFixtures} from '../eval/fixtures.js';
 import {loadGeminiConfig} from '../src/config/gemini.js';
 const fixturesPath=new URL('./fixtures/public-conversations.json',import.meta.url);
+const comparisonPath=new URL('./fixtures/hybrid-conversations.json',import.meta.url);
 const geminiConfig=loadGeminiConfig({GEMINI_MODEL:'gemini-test',GEMINI_API_KEY:'CANARY',GEMINI_MAX_ATTEMPTS:'1'});
+it('loads only digest-reviewed independent comparison fixtures',()=>{
+  const digest='863afc04c7fd9177e189f7ca28d7c1bfb4cb171f17064a64a67e63dc3ba29f0d';
+  const loaded=loadPublicFixtures(comparisonPath,true,digest);
+  expect(loaded.descriptors).toHaveLength(16);
+  expect(loaded.expectations.size).toBe(16);
+  expect(()=>loadPublicFixtures(comparisonPath,true,'0'.repeat(64))).toThrow(/^Invalid synthetic public fixtures$/);
+});
 it('refuses non-reviewed sources and missing config',async()=>{
   for(const path of ['pilot-data/x.json','official.jsonl','unknown.json',undefined])
     await expect(runPublicHybrid({fixturesPath:path,geminiConfig})).rejects.toThrow(/^Public hybrid replay failed$/);

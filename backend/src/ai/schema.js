@@ -6,6 +6,7 @@ export const modelOutputSchema = z.strictObject({
     'CONFIRM',
     'REJECT_OR_CORRECT',
     'SWITCH_LANGUAGE',
+    'PREPAID',
     'CANCEL_ORDER',
     'HUMAN_HANDOFF',
     'CLARIFY',

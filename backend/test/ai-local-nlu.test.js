@@ -30,5 +30,6 @@ describe('ai/local & ai/schema', () => {
     expect(parseModelOutput({ intent: 'RESCHEDULE', pincode: '560001' }).valid).toBe(false);
     expect(parseModelOutput({ intent: 'RESCHEDULE', action: 'UPDATE_ADDRESS' }).valid).toBe(false);
     expect(parseModelOutput({ intent: 'RESCHEDULE', slot: 'midnight' }).valid).toBe(false);
+    expect(parseModelOutput({ intent: 'PREPAID' })).toEqual({ valid: true, decision: { intent: 'PREPAID' } });
   });
 });

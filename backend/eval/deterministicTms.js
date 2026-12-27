@@ -19,7 +19,8 @@ export function createDeterministicTms({
     const method = (options.method ?? 'GET').toUpperCase();
     const path = parsed.pathname;
     const idemKey = options.headers?.['idempotency-key'] ?? options.headers?.['Idempotency-Key'] ?? null;
-    requests.push({ method, path, hasIdempotencyKey: Boolean(idemKey) });
+    const request = { method, path, hasIdempotencyKey: Boolean(idemKey) };
+    requests.push(request);
 
     if (method === 'GET' && path === '/v1/ndr') {
       const awb = parsed.searchParams.get('awb');
@@ -47,6 +48,7 @@ export function createDeterministicTms({
         return Response.json(cached.body, { status: cached.status });
       }
       const body = options.body ? JSON.parse(options.body) : {};
+      request.body = structuredClone(body);
       const [, , , awb, operation] = path.split('/');
       const shipment = shipments.get(awb);
       if (!shipment) return Response.json({ error: 'not_found' }, { status: 404 });

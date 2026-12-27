@@ -29,7 +29,9 @@ describe('ai/gemini', () => {
       clientFactory: () => ({ models: { generateContent } }),
     });
     const usage = createUsageRecorder();
-    const res = await adapter.infer({ utterance: 'tomorrow morning' });
+    const res = await adapter.infer({ utterance: 'tomorrow morning', currentDate: '2027-01-04' });
+    expect(generateContent.mock.calls[0][0].config.systemInstruction).toContain("'PREPAID'");
+    expect(generateContent.mock.calls[0][0].config.systemInstruction).toContain('dateOptions');
     expect(res.ok).toBe(true);
     expect(res.decision.intent).toBe('RESCHEDULE');
     expect(res.inputTokens).toBe(12);

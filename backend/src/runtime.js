@@ -87,6 +87,7 @@ export async function createRuntime({ config, connection = mongoose.connection, 
     const meter = usageStore(connection.db, tenantId, now);
     const usage = createUsageRecorder(replayMeter ? ()=>{} : meter.record);
     const nlu = createNlu({ adapter: gemini.enabled ? { infer: (...args) => metering.run(usage, () => geminiAdapter.infer(...args)) } : undefined,
+      now,
       usage: createUsageRecorder(row => replayMeter ? replayMeter.record(row,meter) :
         !row.model && !(offlineDeterministic && !gemini.enabled) && meter.record(row)) });
     const grant = (resource, action = 'write') => workerScope({ tenantId, resource, action });

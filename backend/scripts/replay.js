@@ -62,7 +62,14 @@ async function execute(args,tokens,summary) {
   const required=['mode','out',...modes.get(args.mode)];
   if(args.mode==='merge-sanitized' && args.hybrid!==undefined) required.push('hybrid');
   if(tokens.length!==required.length || !required.every(k=>args[k]?.trim())) throw Error();
-  await guard(args.out,['public-deterministic','merge-sanitized'].includes(args.mode),args.mode==='official-deterministic');
+  const fixtures = new Map([
+    [resolve(root,'backend/test/fixtures/public-conversations.json'),'public-conversations.json'],
+    [resolve(root,'backend/test/fixtures/hybrid-conversations.json'),'hybrid-conversations.json'],
+  ]);
+  const canonical = args.fixtures ? fixtures.get(resolve(args.fixtures)) : null;
+  await guard(args.out,args.mode==='merge-sanitized' ||
+    (args.mode==='public-deterministic' && canonical==='public-conversations.json'),
+    args.mode==='official-deterministic');
   if(args.mode==='merge-sanitized') return merge(args);
   if(args.mode==='official-deterministic') {
     const result=await runOfficialDeterministic({conversationsPath:args.conversations,goldPath:args.gold,inspect:true});
@@ -72,7 +79,7 @@ async function execute(args,tokens,summary) {
     return single('officialDeterministic').parse(result.json);
   }
   const fixturesPath=args.fixtures;
-  if(resolve(fixturesPath)!==resolve(root,'backend/test/fixtures/public-conversations.json')) throw Error();
+  if(!canonical) throw Error();
   if(args.mode==='public-deterministic') return schema.parse((await runPublicDeterministic({fixturesPath})).json);
   const geminiConfig=loadGeminiConfig(process.env);
   if(!geminiConfig.enabled) throw Error();

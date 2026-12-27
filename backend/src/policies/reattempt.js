@@ -22,6 +22,16 @@ export function isSundayIst(dateStr) {
   return d.getUTCDay() === 0;
 }
 
+export function reattemptDateOptions(now = Date.now) {
+  const today = toIstDateString(now());
+  const labels = ['today', 'tomorrow', 'day_after_tomorrow', 'three_days_later'];
+  const weekdays = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+  return Object.freeze(labels.map((relative, offset) => {
+    const date = addDaysIst(today, offset);
+    return Object.freeze({ date, relative, weekday: weekdays[new Date(`${date}T12:00:00+05:30`).getUTCDay()] });
+  }).filter(option => !isSundayIst(option.date)));
+}
+
 export function normalizeSlot(slotInput) {
   if (typeof slotInput !== 'string') return null;
   const s = slotInput.trim().toLowerCase();

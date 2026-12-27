@@ -1,7 +1,8 @@
 import { interpretLocal } from './local.js';
 import { prepareInference } from './privacy.js';
+import { reattemptDateOptions, toIstDateString } from '../policies/reattempt.js';
 
-export function createNlu({ adapter, usage } = {}) {
+export function createNlu({ adapter, usage, now = Date.now } = {}) {
   async function interpret({
     text = '',
     reason = null,
@@ -18,7 +19,9 @@ export function createNlu({ adapter, usage } = {}) {
       return { route: 'local', decision: localResult.decision, usage: meta };
     }
 
-    const gate = prepareInference({ text, reason, language, mode, allowedIntents, options, hints });
+    const nowMs = now();
+    const gate = prepareInference({ text, reason, language, mode, allowedIntents, options, hints,
+      currentDate: toIstDateString(nowMs), dateOptions: reattemptDateOptions(() => nowMs) });
     if (!gate.allowed) {
       const meta = usage?.record({
         route: 'fallback',

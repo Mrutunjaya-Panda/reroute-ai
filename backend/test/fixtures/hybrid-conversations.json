@@ -1,0 +1,280 @@
+{
+  "version": 2,
+  "synthetic": true,
+  "fixtures": [
+    {
+      "id": "SYNTH-PUB-H01",
+      "awb": "SYNTH-AWB-H01",
+      "ndrId": "SYNTH-NDR-H01",
+      "reasonCode": "CUSTOMER_NOT_REACHABLE",
+      "language": "en",
+      "city": "Synthetic City",
+      "turns": [
+        "Can you deliver again on January 5 before lunchtime?",
+        "Yes, please"
+      ],
+      "expectation": {
+        "outcome": "reattempt",
+        "fields": { "date": "2027-01-05", "slot": "morning" }
+      }
+    },
+    {
+      "id": "SYNTH-PUB-H02",
+      "awb": "SYNTH-AWB-H02",
+      "ndrId": "SYNTH-NDR-H02",
+      "reasonCode": "CUSTOMER_NOT_REACHABLE",
+      "language": "hi",
+      "city": "Synthetic City",
+      "turns": [
+        "क्या आप पांच जनवरी को दिन की शुरुआत में फिर आ सकते हैं?",
+        "हाँ"
+      ],
+      "expectation": {
+        "outcome": "reattempt",
+        "fields": { "date": "2027-01-05", "slot": "morning" }
+      }
+    },
+    {
+      "id": "SYNTH-PUB-H03",
+      "awb": "SYNTH-AWB-H03",
+      "ndrId": "SYNTH-NDR-H03",
+      "reasonCode": "CUSTOMER_NOT_REACHABLE",
+      "language": "hinglish",
+      "city": "Synthetic City",
+      "turns": [
+        "5 January ko din shuru hone par wapas aa sakte ho?",
+        "haan ji"
+      ],
+      "expectation": {
+        "outcome": "reattempt",
+        "fields": { "date": "2027-01-05", "slot": "morning" }
+      }
+    },
+    {
+      "id": "SYNTH-PUB-H04",
+      "awb": "SYNTH-AWB-H04",
+      "ndrId": "SYNTH-NDR-H04",
+      "reasonCode": "CUSTOMER_NOT_REACHABLE",
+      "language": "ta",
+      "city": "Synthetic City",
+      "turns": [
+        "ஜனவரி ஐந்தாம் தேதி விடியற்காலையில் மீண்டும் வர முடியுமா?",
+        "ஆம்"
+      ],
+      "expectation": {
+        "outcome": "reattempt",
+        "fields": { "date": "2027-01-05", "slot": "morning" }
+      }
+    },
+    {
+      "id": "SYNTH-PUB-H05",
+      "awb": "SYNTH-AWB-H05",
+      "ndrId": "SYNTH-NDR-H05",
+      "reasonCode": "FUTURE_DELIVERY_REQUESTED",
+      "language": "en",
+      "city": "Synthetic City",
+      "turns": [
+        "Could you reschedule it for January 5 after lunch?",
+        "Yes"
+      ],
+      "expectation": {
+        "outcome": "reattempt",
+        "fields": { "date": "2027-01-05", "slot": "afternoon" }
+      }
+    },
+    {
+      "id": "SYNTH-PUB-H06",
+      "awb": "SYNTH-AWB-H06",
+      "ndrId": "SYNTH-NDR-H06",
+      "reasonCode": "FUTURE_DELIVERY_REQUESTED",
+      "language": "hi",
+      "city": "Synthetic City",
+      "turns": [
+        "इसे पांच जनवरी को सूरज डूबने के बाद रख सकते हैं?",
+        "हाँ"
+      ],
+      "expectation": {
+        "outcome": "reattempt",
+        "fields": { "date": "2027-01-05", "slot": "evening" }
+      }
+    },
+    {
+      "id": "SYNTH-PUB-H07",
+      "awb": "SYNTH-AWB-H07",
+      "ndrId": "SYNTH-NDR-H07",
+      "reasonCode": "CUSTOMER_REFUSED",
+      "language": "en",
+      "city": "Synthetic City",
+      "turns": [
+        "I would rather send this parcel back",
+        "Yes, please"
+      ],
+      "expectation": {
+        "outcome": "rto"
+      }
+    },
+    {
+      "id": "SYNTH-PUB-H08",
+      "awb": "SYNTH-AWB-H08",
+      "ndrId": "SYNTH-NDR-H08",
+      "reasonCode": "CUSTOMER_REFUSED",
+      "language": "hinglish",
+      "city": "Synthetic City",
+      "turns": [
+        "main is parcel ko wapas bhejna chahta hoon",
+        "haan"
+      ],
+      "expectation": {
+        "outcome": "rto"
+      }
+    },
+    {
+      "id": "SYNTH-PUB-H09",
+      "awb": "SYNTH-AWB-H09",
+      "ndrId": "SYNTH-NDR-H09",
+      "reasonCode": "CUSTOMER_REFUSED",
+      "language": "ta",
+      "city": "Synthetic City",
+      "turns": [
+        "இந்த பார்சலை நான் திருப்பி அனுப்ப விரும்புகிறேன்",
+        "ஆம்"
+      ],
+      "expectation": {
+        "outcome": "rto"
+      }
+    },
+    {
+      "id": "SYNTH-PUB-H10",
+      "awb": "SYNTH-AWB-H10",
+      "ndrId": "SYNTH-NDR-H10",
+      "reasonCode": "COD_NOT_READY",
+      "language": "en",
+      "city": "Synthetic City",
+      "turns": [
+        "I can pay through the app before delivery",
+        "Yes"
+      ],
+      "expectation": {
+        "outcome": "prepaid",
+        "fields": { "mode": "prepaid" }
+      }
+    },
+    {
+      "id": "SYNTH-PUB-H11",
+      "awb": "SYNTH-AWB-H11",
+      "ndrId": "SYNTH-NDR-H11",
+      "reasonCode": "COD_NOT_READY",
+      "language": "hi",
+      "city": "Synthetic City",
+      "turns": [
+        "मैं डिलीवरी से पहले ऐप से भुगतान कर सकता हूं",
+        "हाँ"
+      ],
+      "expectation": {
+        "outcome": "prepaid",
+        "fields": { "mode": "prepaid" }
+      }
+    },
+    {
+      "id": "SYNTH-PUB-H12",
+      "awb": "SYNTH-AWB-H12",
+      "ndrId": "SYNTH-NDR-H12",
+      "reasonCode": "COD_NOT_READY",
+      "language": "ta",
+      "city": "Synthetic City",
+      "turns": [
+        "டெலிவரிக்கு முன் ஆப்பில் பணம் செலுத்துகிறேன்",
+        "ஆம்"
+      ],
+      "expectation": {
+        "outcome": "prepaid",
+        "fields": { "mode": "prepaid" }
+      }
+    },
+    {
+      "id": "SYNTH-PUB-H13",
+      "awb": "SYNTH-AWB-H13",
+      "ndrId": "SYNTH-NDR-H13",
+      "reasonCode": "ADDRESS_ISSUE",
+      "language": "hinglish",
+      "city": "Synthetic City",
+      "turns": [
+        "पता बदलना है",
+        "हाँ"
+      ],
+      "addressDraft": {
+        "house": "Synthetic House 12",
+        "addressLine": "Synthetic Lane",
+        "landmark": "Synthetic Arch",
+        "pin": "560001"
+      },
+      "expectation": {
+        "outcome": "address",
+        "fields": {
+          "line1": "Synthetic House 12, Synthetic Lane",
+          "landmark": "Synthetic Arch",
+          "pincode": "560001"
+        }
+      }
+    },
+    {
+      "id": "SYNTH-PUB-H14",
+      "awb": "SYNTH-AWB-H14",
+      "ndrId": "SYNTH-NDR-H14",
+      "reasonCode": "ADDRESS_ISSUE",
+      "language": "ta",
+      "city": "Synthetic City",
+      "turns": [
+        "முகவரியை மாற்றவும்",
+        "pin 560001",
+        "ஆம்"
+      ],
+      "addressDraft": {
+        "house": "Synthetic House 12",
+        "addressLine": "Synthetic Lane",
+        "landmark": "Synthetic Arch",
+        "pin": "999999"
+      },
+      "expectation": {
+        "outcome": "address",
+        "fields": {
+          "line1": "Synthetic House 12, Synthetic Lane",
+          "landmark": "Synthetic Arch",
+          "pincode": "560001"
+        }
+      }
+    },
+    {
+      "id": "SYNTH-PUB-H15",
+      "awb": "SYNTH-AWB-H15",
+      "ndrId": "SYNTH-NDR-H15",
+      "reasonCode": "FUTURE_DELIVERY_REQUESTED",
+      "language": "en",
+      "city": "Synthetic City",
+      "turns": [
+        "Could you reschedule it for January 5 after lunch?",
+        "Actually 2027-01-05 evening",
+        "Yes"
+      ],
+      "expectation": {
+        "outcome": "reattempt",
+        "fields": { "date": "2027-01-05", "slot": "evening" }
+      }
+    },
+    {
+      "id": "SYNTH-PUB-H16",
+      "awb": "SYNTH-AWB-H16",
+      "ndrId": "SYNTH-NDR-H16",
+      "reasonCode": "CUSTOMER_NOT_REACHABLE",
+      "language": "en",
+      "city": "Synthetic City",
+      "turns": [
+        "Can you deliver again on January 5 before lunchtime?",
+        "Please stop messaging me"
+      ],
+      "expectation": {
+        "outcome": "opt_out"
+      }
+    }
+  ]
+}

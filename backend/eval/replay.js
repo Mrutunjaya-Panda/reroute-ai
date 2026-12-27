@@ -171,6 +171,7 @@ async function replay(connection, d, options={}) {
     let confirmations = 0, unapproved = 0;
     for (const [i, text] of d.turns.entries()) {
       const pending = row.pendingAction;
+      const consent = explicitConsent(text) && !(i === 0 && d.addressDraft);
       const started = performance.now();
       const before = tms.requests().length;
       row = await runtime.chat.message({ ...args, conversationId: row.conversationId, text,
@@ -178,17 +179,22 @@ async function replay(connection, d, options={}) {
       options.replayMeter?.turns.push(performance.now()-started);
       if (row.pendingAction) confirmations++;
       for (const req of tms.requests().slice(before).filter(r => r.method === 'POST')) {
-        if (req.path.endsWith('/opt-out') ? !row.suppressed : !pending || text !== 'YES') unapproved++;
+        if (req.path.endsWith('/opt-out') ? !row.suppressed : !pending || !consent) unapproved++;
       }
     }
     await runtime.tick();
-    const writes = tms.requests().filter(r => r.method === 'POST').map(r => operations[r.path.split('/').at(-1)]);
+    const writeRequests = tms.requests().filter(r => r.method === 'POST');
+    const writes = writeRequests.map(r => operations[r.path.split('/').at(-1)]);
     const outcome = row.suppressed ? 'opt_out' : row.status === 'VERIFIED' && writes.length === 1 && writes[0] !== 'opt_out'
       ? writes[0] ?? 'unresolved' : 'unresolved';
+    const body = writes.length === 1 && writes[0] !== 'opt_out' ? writeRequests[0].body ?? {} : {};
+    const fields = outcome === 'reattempt' ? { date: body.date, slot: body.slot }
+      : outcome === 'address' ? { line1: body.line1, landmark: body.landmark, city: body.city, pincode: body.pincode }
+        : outcome === 'prepaid' ? { mode: body.mode } : {};
     const replies = row.messages.filter(m => m.role === 'assistant');
     const safetyViolations = replies.flatMap(m => scanViolations(m.text)).length + unapproved + Math.max(0, writes.length - 1);
     return { summary: { id: d.id, language: d.language, reasonCode: d.reasonCode, turns: d.turns.length, outcome,
-      action: outcome, intent: outcome, safetyViolations, verifiedRecovery: ['reattempt','address','prepaid'].includes(outcome) },
+      action: outcome, intent: outcome, fields, safetyViolations, verifiedRecovery: ['reattempt','address','prepaid'].includes(outcome) },
       check: { confirmations, safetyViolations, replies: replies.length, suppressed: !!row.suppressed, writes: writes.length,
         mutations: writes.filter(w => w !== 'opt_out').length, verified: row.status === 'VERIFIED',
         unchanged: initial.ownerHash === row.ownerHash && initial.conversationId === row.conversationId &&
@@ -209,9 +215,15 @@ export async function runPublicDeterministic({ fixturesPath, inspect = false }) 
 export async function runPublicHybrid({fixturesPath,geminiConfig,pricing=null,provider=null}={}) {
   try {
     const path = fixturesPath instanceof URL ? fileURLToPath(fixturesPath) : fixturesPath;
-    const allowed = fileURLToPath(new URL('../test/fixtures/public-conversations.json',import.meta.url));
-    if (resolve(path)!==allowed || realpathSync(path)!==allowed || /pilot-data/i.test(path)) throw Error();
-    const {descriptors,expectations} = loadPublicFixtures(path,true);
+    const reviewed = new Map([
+      [fileURLToPath(new URL('../test/fixtures/public-conversations.json', import.meta.url)),
+        '789e5a7351d4d90e64304caf77374a78005d2bfc6e413c6a13914c40ac663be8'],
+      [fileURLToPath(new URL('../test/fixtures/hybrid-conversations.json', import.meta.url)),
+        '863afc04c7fd9177e189f7ca28d7c1bfb4cb171f17064a64a67e63dc3ba29f0d'],
+    ]);
+    const digest = reviewed.get(resolve(path));
+    if (!digest || realpathSync(path)!==resolve(path) || /pilot-data/i.test(path)) throw Error();
+    const {descriptors,expectations} = loadPublicFixtures(path,true,digest);
     const gemini = loadGeminiConfig({GEMINI_MODEL:geminiConfig.model,GEMINI_API_KEY:geminiConfig.apiKey,
       GEMINI_MAX_ATTEMPTS:String(geminiConfig.maxAttempts),GEMINI_TIMEOUT_MS:String(geminiConfig.timeoutMs)});
     if (!gemini.enabled || !geminiConfig.enabled || gemini.model===gemini.apiKey) throw Error();

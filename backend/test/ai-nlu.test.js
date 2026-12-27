@@ -28,7 +28,7 @@ describe('ai/nlu', () => {
       infer: vi.fn().mockResolvedValueOnce({ ok: false, errorCategory: 'timeout', latencyMs: 4000, model: 'm1' }),
     };
     const usage = createUsageRecorder();
-    const nlu = createNlu({ adapter, usage });
+    const nlu = createNlu({ adapter, usage, now: () => Date.parse('2027-01-04T04:30:00.000Z') });
 
     const invalid = await nlu.interpret({ text: 'can you please come next week maybe?', mode: 'sandbox' });
     expect(invalid.route).toBe('local');
@@ -36,6 +36,17 @@ describe('ai/nlu', () => {
     expect(adapter.infer).not.toHaveBeenCalled();
     const res = await nlu.interpret({ text: 'can you please come later maybe?', mode: 'sandbox' });
     expect(adapter.infer).toHaveBeenCalledTimes(1);
+    expect(adapter.infer.mock.calls[0][0]).toMatchObject({
+      currentDate: '2027-01-04',
+      timezone: 'Asia/Kolkata',
+      dateOptions: [
+        { date: '2027-01-04', relative: 'today', weekday: 'Monday' },
+        { date: '2027-01-05', relative: 'tomorrow', weekday: 'Tuesday' },
+        { date: '2027-01-06', relative: 'day_after_tomorrow', weekday: 'Wednesday' },
+        { date: '2027-01-07', relative: 'three_days_later', weekday: 'Thursday' },
+      ],
+      allowedIntents: ['RESCHEDULE', 'CONFIRM', 'REJECT_OR_CORRECT', 'SWITCH_LANGUAGE', 'CLARIFY'],
+    });
     expect(res.route).toBe('fallback');
     expect(res.decision.intent).toBe('CLARIFY');
     expect(res.fallbackReason).toBe('timeout');

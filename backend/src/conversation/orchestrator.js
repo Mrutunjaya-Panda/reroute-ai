@@ -227,6 +227,11 @@ export function createOrchestrator({
         reason: state.reason,
         language: state.language,
         mode: state.mode ?? 'sandbox',
+        allowedIntents: state.reason === 'COD_NOT_READY'
+          ? ['PREPAID','CONFIRM','REJECT_OR_CORRECT','SWITCH_LANGUAGE','CLARIFY']
+          : state.reason === 'CUSTOMER_REFUSED'
+            ? ['CANCEL_ORDER','CONFIRM','REJECT_OR_CORRECT','SWITCH_LANGUAGE','CLARIFY']
+            : ['RESCHEDULE','CONFIRM','REJECT_OR_CORRECT','SWITCH_LANGUAGE','CLARIFY'],
         signal,
       });
       const decision = nluRes.decision ?? {intent:'CLARIFY'};
@@ -413,7 +418,7 @@ export function createOrchestrator({
       }
 
       if (permits('RTO') && state.reason === 'CUSTOMER_REFUSED') {
-        const firm = interpretLocal({text,reason:state.reason}).decision?.intent === 'CANCEL_ORDER';
+        const firm = decision.intent === 'CANCEL_ORDER';
         const refRes = evaluateRefusal({
           firm,
           confirmed: false,

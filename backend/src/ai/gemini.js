@@ -52,7 +52,7 @@ export function createGeminiAdapter({
           model: config.model,
           contents: JSON.stringify(envelope),
           config: {
-            systemInstruction: "Classify the delivery utterance into strict JSON with keys: intent ('RESCHEDULE'|'CONFIRM'|'REJECT_OR_CORRECT'|'SWITCH_LANGUAGE'|'CANCEL_ORDER'|'HUMAN_HANDOFF'|'CLARIFY'|'OFF_TOPIC'), optional language ('en'|'hinglish'|'hi'|'ta'), optional confirmation (boolean), optional selectedOption (1-10), optional date ('YYYY-MM-DD'), optional slot ('morning'|'afternoon'|'evening'). No other keys.",
+            systemInstruction: "Classify the delivery utterance into strict JSON with keys: intent ('RESCHEDULE'|'CONFIRM'|'REJECT_OR_CORRECT'|'SWITCH_LANGUAGE'|'PREPAID'|'CANCEL_ORDER'|'HUMAN_HANDOFF'|'CLARIFY'|'OFF_TOPIC'), optional language ('en'|'hinglish'|'hi'|'ta'), optional confirmation (boolean), optional selectedOption (1-10), optional date ('YYYY-MM-DD'), optional slot ('morning'|'afternoon'|'evening'). Choose intent only from allowedIntents. Understand English, Hinglish, Hindi and Tamil date/time expressions, including word numerals and native-script month names and numerals. When the utterance names or clearly implies a date, always include date chosen from dateOptions; otherwise omit date. Map dawn, start of day or before lunch to morning; after lunch or afternoon to afternoon; sunset or evening to evening. No other keys.",
             responseMimeType: 'application/json',
             temperature: 0,
           },
