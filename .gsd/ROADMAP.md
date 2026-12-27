@@ -8,7 +8,7 @@ deadline: 2026-12-27T23:59:00+05:30
 # ROADMAP.md — ReRoute AI
 
 > **Current Phase:** Phase 5 — Reliability Hardening, Evaluation and Submission
-> **Status:** Planned (15 plans across 10 waves); awaiting execution approval. Phase 4 remains PARTIAL with owner live smoke carried into Phase 5.
+> **Status:** Phases 4 and 5 partial. Deployed evaluator booking verified; browser verification and limitations in [release evidence](../docs/evidence/phase5-owner.md).
 > **Milestone:** v1.0 — working zero-cost ReRoute AI pilot, evaluated and documented
 > **Deadline:** 27 December 2026, 11:59 PM IST
 > **Internal targets:** core feature freeze 27 December 2026, 12:00 noon IST; submission readiness 27 December 2026, 6:00 PM IST
