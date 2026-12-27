@@ -1,6 +1,6 @@
 # ReRoute AI
 
-Release candidate: **Same area** uses the assigned demo shipment’s existing city and PIN for a synthetic street correction, subject to live serviceability and confirmation. Authenticated demo `/api/ops/health` includes assignment capacity and remaining candidate counts by reason. These changes await Render deployment.
+**Deployment update (`f53611c`):** Same-area address correction verified live after explicit confirmation. Authenticated demo health reported 971 candidates, 9/20 slots occupied. The operator metrics/queue check returned 500. Full sandbox queue correction tested locally; redeployment and live takeover verification pending.
 
 **27 Dec 2026 · Live at `69264ec`.** [Customer chat](https://reroute-ai-2jxn.onrender.com/chat) — choose a synthetic scenario, use sample addresses only. [Operations](https://reroute-ai-2jxn.onrender.com/ops) — demo login provided privately to judges. Five reasons opened and four language settings worked. One evaluator booking was independently verified. Browser takeover and full browser outcomes remain unverified. At capacity, reuse the same browser session or wait for an assignment to expire. [Live evidence](docs/evidence/phase5-owner.md) · [Results](docs/evidence/phase5-evaluation.md).
 
