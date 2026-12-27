@@ -160,6 +160,8 @@ Add one entry per phase or meaningful work block using this structure:
 - Note any human corrections that changed AI-generated output materially.
 - Link to real verification evidence stored in the repository where appropriate.
 - Keep this log updated at meaningful milestones and phase boundaries.
+2026-12-27: AI ran authorized synthetic Chrome confirmations and authenticated operator checks after owner login. Four additional outcomes verified, queue and metrics restored, takeover and reply observed. Provider evidence uses aggregate call and token coverage deltas. No evaluation rerun.
+
 2026-12-27: AI verified live address read-back status, STOP state and capacity; reproduced a queue limit failure locally at 2,000 events and corrected metadata limits and pagination. Live operator retest pending.
 
 2026-12-27: AI added same-area synthetic address selection and scoped inventory counters. Local browser address confirmation, STOP and takeover tested. Production verification pending.

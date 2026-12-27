@@ -1,12 +1,12 @@
 # ReRoute AI
 
-**Deployment update (`f53611c`):** Same-area address correction verified live after explicit confirmation. Authenticated demo health reported 971 candidates, 9/20 slots occupied. The operator metrics/queue check returned 500. Full sandbox queue correction tested locally; redeployment and live takeover verification pending.
+**Release checkpoint · 27 December 2026:** All five customer scenarios returned VERIFIED after explicit confirmation. The operator queue returned 2,000 cases, including 20 on page 100. Metrics, takeover, operator reply and automation pause passed live. A hybrid scheduling proposal coincided with one token-metered Gemini call.
 
-**27 Dec 2026 · Live at `69264ec`.** [Customer chat](https://reroute-ai-2jxn.onrender.com/chat) — choose a synthetic scenario, use sample addresses only. [Operations](https://reroute-ai-2jxn.onrender.com/ops) — demo login provided privately to judges. Five reasons opened and four language settings worked. One evaluator booking was independently verified. Browser takeover and full browser outcomes remain unverified. At capacity, reuse the same browser session or wait for an assignment to expire. [Live evidence](docs/evidence/phase5-owner.md) · [Results](docs/evidence/phase5-evaluation.md).
+[Customer chat](https://reroute-ai-2jxn.onrender.com/chat) — choose a synthetic scenario and use sample addresses only. [Operations](https://reroute-ai-2jxn.onrender.com/ops) — request the demo login privately from the owner. Reuse the same browser session at capacity. The free service may take time to wake. [Live evidence](docs/evidence/phase5-owner.md) · [Results](docs/evidence/phase5-evaluation.md).
 
 **AI-assisted failed-delivery recovery for Indian last-mile logistics**
 
-> **Status (2026-12-26):** Phases 1–3 are implemented and independently verified where recorded in `.gsd/`. Phase 4 (customer chat, operations console, auth/isolation, demo pool, metrics and evaluation view) passes the consolidated offline build/backend/browser gates, but verification is recorded as inline-degraded **PARTIAL** (11/12 roadmap criteria; the independent `gsd-verifier` subagent was unavailable) and the mandatory owner-only live sandbox smoke is pending and carried to Phase 5. Do not treat Phase 4 as a full PASS or as live-verified until that gate is recorded. See [Phase 4 evidence index](docs/evidence/phase4-index.md) and [owner gate](docs/evidence/phase4-owner.md).
+The evaluator uses the supplied tenant key and deterministic policies. Independent sandbox read-back verified one scheduling effect. Browser demo outcomes use application read-back. COD conversion does not establish payment.
 
 Official deterministic outcome/action: 55/300 (18.33%); fields 14/461 (3.04%). Independent synthetic hybrid: 15/16 outcomes (93.75%), 21/23 fields (91.3%). Different datasets and inference policies prevent a direct uplift claim. See [architecture](ARCHITECTURE.md).
 
