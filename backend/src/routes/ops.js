@@ -6,7 +6,7 @@ import { report } from '../browser/report.js';
 import { SUPPORTED_LANGUAGES } from '../conversation/language.js';
 
 const filters = z.strictObject({ reason: z.enum(reasons).optional(), language: z.enum(SUPPORTED_LANGUAGES).optional(),
-  page: z.coerce.number().int().min(1).max(50).default(1), inbox: z.literal('true').transform(() => true).optional(),
+  page: z.coerce.number().int().min(1).max(150).default(1), inbox: z.literal('true').transform(() => true).optional(),
   status: z.enum(['WAITING','AUTOMATED','HUMAN','STOPPED','VERIFIED','UNCERTAIN','FAILED','PENDING','REQUIRES_HUMAN',
     'SUBMITTED','ACKNOWLEDGED','RETRY','RESOLVED']).optional() });
 const fail = (res, status, code) => res.status(status).json({ error: { code } });

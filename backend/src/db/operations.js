@@ -62,8 +62,12 @@ export function operations({ db, tenantId, demo, secret, detail, now }) {
     const cases = new Map();
     const range = window ? { attempted_at: { $gte: new Date(window.start - 86400000).toISOString(),
       $lt: new Date(window.end + 86400000).toISOString() } } : {};
-    const events = await db.collection('ndrEvents').find({ tenantId, ...range }).sort({ attempted_at: 1, ndr_id: 1 }).limit(501).toArray();
-    if (events.length > 500) throw Error('Queue capacity');
+    // Accommodate the full 2,000-event sandbox plus new reports. Keep the
+    // stricter cap on decrypted conversations separate from event metadata.
+    const events = await db.collection('ndrEvents').find({ tenantId, ...range }, {
+      projection: { _id: 0, ndr_id: 1, attempted_at: 1, reason_code: 1, shipmentStatus: 1, status: 1 },
+    }).sort({ attempted_at: 1, ndr_id: 1 }).limit(2501).toArray();
+    if (events.length > 2500) throw Error('Queue capacity');
     for (const e of events) cases.set(e.ndr_id, { ndrId: e.ndr_id, attemptedAt: e.attempted_at, reason: e.reason_code,
       shipment: e.shipmentStatus, resolved: e.status === 'resolved', key: alias(`event:${e.ndr_id}`) });
     for (const id of await active(!!window)) {
