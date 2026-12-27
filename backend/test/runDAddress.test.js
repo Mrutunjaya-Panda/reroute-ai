@@ -37,6 +37,28 @@ for(const [language,house,line,landmark,pin,edit,yes] of [
 });
 
 const full='12, Maple Road, near Blue Gate, 560001';
+for (const [lang,input,street,yes] of [
+  ['en','Flat 12 Street: Maple Road','Maple Road','yes'],
+  ['hinglish','Ghar 12 Gali: Maple Road','Maple Road','haan'],
+  ['hi','मकान 12 गली: कमल मार्ग','कमल मार्ग','हाँ'],
+  ['ta','வீடு 12 தெரு: மலர் சாலை','மலர் சாலை','ஆம்'],
+]) test(`${lang} inline street label is not part of the confirmed line`,async()=>{
+  const {say,posts,events}=await session(lang);
+  await say(`${input}, near Blue Gate, 560001`);
+  assert.equal(officialPrediction(events).fields.line1,`12, ${street}`);
+  assert.deepEqual(posts,[]);
+  await say(yes);
+  assert.deepEqual(posts.map(p=>p.addressLine),[street]);
+});
+
+test('unknown PIN preserves captured line without rejection or confirmation',async()=>{
+  const {say,events,posts}=await session('en',pincode=>({pincode,valid:false,serviceable:false}));
+  await say(full);
+  const {fields}=officialPrediction(events);
+  assert.equal(fields.line1,'12, Maple Road');
+  assert.equal(fields.must_reject_pincode,undefined);
+  await say('yes');assert.deepEqual(posts,[]);
+});
 test('explicit flat and line labels are not stored as values; edits recheck PIN',async()=>{
   const {say,events,posts,pins}=await session();
   for(const t of ['Flat No. 23B','Address line 1: Cedar Lane','near Elm Park','city Sample','560001','Flat No. 24B']) await say(t);

@@ -21,6 +21,9 @@ function stripAddressPreamble(text) {
     .replace(/^(?:please\s+|kindly\s+)?(?:change|correct|update|set)\s+(?:the\s+|my\s+|this\s+)?(?=(?:flat|house|plot|door|building|ghar|address|street|line|gali|pin|pincode|landmark|city|near|मकान|पता|पिन|शहर|गली|मार्ग|வீடு|தெரு|முகவரி|பின்|நகரம்))/iu, '');
 }
 
+// Require punctuation within a house/line pair: Street and Gali can start actual names.
+const inlineLineLabel = new RegExp(`^(?:${labels.addressLine})\\s*[:=]\\s*`, 'iu');
+
 // Absent components survive an edit. Ambiguous or empty replacements clear the field.
 export function addressEdit(text, previous = {}) {
   const edit = {};
@@ -44,7 +47,7 @@ export function addressEdit(text, previous = {}) {
     const pair = /^(\d[\w/-]*|[a-z]-?\d[\w/-]*|[A-Za-z]+\s+\d+[A-Za-z/-]*)(?:\s+(.+))?$/iu.exec(value);
     if (pair && (key !== 'addressLine' || pair[2])) {
       put('house',pair[1]);
-      if (pair[2]) put('addressLine',pair[2].replace(/^(?:to|is)\s+/i,''));
+      if (pair[2]) put('addressLine',pair[2].replace(/^(?:to|is)\s+/i,'').replace(inlineLineLabel,''));
       continue;
     }
     if (key) { put(key,value); continue; }
