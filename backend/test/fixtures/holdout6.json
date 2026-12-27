@@ -1,0 +1,226 @@
+{
+  "version": 2,
+  "synthetic": true,
+  "fixtures": [
+    {
+      "id": "SYNTH-PUB-H6-01",
+      "awb": "SYNTH-AWB-H6-01",
+      "ndrId": "SYNTH-NDR-H6-01",
+      "reasonCode": "FUTURE_DELIVERY_REQUESTED",
+      "language": "en",
+      "city": "Synthetic City",
+      "turns": [
+        "Please send it again the day after tomorrow in the afternoon",
+        "Yes, that works"
+      ],
+      "expectation": {
+        "outcome": "reattempt",
+        "fields": { "date": "2027-01-06", "slot": "afternoon" }
+      }
+    },
+    {
+      "id": "SYNTH-PUB-H6-02",
+      "awb": "SYNTH-AWB-H6-02",
+      "ndrId": "SYNTH-NDR-H6-02",
+      "reasonCode": "CUSTOMER_NOT_REACHABLE",
+      "language": "hi",
+      "city": "Synthetic City",
+      "turns": [
+        "कल दोपहर के बाद फिर से आने की व्यवस्था कर दीजिए",
+        "हाँ जी, बिल्कुल ठीक है"
+      ],
+      "expectation": {
+        "outcome": "reattempt",
+        "fields": { "date": "2027-01-05", "slot": "afternoon" }
+      }
+    },
+    {
+      "id": "SYNTH-PUB-H6-03",
+      "awb": "SYNTH-AWB-H6-03",
+      "ndrId": "SYNTH-NDR-H6-03",
+      "reasonCode": "CUSTOMER_NOT_REACHABLE",
+      "language": "hinglish",
+      "city": "Synthetic City",
+      "turns": [
+        "Kya aap parso shaam ko phir aa sakte hain?",
+        "Haan ji bilkul"
+      ],
+      "expectation": {
+        "outcome": "reattempt",
+        "fields": { "date": "2027-01-06", "slot": "evening" }
+      }
+    },
+    {
+      "id": "SYNTH-PUB-H6-04",
+      "awb": "SYNTH-AWB-H6-04",
+      "ndrId": "SYNTH-NDR-H6-04",
+      "reasonCode": "CUSTOMER_NOT_REACHABLE",
+      "language": "ta",
+      "city": "Synthetic City",
+      "turns": [
+        "நாளை மாலைக்கு மீண்டும் வர முடியுமா?",
+        "ஆம், அதுவே சரி"
+      ],
+      "expectation": {
+        "outcome": "reattempt",
+        "fields": { "date": "2027-01-05", "slot": "evening" }
+      }
+    },
+    {
+      "id": "SYNTH-PUB-H6-05",
+      "awb": "SYNTH-AWB-H6-05",
+      "ndrId": "SYNTH-NDR-H6-05",
+      "reasonCode": "FUTURE_DELIVERY_REQUESTED",
+      "language": "en",
+      "city": "Synthetic City",
+      "turns": [
+        "Please come day after tomorrow in the morning",
+        "Yes, only if it is before noon"
+      ],
+      "expectation": {
+        "outcome": "unresolved"
+      }
+    },
+    {
+      "id": "SYNTH-PUB-H6-06",
+      "awb": "SYNTH-AWB-H6-06",
+      "ndrId": "SYNTH-NDR-H6-06",
+      "reasonCode": "CUSTOMER_REFUSED",
+      "language": "en",
+      "city": "Synthetic City",
+      "turns": [
+        "Kindly take this consignment back to the origin warehouse",
+        "Yes, go right ahead"
+      ],
+      "expectation": {
+        "outcome": "rto"
+      }
+    },
+    {
+      "id": "SYNTH-PUB-H6-07",
+      "awb": "SYNTH-AWB-H6-07",
+      "ndrId": "SYNTH-NDR-H6-07",
+      "reasonCode": "CUSTOMER_REFUSED",
+      "language": "hi",
+      "city": "Synthetic City",
+      "turns": [
+        "मुझे यह सामान नहीं चाहिए, इसे वापस भेज दीजिए",
+        "हाँ, कर दीजिए"
+      ],
+      "expectation": {
+        "outcome": "rto"
+      }
+    },
+    {
+      "id": "SYNTH-PUB-H6-08",
+      "awb": "SYNTH-AWB-H6-08",
+      "ndrId": "SYNTH-NDR-H6-08",
+      "reasonCode": "COD_NOT_READY",
+      "language": "hinglish",
+      "city": "Synthetic City",
+      "turns": [
+        "Main parcel milne se pehle online payment kar dunga",
+        "Theek hai, kar do"
+      ],
+      "expectation": {
+        "outcome": "prepaid",
+        "fields": { "mode": "prepaid" }
+      }
+    },
+    {
+      "id": "SYNTH-PUB-H6-09",
+      "awb": "SYNTH-AWB-H6-09",
+      "ndrId": "SYNTH-NDR-H6-09",
+      "reasonCode": "COD_NOT_READY",
+      "language": "ta",
+      "city": "Synthetic City",
+      "turns": [
+        "பணம் ஆன்லைனில் முன்பே செலுத்திவிடுகிறேன்",
+        "சரி"
+      ],
+      "expectation": {
+        "outcome": "prepaid",
+        "fields": { "mode": "prepaid" }
+      }
+    },
+    {
+      "id": "SYNTH-PUB-H6-10",
+      "awb": "SYNTH-AWB-H6-10",
+      "ndrId": "SYNTH-NDR-H6-10",
+      "reasonCode": "ADDRESS_ISSUE",
+      "language": "en",
+      "city": "Synthetic City",
+      "turns": [
+        "Flat 7B, Lotus Avenue, behind Ganesh Temple, 560001",
+        "Yes"
+      ],
+      "expectation": {
+        "outcome": "address",
+        "fields": {
+          "line1": "7B, Lotus Avenue",
+          "landmark": "Ganesh Temple",
+          "pincode": "560001"
+        }
+      }
+    },
+    {
+      "id": "SYNTH-PUB-H6-11",
+      "awb": "SYNTH-AWB-H6-11",
+      "ndrId": "SYNTH-NDR-H6-11",
+      "reasonCode": "ADDRESS_ISSUE",
+      "language": "en",
+      "city": "Synthetic City",
+      "turns": [
+        "Flat 8C, Lotus Avenue, behind Ganesh Temple, 999999",
+        "Yes"
+      ],
+      "expectation": {
+        "outcome": "unresolved"
+      }
+    },
+    {
+      "id": "SYNTH-PUB-H6-12",
+      "awb": "SYNTH-AWB-H6-12",
+      "ndrId": "SYNTH-NDR-H6-12",
+      "reasonCode": "FUTURE_DELIVERY_REQUESTED",
+      "language": "en",
+      "city": "Synthetic City",
+      "turns": [
+        "Maybe sometime next week would be better",
+        "Yes"
+      ],
+      "expectation": {
+        "outcome": "unresolved"
+      }
+    },
+    {
+      "id": "SYNTH-PUB-H6-13",
+      "awb": "SYNTH-AWB-H6-13",
+      "ndrId": "SYNTH-NDR-H6-13",
+      "reasonCode": "CUSTOMER_NOT_REACHABLE",
+      "language": "en",
+      "city": "Synthetic City",
+      "turns": [
+        "Please do not message me anymore"
+      ],
+      "expectation": {
+        "outcome": "opt_out"
+      }
+    },
+    {
+      "id": "SYNTH-PUB-H6-14",
+      "awb": "SYNTH-AWB-H6-14",
+      "ndrId": "SYNTH-NDR-H6-14",
+      "reasonCode": "ADDRESS_ISSUE",
+      "language": "en",
+      "city": "Synthetic City",
+      "turns": [
+        "Flat 9D, Lotus Avenue, behind Ganesh Temple, 560001",
+        "Yes, change the flat to 10D"
+      ],
+      "expectation": {
+        "outcome": "unresolved"
+      }
+    }
+  ]
+}
