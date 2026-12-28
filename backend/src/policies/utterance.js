@@ -8,6 +8,11 @@ export function matchingText(value) {
     .replace(/[—–]/gu, ';').replace(/\s+/gu, ' ').trim();
 }
 
+// A punctuation break introducing reported speech is not a new instruction.
+export function bindReports(text) {
+  return text.replace(/\b(says?|said|reads?|states?|wrote|asks?|told me|(?:message|sms|text|email|word|instruction) (?:is|was))\s*[:,;.!]+\s*/gu, '$1 ');
+}
+
 export const words = pattern => new RegExp(`(?<![\\p{L}\\p{M}\\p{N}])(?:${pattern})(?![\\p{L}\\p{M}\\p{N}])`, 'iu');
 
 // Keep questions attached. Conditions can span these boundaries; callers must

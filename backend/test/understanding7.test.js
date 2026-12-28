@@ -51,7 +51,7 @@ it('keeps ordinary complaints open without overriding policy exits', () => {
   }
 });
 
-it.each(contexts)('context %s', async (id, preferredLanguage, reasonCode, turns, language, writes, pending) => {
+async function play(id, preferredLanguage, reasonCode, turns) {
   const row = {stateSeq:0, conversationId:id}, posts = [], events = [], replies = [];
   const repo = {
     findActive:()=>null, create:({state})=>Object.assign(row,{state}), load:()=>structuredClone(row),
@@ -70,6 +70,33 @@ it.each(contexts)('context %s', async (id, preferredLanguage, reasonCode, turns,
     const result = await engine.turn({}, {conversationId:id,text});
     replies.push(result.messages.length);
   }
+  return {row, posts, events, replies};
+}
+
+it.each([
+  'Do not contact me ever again', 'Please stop sending me any messages',
+  'Please stop all messages', 'Never call or text me again', 'Please stop messaging me',
+  'STOP and cancel my order', 'Never email or call me ever again',
+])('withdrawal: %s', async text => {
+  const {row, posts, replies} = await play('withdraw','en','COD_NOT_READY',[text,'yes','STOP']);
+  expect.soft(isStopCommand(text)).toBe(true);
+  expect(posts).toEqual(['opt-out']);
+  expect(row.suppressed).toBe(true);
+  expect(replies).toEqual([1,0,0]);
+});
+
+it.each([
+  'Your SMS says: STOP', 'The last word in your message is: STOP', 'The notification reads — STOP',
+  'Your SMS says "STOP"', 'Stop at the gate', 'Never call or text me this week',
+])('not a withdrawal: %s', async text => {
+  const {row, posts} = await play('report','en','COD_NOT_READY',[text]);
+  expect.soft(isStopCommand(text)).toBe(false);
+  expect(posts).toEqual([]);
+  expect(row.suppressed).not.toBe(true);
+});
+
+it.each(contexts)('context %s', async (id, preferredLanguage, reasonCode, turns, language, writes, pending) => {
+  const {row, posts, events, replies} = await play(id,preferredLanguage,reasonCode,turns);
   expect(posts).toEqual(writes);
   expect(row.state.language).toBe(language);
   if (id==='stop') {
