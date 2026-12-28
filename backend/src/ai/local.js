@@ -129,6 +129,9 @@ const actionNegated = /\b(?:cannot|cant|avoid|without|stop|prevent|reconsider|un
 const reportedInstruction = /\b(?:told|instructed|advised|directed|ordered|reminded|urged|asked) (?:me |us )?to\b|\b(?:says|reads|states|instructs|advises|tells me)\b/iu;
 const temporaryWindow = /\b(?:now|at present|currently|abhi|filhal|temporarily|until|till|(?:this|next) (?:weekend|week|month|year)|for (?:\w+ ){0,3}(?:hours?|days?|weeks?|months?))\b|अभी|இப்போது/iu;
 
+// Only a standalone positive preference is eligible for inference, never consent.
+const returnPreference = /^i (?:would rather|(?:would )?prefer to) send (?:it|(?:this|the|my) (?:parcel|package|order)) back[.!]*$/iu;
+
 function refusalIntent(text) {
   const parts = clauses(text);
   const requests = new Set(parts.filter(p => firmRefusal.test(p) || requestReturn.test(p) || unwanted.test(p)));
@@ -324,6 +327,7 @@ export function interpretLocal({ text = '', reason } = {}) {
   }
   const local = intent => ({handled:true, route:'local', decision:{intent}});
   if (reason === 'CUSTOMER_REFUSED') {
+    if (returnPreference.test(trimmed)) return {handled:false, route:'local', decision:null};
     const intent = refusalIntent(trimmed);
     if (intent) return local(intent);
   }

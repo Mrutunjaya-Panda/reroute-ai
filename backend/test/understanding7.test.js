@@ -14,6 +14,14 @@ it.each([
   expect(interpretLocal({text}).decision).toMatchObject({intent:'RESCHEDULE', slot:'evening'});
 });
 
+it('hands off standalone return preferences but guards negation and conditions locally', () => {
+  const interpret = text => interpretLocal({text, reason:'CUSTOMER_REFUSED'});
+  expect(interpret('I prefer to send my package back.')).toMatchObject({handled:false, decision:null});
+  for (const text of ['I would rather not send it back', 'I would rather send it back if delayed']) {
+    expect(interpret(text)).toMatchObject({handled:true, decision:{intent:'REJECT_OR_CORRECT'}});
+  }
+});
+
 it.each(rows)('routing $id', row => {
   const result = observe(row);
   expect(result.actual).toBe(row.gold);
