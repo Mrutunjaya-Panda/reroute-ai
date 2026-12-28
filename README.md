@@ -36,6 +36,11 @@ For example, a customer can say **“Kal subah”**, change the slot to **“श
 | Username | `<DEMO_OPERATOR_USERNAME>` |
 | Password | `<DEMO_OPERATOR_PASSWORD>` |
 
+Username: demo_026qNcAEz9QvOg
+Password: U4sLZ0qurKc2johzI-VtlFz9e_LI3i9RXcL9GZnS45s
+
+Use the demo credentials above to explore the operations console. This account is restricted to the isolated demonstration environment. Please use synthetic customer details only. Customer chat does not require an account.
+
 These placeholders won’t sign you in. You can explore [customer chat](https://reroute-ai-2jxn.onrender.com/chat) without an account.
 
 </details>
