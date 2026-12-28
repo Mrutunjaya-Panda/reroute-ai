@@ -1,13 +1,17 @@
-const STOP_RE = /^(?:s[\s-]*t[\s-]*o[\s-]*p|unsubscribe|opt[\s-]?out|band\s+karo|நிறுத்து)\s*[.!]*$/i;
+import { afterAffirmative, clauses, matchingText } from './utterance.js';
+
+const command = /^(?:s[ -]*t[ -]*o[ -]*p|unsubscribe(?: me)?|opt[ -]?out|band (?:karo|kar do)|बंद (?:करो|करें)|நிறுத்து(?:ங்கள்|ங்க)?)(?: now| please| thanks| me)*$/iu;
+const contact = '(?:messages?|messaging|msgs?|sms|texts?|texting|calls?|calling|contact(?:ing)?|notifications?|updates?|emails?|whatsapp)';
+const withdraw = new RegExp(`^(?:stop (?:sending (?:me )?)?|no more |(?:do not|don'?t|never) (?:send (?:me )?(?:any )?(?:more )?)?)${contact}(?: me| to me| again| anymore| any more| from now on| please| now| on whatsapp| about .{1,64})*$`, 'iu');
+const hindi = /^(?:(?:ab|aage se|mujhe|mujhse|mere ko|aur|koi|bhi|अब|मुझे|मुझसे|और|कोई|भी|आगे से) )*(?:messages?|msgs?|sms|texts?|calls?|contact|whatsapp|sandesh|संदेश|मैसेज|मेसेज|कॉल|फोन|संपर्क) (?:mat (?:bhej(?:o|na|iye)?|kar(?:o|na|iye)?)|band (?:kar(?:o|na|iye)?|kar (?:do|dijiye))|(?:bhejna|karna) band karo|मत (?:भेज(?:ो|ना|िए|ें)?|कर(?:ो|ना|ें|िए)?)|(?:भेजना |करना )?बंद (?:करो|करें|कर दो|कर दीजिए)|न भेजें)$/iu;
+const tamil = /^(?:(?:இனி|மேலும்|எனக்கு|என்னை|inime[ly]?|enakku) )*(?:செய்தி(?:களை|கள்)?|மெசேஜ்|அழைப்புகள்|அழைக்க|தொடர்பு|messages?|msgs?|sms|calls?|contact) (?:அனுப்ப வேண்டாம்|அனுப்பாதீ(?:ர்கள்|ங்க)|கொள்ள வேண்டாம்|வேண்டாம்|நிறுத்து(?:ங்கள்|ங்க)?|பண்ணாதீங்க|வேணாம்|(?:panna|anup+pa?|send panna) (?:ven[ad]+m|vendam)|pannathinga|anuppathinga|vendam|venam)$/iu;
 
 export function isStopCommand(text = '') {
-  if (typeof text !== 'string') return false;
-  const command=text.trim().replace(/’/g, "'");
-  if (STOP_RE.test(command)) return true;
-  if (/^(?:please\s+)?stop\s+contacting\s+me\b/i.test(command)) return true;
-  // Require a command boundary or an explicit messaging object, not a location.
-  return /(?:^|[,;.!।]\s*|\b(?:and|but)\s+)(?:please\s+)?(?:stop|unsubscribe|opt[ -]?out|band karo|बंद करो|நிறுத்து)(?=$|[,;.!।]|\s+(?:please|now|and|but|messaging|sending|messages|texting|calling)\b)/i.test(command) ||
-    /(?:^|\s)(?:do not|don't|never)\s+(?:message|text|contact|call)\s+me\b|\b(?:messages?|sms|calls?)\s+(?:mat bhejo|band karo)\b|(?:संदेश|मैसेज)\s*(?:बंद करो|मत भेजो|बंद करें)|(?:செய்தி|செய்திகளை)\s*(?:அனுப்ப வேண்டாம்|நிறுத்து)/i.test(command);
+  const view = matchingText(text).replace(/"[^"]*"|“[^”]*”|(?<!\p{L})'[^']*'(?!\p{L})/gu, ' quoted ');
+  return clauses(view).some(part => {
+    const request = afterAffirmative(part).replace(/^(?:please|pls|plz|kindly|कृपया|தயவு செய்து) /iu,'');
+    return command.test(request) || withdraw.test(request) || hindi.test(request) || tamil.test(request);
+  });
 }
 
 export function buildStopDecision({ alreadySuppressed = false } = {}) {

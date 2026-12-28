@@ -1,0 +1,22 @@
+// Matching view only: never write normalized text into customer data.
+export function matchingText(value) {
+  if (typeof value !== 'string') return '';
+  return value.normalize('NFC').toLowerCase().replace(/[Ａ-Ｚａ-ｚ！？。，；]/gu,
+    c => String.fromCharCode(c.charCodeAt(0) - 0xfee0))
+    .replace(/[’‘]/gu, "'").replace(/[؟⁇⁈⁉]/gu, '?')
+    .replace(/[\u200b\ufeff]/gu, ' ').replace(/[\u200c\u200d]/gu, '')
+    .replace(/[—–]/gu, ';').replace(/\s+/gu, ' ').trim();
+}
+
+export const words = pattern => new RegExp(`(?<![\\p{L}\\p{M}\\p{N}])(?:${pattern})(?![\\p{L}\\p{M}\\p{N}])`, 'iu');
+
+// Keep questions attached. Conditions can span these boundaries; callers must
+// check those on the full turn before inferring authority from one clause.
+export function clauses(text) {
+  return text.split(/[,;.!।:]+|(?<=\?) | (?:and|but|however|aur|lekin|magar|और|लेकिन|ஆனால்|மற்றும்|aana) /iu)
+    .map(part => part.trim()).filter(Boolean);
+}
+
+const prefix = /^(?:yes|yeah|yep|y|okay|ok|sure|fine|alright|all right|haan ji|ji haan|haan|ha|theek hai|theek|bilkul|हाँ|हां|जी हाँ|जी हां|ठीक है|ठीक|बिल्कुल|ஆமாம்|ஆம்|சரி|நிச்சயமாக|கண்டிப்பாக|aama|seri)(?:[\s,;:!।.\-]+|$)/iu;
+// This is also used before address capture. Preserve original casing and marks.
+export const afterAffirmative = text => text.trim().replace(prefix,'');

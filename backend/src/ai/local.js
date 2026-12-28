@@ -1,9 +1,12 @@
 import { languageSelection } from '../conversation/language.js';
 import { isStopCommand } from '../policies/stop.js';
+import { clauses, matchingText, words, afterAffirmative } from '../policies/utterance.js';
+export { afterAffirmative };
 
 // Explicit, context-free agreement turns only. Conditions, edits, questions,
 // negation and stop commands are never consent.
 const agreementPieces = [
+  'aama', 'aamam', 'seri pannunga', 'seri', 'சரிங்க', 'haanji', 'thik hai', 'theek hai ji',
   'that works for me', 'that works', 'works for me', 'that is fine', 'that is okay',
   'that is good', 'that is great', 'that sounds good', 'sounds good', 'sounds fine',
   'of course', 'go right ahead', 'go ahead', 'right ahead', 'go for it',
@@ -44,7 +47,7 @@ const weakAgreement = new Set(['please', 'ji', 'जी', 'कृपया', 'த
 
 function isExplicitConsent(value) {
   if (typeof value !== 'string') return false;
-  let rest = value.trim().replace(/[.!।]+$/u, '').trim();
+  let rest = matchingText(value).replace(/[.!।]+$/u, '').trim();
   if (!rest || agreementForbidden.test(rest)) return false;
   let strong = false;
   for (let guard = 0; guard < 12; guard++) {
@@ -59,14 +62,9 @@ function isExplicitConsent(value) {
   return strong && rest === '';
 }
 export const explicitConsent = isExplicitConsent;
-const prefix = /^(?:yes|yeah|yep|y|okay|ok|sure|fine|alright|all right|haan ji|ji haan|haan|ha|theek hai|theek|bilkul|हाँ|हां|जी हाँ|जी हां|ठीक है|ठीक|बिल्कुल|ஆமாம்|ஆம்|சரி|நிச்சயமாக|கண்டிப்பாக)(?:[\s,!.\-]+|$)/iu;
-export const afterAffirmative = text => text.trim().replace(prefix,'');
-
-const words = pattern => new RegExp(`(?<![\\p{L}\\p{M}\\p{N}])(?:${pattern})(?![\\p{L}\\p{M}\\p{N}])`, 'iu');
-const negation = words("no|not|never|don't|don’t|do not|nahi[n]?|mat|नहीं|नही|मत|வேண்டாம்|இல்லை");
+const negation = words("no|not|never|cannot|[a-z]+n't|dont|cant|wont|do not|nahi+n?|nhi+n?|mat|नहीं|नही|मत|வேண்டாம்|வேணாம்|இல்லை|ven[ad]+m|vendam|illa[i]?");
 const correction = words('change|correct|badlo|बदलो|बदलें|மாற்று|மாற்றவும்');
 const cancel = /^(?:please )?(?:cancel (?:my |the |this )?(?:order|delivery|it)|(?:order|ऑर्डर) (?:cancel|रद्द|कैंसिल) (?:kar do|karo|कर दो|करो|करें)|(?:ஆர்டர்|ஆர்டரை) ரத்து (?:செய்|செய்யவும்|செய்யுங்கள்|பண்ணுங்க))(?: please)?[.!।]*$/iu;
-const paymentClaim = words('paid|already|payment done|kar diya|भुगतान कर दिया|कर दिया|செலுத்திவிட்டேன்|ஏற்கனவே');
 const refuseOrder = /^(?:i (?:refuse|do not want|don’t want|don't want) (?:this |the |my )?(?:order|delivery|parcel)|(?:mujhe )?order nahi chahiye|(?:मुझे )?ऑर्डर नहीं चाहिए|ஆர்டர் வேண்டாம்)[.!।]*$/iu;
 
 const refusalUncertain = /\?|\b(?:maybe|perhaps|might|not sure|unsure|think|thinking|decide|later|would rather|rather|prefer|should i|shall i|do i|what if)\b|(?:शायद|सोचता|सोचती|पता नहीं|बाद में|क्या मैं)|(?:ஒருவேளை|தெரியவில்லை|யோசிக்கிறேன்|பிறகு|நான் என்ன)/iu;
@@ -116,6 +114,55 @@ const prepaidMention = new RegExp([
   String.raw`(?:ஆன்லைன்(?:இல்|ல்)?|ஆப்(?:\s+மூலம்)?|யுபிஐ|ஜிபே|போன்பே|பேட்மி|முன்பணம்|முன்\s+பணம்|ஆன்லைனில்|பணம்\s+செலுத்த|கட்டணம்\s+செலுத்த|டெலிவரிக்கு\s+முன்[^.!?]{0,40}(?:பணம்|செலுத்த|கட்டணம்))`,
 ].join('|'), 'iu');
 const OPTION_RE = /^[1-9]$/;
+
+// Scope a refusal to the requested operation. The negation in "don't want
+// this parcel" expresses the refusal; "don't want to return" does not.
+const refusalTopic = /\b(?:cancel(?:lation)?|return|refuse|reject|decline|wapas|wapis|vapas|vaapas|vaapis|thiruppi|tiruppi|back|rto)\b|वापस|रद्द|कैंसिल|कैंसल|திருப்பி|திரும்ப|ரத்து/iu;
+const requestReturn = /\b(?:cancel (?:my |the |this )?(?:order|parcel|delivery|it)|(?:cancel|return) (?:kar ?(?:do|dena|dijiye|dijie|o)|pannu(?:nga|ngal)|pannidu(?:nga)?)|(?:wa+pa?s|va+pas|vapis|wapis) (?:bhej ?(?:do|o|dena|dijiye)|kar ?(?:do|o|dena))|(?:th?irup+pi|th?irumba) anup+pu(?:nga|ngal)|send (?:it |the parcel )?to sender)\b|(?:cancel|return|रद्द|कैंसिल|कैंसल) (?:करो|कर दो|करें|कर दीजिए|कर देना|कीजिए)|(?:cancel|return|ரத்து) (?:செய்யுங்கள்|செய்யவும்|செய்|பண்ணுங்க)/iu;
+const unwanted = /\b(?:order|delivery|parcel|package|it|shipment) (?:(?:nhi|nahi+n?) (?:chahiye|chaiye|lena|lunga|lungi)|venam|vendam)$/iu;
+const condition = /\b(?:in case|otherwise|as long as|assuming|suppose|agar|agr|toh|nahi to|illana|na mattum)\b|तो$|नहीं तो|னால்|ட்டால்|ந்தால்|த்தால்|றால்|ன்னா|எனில்/iu;
+const uncertain = /\b(?:can i|can you|could|would|how|why|whether|what|possible|policy|kya|sakta|sakti|shayad|mudiyuma|pannalama|venuma|supposed|asked|said|requested|status)\b|क्या|कैसे|सकते|शायद|லாமா|முடியுமா|[“”"]/iu;
+const competing = /\b(?:wait|hold on|actually|changed my mind|instead|keep it|deliver|redeliver|reschedule|ruk|ruko|rehne do|chahiye ab|keep the|ignore|disregard|bring it|i want it|i will accept|hold it|or|ya|illai na)\b|रुको|रहने दो|डिलीवर(?!ी)|चाहिए मुझे|या फिर|டெலிவரி செய்|நிறுத்து|அல்லது/iu;
+const otherObject = words('money|refund|amount|payment|paise|paisa|cash|link|otp|call|message|email|number|address|पैसे|रकम|भुगतान|பணம்');
+const actionNegated = /\b(?:cannot|cant|avoid|without|stop|prevent|reconsider|undo|withdraw|revoke|vendam|venam|pannathinga|anuppathinga)\b|மாட்ட|ா(?:தே|தீ|மல்)|வேணாம்|வேண்டாம்|கூடாது/iu;
+
+function refusalIntent(text) {
+  const parts = clauses(text);
+  const requests = new Set(parts.filter(p => firmRefusal.test(p) || requestReturn.test(p) || unwanted.test(p)));
+  if (!requests.size && !refusalTopic.test(text)) return null;
+  if (!requests.size || conditionalRefusal.test(text) || condition.test(text) || competing.test(text) ||
+      refusalUncertain.test(text) || uncertain.test(text) || /\b(?:aana|naal|irundha|vandha|varalana|illatti|appo|agar|to hi|shayad|assuming|depending)\b/iu.test(text)) return 'REJECT_OR_CORRECT';
+  for (const part of parts) {
+    const action = part.replace(unwantedItemPrefix, '');
+    if (requests.has(part) && otherObject.test(part)) return 'REJECT_OR_CORRECT';
+    if (refusalTopic.test(action) || returnVerb.test(action)) {
+      if (negativeQualifier.test(action) || actionNegated.test(action) || negation.test(action)) return 'REJECT_OR_CORRECT';
+    } else if (requests.has(part)) {
+      // Temporary unavailability is not a refusal of the order itself.
+      if (scheduleFields(part) || /\b(?:now|at present|right now|currently|abhi|filhal)\b|अभी|இப்போது/iu.test(part)) return 'REJECT_OR_CORRECT';
+    } else if ((negation.test(part) || negativeQualifier.test(part)) && !scheduleFields(part) &&
+        !/^no (?:more |further )?(?:delays?|attempts?|waiting)\b/iu.test(part)) {
+      return 'REJECT_OR_CORRECT';
+    }
+  }
+  return 'CANCEL_ORDER';
+}
+
+const paymentSubject = /\b(?:payment|money|paise|paisa|amount|upi|pay|bhugtan|transaction|bill)\b|पेमेंट|भुगतान|पैसे|रकम|பணம்|கட்டணம்|பேமெண்ட்/iu;
+const completed = /\b(?:done|complete[d]?|successful|succeeded|sent|debited|transferred|kar (?:diya|di|chuka|chuki)|ho (?:gaya|gya|gyi|gayi)|de (?:diye|diya)|pannit+en|kattiten)\b|कर (?:दिया|दी|चुका|चुकी)|हो (?:गया|गई)|दे दि(?:ये|ए)|भेज दिए|सफल|செலுத்தி(?:விட்டேன்|யாச்சு)|கட்டிவிட்டேன்|செய்துவிட்டேன்/iu;
+const paid = /(?<!pre[ -])\b(?:paid|settled|payed)\b|செலுத்திவிட்டேன்|கட்டிவிட்டேன்/iu;
+const unpaidOrNoCash = /\b(?:no cash|(?:do not|don't|dont) have (?:any )?cash|cash (?:nahi+n?|nhi|illa[i]?)|(?:not|haven't|havent) paid(?: yet)?)\b|(?:कैश|नकद) नहीं|(?:பணம்|காசு) இல்லை/iu;
+const link = /\b(?:pay(?:ment)?|bhugtan|upi)(?: ka| ki)? link\b|\b(?:share|send|bhejo) (?:me )?(?:a |the )?(?:pay(?:ment)? )?link\b|\blink (?:bhej|chahiye|anupp)|लिंक (?:भेज|चाहिए)|லிங்க் அனுப்ப/iu;
+function codIntent(text) {
+  // Lack of cash or an unpaid balance doesn't negate a separate link request.
+  const parts = clauses(text).map(part => part.replace(unpaidOrNoCash, '').trim());
+  // A completed payment takes precedence over even an explicit link request.
+  if (parts.some(p => paid.test(p) || (paymentSubject.test(p) && completed.test(p)))) return 'REJECT_OR_CORRECT';
+  const requests = parts.filter(p => prepaidMention.test(p) || link.test(p));
+  if (!requests.length) return null;
+  if (parts.some(p => negation.test(p) || unpaid.test(p) || /\b(?:cash only|prefer cash|failed|declined|unable|not now|cod only|cash on delivery only|mat bhej|anuppathinga)\b|முடியாது|மாட்டேன்|அனுப்பாதீ|न भेज/iu.test(p))) return 'REJECT_OR_CORRECT';
+  return 'PREPAID';
+}
 
 const MONTH_NAMES = [
   [1, ['january', 'jan', 'janvari', 'janawari', 'जनवरी', 'ஜனவரி']],
@@ -263,7 +310,7 @@ function scheduleFields(text) {
 }
 
 export function interpretLocal({ text = '', reason } = {}) {
-  const trimmed = typeof text === 'string' ? text.trim() : '';
+  const trimmed = matchingText(text);
   if (!trimmed) return { handled: false, route: 'local', decision: null };
 
   if (isStopCommand(afterAffirmative(trimmed))) {
@@ -273,15 +320,15 @@ export function interpretLocal({ text = '', reason } = {}) {
     return { handled: true, route: 'local', decision: { intent: 'CONFIRM', confirmation: true } };
   }
   const local = intent => ({handled:true, route:'local', decision:{intent}});
-  if (cancel.test(trimmed) || refuseOrder.test(trimmed)) return local('CANCEL_ORDER');
-  if (reason === 'CUSTOMER_REFUSED' && firmRefusal.test(trimmed)) {
-    const remainder = trimmed.replace(unwantedItemPrefix, '');
-    if (conditionalRefusal.test(trimmed) || (returnVerb.test(trimmed) && (negativeQualifier.test(remainder) || /\bcannot\b/i.test(remainder)))) {
-      return local('REJECT_OR_CORRECT');
-    }
-    if (!refusalUncertain.test(trimmed)) return local('CANCEL_ORDER');
+  if (reason === 'CUSTOMER_REFUSED') {
+    const intent = refusalIntent(trimmed);
+    if (intent) return local(intent);
   }
-  if (reason === 'COD_NOT_READY' && paymentClaim.test(trimmed)) return local('REJECT_OR_CORRECT');
+  if (cancel.test(trimmed) || refuseOrder.test(trimmed)) return local('CANCEL_ORDER');
+  if (reason === 'COD_NOT_READY') {
+    const intent = codIntent(trimmed);
+    if (intent) return local(intent);
+  }
   const fields = scheduleFields(trimmed);
   if (negation.test(trimmed) || /^(?:n|cancel)[.!]*$/i.test(trimmed)) {
     if (reason === 'CUSTOMER_REFUSED') return local('AMBIGUOUS_REFUSAL');
@@ -291,7 +338,6 @@ export function interpretLocal({ text = '', reason } = {}) {
     }
     return { handled: true, route: 'local', decision: { intent: 'REJECT_OR_CORRECT', confirmation: false } };
   }
-  if (reason === 'COD_NOT_READY' && !unpaid.test(trimmed) && prepaidMention.test(trimmed)) return local('PREPAID');
 
   const optMatch = OPTION_RE.exec(trimmed);
   if (optMatch) {

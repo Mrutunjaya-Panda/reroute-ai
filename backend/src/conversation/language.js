@@ -1,3 +1,5 @@
+import { matchingText } from '../policies/utterance.js';
+
 export const SUPPORTED_LANGUAGES = Object.freeze(['en', 'hinglish', 'hi', 'ta']);
 
 const ALIASES = new Map([
@@ -41,22 +43,24 @@ export function detectScript(text) {
 
 export function detectLanguageHint(text) {
   if (typeof text !== 'string' || !text.trim()) return null;
-  const lower = text.trim().toLowerCase();
+  const lower = matchingText(text);
   if (/\b(english|inglish)\b/.test(lower)) return 'en';
   if (/\bhinglish\b/.test(lower)) return 'hinglish';
   if (/\bhindi\b|हिंदी|हिन्दी/.test(lower)) return 'hi';
-  if (/\btamil\b|தமிழ்/.test(lower)) return 'ta';
+  if (/\b(?:tamil|tamizh)\b|தமிழ்|தமிழில்/.test(lower)) return 'ta';
 
   const hi = /\p{Script=Devanagari}/u.test(text);
   const ta = /\p{Script=Tamil}/u.test(text);
   if (hi !== ta) return hi ? 'hi' : 'ta';
-  if (/\b(?:kal|aaj|parso[n]?|subah|dopahar|shaam|karo|nahi|haan)\b/.test(lower)) return 'hinglish';
+  if (/\b(?:naalai|naalaiku|pannunga|anuppunga|vendam|thiruppi|vanakkam)\b/.test(lower)) return 'ta';
+  if (/\b(?:kal|aaj|parso[n]?|subah|dopahar|shaam|karo|nahi|haan|bhejo|chahiye|mujhe|dijiye)\b/.test(lower)) return 'hinglish';
   return null;
 }
 
 export function languageSelection(text) {
-  const request = /^(?:please |switch to |speak |in |reply in )*(?:english|inglish|hinglish|hindi|tamil|हिंदी|हिन्दी|தமிழ்|தமிழில்)(?: please| mein| में| बोलो| பேசுங்கள்)*[.!।]*$/iu;
-  return request.test(text) ? detectLanguageHint(text) : null;
+  const request = /^(?:please |कृपया |switch to |speak |in |reply in |respond in |talk in |continue in )*(?:english|inglish|hinglish|hindi|tamil|tamizh|हिंदी|हिन्दी|தமிழ்|தமிழில்)(?: please| me| mein| में| bolo| boliye| baat karo| reply karo| बोलो| बोलिए| बात करें| बात करो| பேசுங்கள்| பேசுங்க| la| pesunga)*[.!।]*$/iu;
+  const view = matchingText(text);
+  return request.test(view) ? detectLanguageHint(view) : null;
 }
 
 export function selectInitialLanguage({ preferred, text } = {}) {
@@ -73,7 +77,15 @@ export function switchLanguage({ current = 'en', text, explicit } = {}) {
   const exp = normalizePreferredLanguage(explicit);
   if (exp) return exp;
 
-  const hint = detectLanguageHint(text);
+  const choice = languageSelection(text);
+  if (choice) return choice;
+  const view = matchingText(text);
+  // One acknowledgement or a language name inside an address is not a switch.
+  if (/\b(?:english|inglish|hinglish|hindi|tamil|tamizh)\b|हिंदी|हिन्दी|தமிழ்/u.test(view) ||
+      /^(?:haan(?: ji)?|theek hai|ji|हाँ|हां|जी|ठीक है|ஆம்|சரி|ஆமாம்)[.!।?]*$/u.test(view)) {
+    return normalizePreferredLanguage(current) ?? 'en';
+  }
+  const hint = detectLanguageHint(view);
   if (hint) return hint;
 
   return normalizePreferredLanguage(current) ?? 'en';

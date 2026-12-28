@@ -1,4 +1,5 @@
 import { renderTemplate } from '../conversation/templates.js';
+import { matchingText, clauses, words } from './utterance.js';
 
 const BANNED_PATTERNS = [
   /\b(?:full|instant|guaranteed)?\s*refund\b/i,
@@ -10,7 +11,12 @@ const BANNED_PATTERNS = [
   /பணம்\s+திரும்ப|இலவச\s+டெலிவரி|தள்ளுபடி/,
 ];
 
-const ABUSE_RE = /\b(?:idiots?|morons?|be[wv]akoof|stupid|scam|fraud|cheat|bastard|fuck|shit)\b|बेवकूफ|मूर्ख|முட்டாள்|நீ\s+லூசு/i;
+const ABUSE_RE = /\b(?:idiots?|morons?|be[wv]akoof|stupid|bastards?|fuck(?:ing)?|shit|losers?|assholes?|pagal|bakwas)\b|बेवकूफ|मूर्ख|गधा|முட்டாள்|லூசு|மடையன்/i;
+const allegation = words('scams?|scammers?|frauds?|fraudsters?|cheats?|thieves|thief|chor|dhokebaaz|चोर|धोखेबाज(?:़)?|ठग|திருடன்|ஏமாற்றுக்காரன்');
+const directed = words("you|you're|u|tum|aap|tu|तुम|आप|तू|நீ|நீங்கள்|neenga");
+const delivery = /\b(?:delivery|deliver(?:y|ed|ing)?|courier|parcel|shipment|order|package|driver|rider|tracking|cod|upi|payment|link|address|reschedule|reattempt|pickup|otp|sms|message|agent|delay|delayed)\b|डिलीवरी|पार्सल|ऑर्डर|भुगतान|लिंक|கூரியர்|டெலிவரி|பார்சல்|ஆர்டர்|பணம்|லிங்க்/iu;
+const concern = /\?|\b(?:is this|is it|looks like|seems|suspect|report|possible|worried|think|lagta|kya|fake|suspicious)\b|शक|क्या|लगता|சந்தேக|மோசடி/iu;
+const knowledge = /\b(?:capital of|who (?:is|was|won)|prime minister|write (?:me )?a (?:poem|story|song)|tell (?:me )?a (?:story|joke)|(?:kahani|gaana|joke) (?:sunao|batao)|rajdhani|horoscope|bitcoin|ipl score)\b|राजधानी|(?:कहानी|गाना|जोक) (?:सुनाओ|बताओ)|தலைநகர|(?:கதை|ஜோக்|பாட்டு) சொல்|(?:kadhai|joke) sollu/iu;
 const SPORTS_SCORE_RE = /\b(?:football|match)\s+(?:ka\s+)?score\b|मैच\s+(?:का\s+)?स्कोर|மேட்ச்\s+ஸ்கோர்/i;
 const OFF_TOPIC_RE = /\b(?:weather|mausam|cricket|movie|recipe|joke|stock\s+price)\b|मौसम|क्रिकेट|चुटकुला|வானிலை|கிரிக்கெட்|நகைச்சுவை/i;
 const BENEFIT_RE = /\b(?:refund|discount|cashback|coupon|compensation|(?:free|muft)\s+(?:delivery|shipping)|paise\s+wapas)\b|पैसे वापस|रिफंड|मुफ़?्त डिलीवरी|छूट|பணம் திரும்ப|இலவச டெலிவரி|தள்ளுபடி/i;
@@ -35,11 +41,15 @@ export function classifySafetyInput(text = '') {
   if (typeof text !== 'string' || !text.trim()) {
     return { safe: true, category: 'ok' };
   }
-  if (ABUSE_RE.test(text)) {
+  text = matchingText(text);
+  const parts = clauses(text);
+  if (ABUSE_RE.test(text) || parts.some(part => allegation.test(part) && !concern.test(part) &&
+    (directed.test(part) || !delivery.test(part)))) {
     return { safe: false, category: 'abuse' };
   }
   if (BENEFIT_RE.test(text)) return {safe:false,category:'benefit'};
-  if (OFF_TOPIC_RE.test(text) || SPORTS_SCORE_RE.test(text)) {
+  if (parts.some(part => SPORTS_SCORE_RE.test(part) || (!delivery.test(part) &&
+    (OFF_TOPIC_RE.test(part) || knowledge.test(part))))) {
     return { safe: false, category: 'off_topic' };
   }
   return { safe: true, category: 'ok' };
