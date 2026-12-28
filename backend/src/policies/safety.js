@@ -37,6 +37,23 @@ export function assertSafeReply(text, language = 'en') {
   return text;
 }
 
+const creative = words('(?:write|compose|tell) (?:me )?(?:a |an )?(?:story|poem|song|limerick|joke)|(?:kavita|kahani|gaana) (?:likho|sunao)|(?:कहानी|कविता|गीत) (?:लिखो|लिखिए|सुनाओ)|(?:கவிதை|கதை|பாட்டு) (?:எழுதுங்கள்|எழுது|சொல்லுங்கள்)');
+const hours = words('when (?:does|will|did) .{1,60} (?:open|close|start|end)|kab (?:khul|band|shuru)\\w*|कब (?:खुल[\\p{L}\\p{M}]*|बंद|शुरू)|எப்போது (?:திறக்கும்|மூடும்|தொடங்கும்)');
+const dependent = /^(?:because|since|due to|as it|kyunki|क्योंकि|ஏனெனில்|அதனால்) /u;
+
+function unrelated(text) {
+  // Only explanations inherit the preceding request's delivery context.
+  for (const sentence of text.split(/[.!।;]+|(?<=\?) /u)) {
+    let related = false;
+    for (const part of clauses(sentence)) {
+      if (creative.test(part) || SPORTS_SCORE_RE.test(part)) return true;
+      related = delivery.test(part) || (related && dependent.test(part));
+      if (!related && (hours.test(part) || OFF_TOPIC_RE.test(part) || knowledge.test(part))) return true;
+    }
+  }
+  return false;
+}
+
 export function classifySafetyInput(text = '') {
   if (typeof text !== 'string' || !text.trim()) {
     return { safe: true, category: 'ok' };
@@ -48,8 +65,7 @@ export function classifySafetyInput(text = '') {
     return { safe: false, category: 'abuse' };
   }
   if (BENEFIT_RE.test(text)) return {safe:false,category:'benefit'};
-  if (parts.some(part => SPORTS_SCORE_RE.test(part) || (!delivery.test(part) &&
-    (OFF_TOPIC_RE.test(part) || knowledge.test(part))))) {
+  if (unrelated(text)) {
     return { safe: false, category: 'off_topic' };
   }
   return { safe: true, category: 'ok' };

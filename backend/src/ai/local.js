@@ -5,26 +5,9 @@ export { afterAffirmative };
 
 // Explicit, context-free agreement turns only. Conditions, edits, questions,
 // negation and stop commands are never consent.
-const agreementPieces = [
-  'aama', 'aamam', 'seri pannunga', 'seri', 'சரிங்க', 'haanji', 'thik hai', 'theek hai ji',
-  'that works for me', 'that works', 'works for me', 'that is fine', 'that is okay',
-  'that is good', 'that is great', 'that sounds good', 'sounds good', 'sounds fine',
-  'of course', 'go right ahead', 'go ahead', 'right ahead', 'go for it',
-  'please go ahead', 'please proceed', 'please do', 'i confirm', 'confirm it',
-  'thank you', 'thanks', 'all right', 'alright', 'absolutely', 'definitely',
-  'certainly', 'exactly', 'please', 'proceed', 'confirmed', 'confirm', 'correct',
-  'right', 'sure', 'yes', 'yeah', 'yep', 'okay', 'ok', 'fine', 'y', 'do', 'it',
-  'haan ji', 'ji haan', 'haan', 'theek hai', 'theek', 'bilkul', 'sahi hai', 'sahi',
-  'zaroor', 'chalo', 'chalega', 'kar do', 'kar dijiye', 'karo', 'kar dena', 'ji',
-  'जी हाँ', 'जी हां', 'हाँ जी', 'हां जी', 'हाँ', 'हां', 'ठीक है', 'ठीक', 'सही है',
-  'सही', 'बिल्कुल', 'ज़रूर', 'जरूर', 'कर दीजिए', 'कर दें', 'कर दो', 'करो', 'करें',
-  'पुष्टि कर दें', 'पुष्टि करें', 'पुष्टि', 'कन्फर्म कर दें', 'कन्फर्म करें', 'कन्फर्म',
-  'कंफर्म', 'कृपया', 'जी', 'हो जाएगा', 'आगे बढ़ें', 'आगे बढ़िए',
-  'உறுதி செய்யுங்கள்', 'உறுதிப்படுத்துங்கள்', 'அப்படியே செய்யுங்கள்', 'அப்படியே',
-  'செய்துவிடுங்கள்', 'செய்யுங்கள்', 'செய்யவும்', 'தயவு செய்து', 'உறுதி',
-  'நிச்சயமாக', 'கண்டிப்பாக', 'ஆமாம்', 'ஆம்', 'சரி',
-];
 const agreementStrong = new Set([
+  'aama', 'aamam', 'seri pannunga', 'seri', 'சரிங்க', 'haanji', 'thik hai', 'aage badho',
+  'कर दीजिए', 'कर दें', 'कर दो', 'करो', 'करें', 'आगे बढ़ें', 'आगे बढ़िए', 'தொடருங்கள்',
   'yes', 'yeah', 'yep', 'y', 'ok', 'okay', 'sure', 'fine', 'alright', 'all right',
   'right', 'correct', 'exactly', 'absolutely', 'definitely', 'certainly', 'of course',
   'sounds good', 'sounds fine', 'that works for me', 'that works',
@@ -32,7 +15,7 @@ const agreementStrong = new Set([
   'that sounds good', 'go ahead', 'go right ahead', 'right ahead', 'go for it',
   'proceed', 'do it', 'please do', 'please go ahead', 'please proceed', 'i confirm',
   'confirm it', 'confirm', 'confirmed',
-  'haan ji', 'ji haan', 'haan', 'ha', 'theek hai', 'theek', 'bilkul', 'sahi hai', 'sahi',
+  'haan ji', 'ji haan', 'haan', 'theek hai', 'theek', 'bilkul', 'sahi hai', 'sahi',
   'zaroor', 'chalo', 'chalega', 'kar do', 'kar dijiye', 'karo', 'kar dena',
   'हाँ', 'हां', 'जी हाँ', 'जी हां', 'ठीक है', 'ठीक', 'सही है', 'सही', 'बिल्कुल',
   'ज़रूर', 'जरूर', 'पुष्टि', 'कन्फर्म', 'कंफर्म', 'हो जाएगा',
@@ -41,9 +24,9 @@ const agreementStrong = new Set([
   'அப்படியே', 'செய்யுங்கள்', 'செய்யவும்', 'செய்துவிடுங்கள்',
 ]);
 const agreementForbidden = /[?¿]|\b(?:if|unless|only|except|but|however|although|though|maybe|perhaps|probably|might|may|later|before|after|tomorrow|today|yesterday|morning|afternoon|evening|night|change|edit|replace|update|instead|wait|hold|cancel|return|refund|stop|unsubscribe|not|no|never|don['’]?t|dont|can['’]?t|cannot|won['’]?t)\b|(?:लेकिन|पर|अगर|यदि|सिर्फ|केवल|शायद|बाद|पहले|कल|आज|सुबह|शाम|दोपहर|रात|बदल|नहीं|मत|रुको|रुकिए|वापस|रद्द|शिकायत)|(?:ஆனால்|மட்டும்|என்றால்|பிறகு|முன்|நாளை|இன்று|காலை|மாலை|மதியம்|இரவு|மாற்று|வேண்டாம்|இல்லை|நிறுத்து|ஒருவேளை)/iu;
-const agreementRe = new RegExp(`^(?:${agreementPieces.map(piece => piece.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})(?=$|[\\s,]+)`, 'iu');
-const strongRe = new RegExp(`^(?:${[...agreementStrong].sort((a, b) => b.length - a.length).map(piece => piece.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})$`, 'iu');
-const weakAgreement = new Set(['please', 'ji', 'जी', 'कृपया', 'தயவு செய்து', 'thanks', 'thank you', 'do', 'it']);
+const courtesy = ['please', 'thanks', 'thank you', 'ji', 'shukriya', 'जी', 'कृपया', 'धन्यवाद', 'தயவு செய்து', 'தயவுசெய்து', 'நன்றி'];
+const agreementPieces = [...agreementStrong, ...courtesy].sort((a, b) => b.length - a.length);
+const agreementRe = new RegExp(`^(?:${agreementPieces.join('|')})(?=$|[\\s,])`, 'u');
 
 function isExplicitConsent(value) {
   if (typeof value !== 'string') return false;
@@ -55,8 +38,7 @@ function isExplicitConsent(value) {
     if (!rest) break;
     const match = agreementRe.exec(rest);
     if (!match) return false;
-    const piece = match[0].toLowerCase();
-    if (strongRe.test(match[0]) || !weakAgreement.has(piece)) strong = true;
+    if (agreementStrong.has(match[0])) strong = true;
     rest = rest.slice(match[0].length);
   }
   return strong && rest === '';
@@ -319,7 +301,7 @@ export function interpretLocal({ text = '', reason } = {}) {
   const trimmed = matchingText(text);
   if (!trimmed) return { handled: false, route: 'local', decision: null };
 
-  if (isStopCommand(afterAffirmative(trimmed))) {
+  if (isStopCommand(trimmed)) {
     return { handled: true, route: 'local', decision: { intent: 'OPT_OUT' } };
   }
   if (isExplicitConsent(trimmed)) {

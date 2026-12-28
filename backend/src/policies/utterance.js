@@ -10,7 +10,15 @@ export function matchingText(value) {
 
 // A punctuation break introducing reported speech is not a new instruction.
 export function bindReports(text) {
-  return text.replace(/\b(says?|said|reads?|states?|wrote|asks?|told me|(?:message|sms|text|email|word|instruction) (?:is|was))\s*[:,;.!]+\s*/gu, '$1 ');
+  return text.replace(/(?<![\p{L}\p{M}])(says?|said|reads?|states?|wrote|asks?|told me|(?:message|sms|text|email|word|instruction) (?:is|was)|bola|kaha|कहा|बोला|சொன்னார்|சொன்னான்)\s*[:,;.!।]+\s*/gu, '$1 ');
+}
+
+// Protect contractions inside as well as outside single-quoted speech.
+export function directText(value) {
+  return bindReports(matchingText(value)
+    .replace(/(?<=[\p{L}\p{M}])'(?=[\p{L}\p{M}])/gu, '’')
+    .replace(/"[^"]*"|“[^”]*”|'[^']*'/gu, ' quoted ')
+    .replace(/’/gu, "'").trim());
 }
 
 export const words = pattern => new RegExp(`(?<![\\p{L}\\p{M}\\p{N}])(?:${pattern})(?![\\p{L}\\p{M}\\p{N}])`, 'iu');
