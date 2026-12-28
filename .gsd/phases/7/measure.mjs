@@ -4,7 +4,7 @@ import {afterAffirmative, interpretLocal} from '../../../backend/src/ai/local.js
 import {isStopCommand} from '../../../backend/src/policies/stop.js';
 import {classifySafetyInput} from '../../../backend/src/policies/safety.js';
 
-const data = readFileSync(new URL('RESEARCH.md', import.meta.url),'utf8');
+const data = readFileSync(new URL(process.argv.includes('--blind') ? 'blind/RESEARCH.md' : 'RESEARCH.md', import.meta.url),'utf8');
 const rows = JSON.parse(data.split('```json')[1].split('```')[0]);
 const actions = ['CANCEL_ORDER','PREPAID','RESCHEDULE','CONFIRM','SWITCH_LANGUAGE','OPT_OUT'];
 function classify(text,reason) {
