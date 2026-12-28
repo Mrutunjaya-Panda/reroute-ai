@@ -1,11 +1,21 @@
 ---
 milestone: v1.0
-updated: 2026-12-26
+updated: 2026-12-28
 spec: ".gsd/SPEC.md (FINALIZED)"
 status: "Implementation in progress - Phases 1-3 verified; Phase 4 offline verified with owner live smoke pending (PARTIAL)"
 ---
 
 # REQUIREMENTS.md — ReRoute AI
+
+## Phase 7 extension (2026-12-28)
+
+| ID | Acceptance evidence | Status |
+|---|---|---|
+| P7-00 | Isolated start, reconciled submitted aggregate, synthetic probes, limitations and [batch gates](phases/7/ROADMAP.md) | [Audited](phases/7/0-SUMMARY.md) |
+| P7-01 | Batches 1–3: improve multilingual intent, field and revision tests without stale consent (M3/M6) | Pending approval |
+| P7-02 | Batches 4–6: one verified effect per eligible confirmation, durable suppression, isolation and measured latency/cost (M2/M4/G1/G2) | Pending |
+| P7-03 | Batch 7: independent regression and comparable owner aggregate, fixed denominators, zero unsafe or duplicate actions; residual limits disclosed (M1–M6/Engineering/G1/G2) | Pending |
+| P7-04 | Batch 8: separate decision after core gates (B1–B3) | Deferred |
 
 ## Overview
 

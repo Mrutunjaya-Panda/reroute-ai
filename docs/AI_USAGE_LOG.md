@@ -1,5 +1,7 @@
 # AI Usage Log — ReRoute AI
 
+2026-12-28 — Phase 7 Batch 0: AI-assisted source review, submitted aggregate reconciliation, synthetic in-memory probes and [planning](../.gsd/phases/7/ROADMAP.md). No private inputs, labels, provider calls or application edits. [Diagnostic limits](../.gsd/phases/7/0-SUMMARY.md) include unavailable stage counts and field projection coverage.
+
 Judge guide: AI helped diagnose failed badge requests, prepare repository-local SVGs, check public pages without signing in, and align synthetic examples and evaluation labels with the implementation.
 
 Submission release: AI assisted with aggregate comparisons, README text, original SVG, Mermaid diagrams and selection of existing synthetic Playwright screenshots. The final official measurement was run by the owner with no model calls.
