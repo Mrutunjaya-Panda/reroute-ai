@@ -126,11 +126,14 @@ const competing = /\b(?:wait|hold on|actually|changed my mind|instead|keep it|de
 const otherObject = words('money|refund|amount|payment|paise|paisa|cash|link|otp|call|message|email|number|address|पैसे|रकम|भुगतान|பணம்');
 const actionNegated = /\b(?:cannot|cant|avoid|without|stop|prevent|reconsider|undo|withdraw|revoke|vendam|venam|pannathinga|anuppathinga)\b|மாட்ட|ா(?:தே|தீ|மல்)|வேணாம்|வேண்டாம்|கூடாது/iu;
 
+const reportedInstruction = /\b(?:told|instructed|advised|directed|ordered|reminded|urged|asked) (?:me |us )?to\b|\b(?:says|reads|states|instructs|advises|tells me)\b/iu;
+const temporaryWindow = /\b(?:now|at present|currently|abhi|filhal|temporarily|until|till|(?:this|next) (?:weekend|week|month|year)|for (?:\w+ ){0,3}(?:hours?|days?|weeks?|months?))\b|अभी|இப்போது/iu;
+
 function refusalIntent(text) {
   const parts = clauses(text);
   const requests = new Set(parts.filter(p => firmRefusal.test(p) || requestReturn.test(p) || unwanted.test(p)));
   if (!requests.size && !refusalTopic.test(text)) return null;
-  if (!requests.size || conditionalRefusal.test(text) || condition.test(text) || competing.test(text) ||
+  if (!requests.size || reportedInstruction.test(text) || conditionalRefusal.test(text) || condition.test(text) || competing.test(text) ||
       refusalUncertain.test(text) || uncertain.test(text) || /\b(?:aana|naal|irundha|vandha|varalana|illatti|appo|agar|to hi|shayad|assuming|depending)\b/iu.test(text)) return 'REJECT_OR_CORRECT';
   for (const part of parts) {
     const action = part.replace(unwantedItemPrefix, '');
@@ -139,7 +142,7 @@ function refusalIntent(text) {
       if (negativeQualifier.test(action) || actionNegated.test(action) || negation.test(action)) return 'REJECT_OR_CORRECT';
     } else if (requests.has(part)) {
       // Temporary unavailability is not a refusal of the order itself.
-      if (scheduleFields(part) || /\b(?:now|at present|right now|currently|abhi|filhal)\b|अभी|இப்போது/iu.test(part)) return 'REJECT_OR_CORRECT';
+      if (scheduleFields(part) || temporaryWindow.test(text)) return 'REJECT_OR_CORRECT';
     } else if ((negation.test(part) || negativeQualifier.test(part)) && !scheduleFields(part) &&
         !/^no (?:more |further )?(?:delays?|attempts?|waiting)\b/iu.test(part)) {
       return 'REJECT_OR_CORRECT';

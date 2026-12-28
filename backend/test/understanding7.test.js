@@ -95,6 +95,23 @@ it.each([
   expect(row.suppressed).not.toBe(true);
 });
 
+it.each([
+  ['I cannot receive the parcel this week', false], ['I was told to return it', false],
+  ['I cannot accept this delivery for two days', false], ['The courier instructed me to return it', false],
+  ['Do not return it', false], ['I want to return it only if delivery fails', false],
+  ['Return it', true], ['I refuse this order', true], ['Please return the parcel this week', true],
+])('return authority: %s', async (text, firm) => {
+  const reason = 'CUSTOMER_REFUSED';
+  const first = await play('first','en',reason,[text]);
+  const confirmed = await play('confirmed','en',reason,[text,'yes']);
+  expect.soft(interpretLocal({text,reason}).decision?.intent === 'CANCEL_ORDER').toBe(firm);
+  expect(first.posts).toEqual([]);
+  expect.soft(first.row.state.proposal?.payload.operation).toBe(firm ? 'rto' : undefined);
+  expect(confirmed.posts).toEqual(firm ? ['rto'] : []);
+  if (firm) expect(confirmed.events.at(-1)).toMatchObject({consent:true, verified:'rto'});
+  else expect(confirmed.row.state.proposal?.payload.operation).toBeUndefined();
+});
+
 it.each(contexts)('context %s', async (id, preferredLanguage, reasonCode, turns, language, writes, pending) => {
   const {row, posts, events, replies} = await play(id,preferredLanguage,reasonCode,turns);
   expect(posts).toEqual(writes);
