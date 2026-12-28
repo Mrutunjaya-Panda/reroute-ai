@@ -1,9 +1,18 @@
 import { expect, it } from 'vitest';
 import { rows, observe, contexts, now } from './support/understanding7.js';
 import { interpretLocal } from '../src/ai/local.js';
+import { switchLanguage } from '../src/conversation/language.js';
 import { createOrchestrator } from '../src/conversation/orchestrator.js';
 import { isStopCommand } from '../src/policies/stop.js';
 import { classifySafetyInput } from '../src/policies/safety.js';
+
+it.each([
+  ['Reply in Hindi; tomorrow evening', 'hi'], ['Tamil Nadu, tomorrow evening', 'en'],
+  ['हाँ, tomorrow evening', 'en'], ['Tamil, tomorrow evening', 'ta'],
+])('language alongside an edit: %s', (text, expected) => {
+  expect(switchLanguage({current:'en', text})).toBe(expected);
+  expect(interpretLocal({text}).decision).toMatchObject({intent:'RESCHEDULE', slot:'evening'});
+});
 
 it.each(rows)('routing $id', row => {
   const result = observe(row);

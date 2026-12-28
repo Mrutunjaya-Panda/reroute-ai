@@ -77,15 +77,16 @@ export function switchLanguage({ current = 'en', text, explicit } = {}) {
   const exp = normalizePreferredLanguage(explicit);
   if (exp) return exp;
 
-  const choice = languageSelection(text);
-  if (choice) return choice;
+  // A leading choice can accompany an edit. Keep the full turn for intent parsing.
   const view = matchingText(text);
+  const choice = languageSelection(view.split(/[,;:]/u, 1)[0]);
+  if (choice) return choice;
   // One acknowledgement or a language name inside an address is not a switch.
   if (/\b(?:english|inglish|hinglish|hindi|tamil|tamizh)\b|हिंदी|हिन्दी|தமிழ்/u.test(view) ||
       /^(?:haan(?: ji)?|theek hai|ji|हाँ|हां|जी|ठीक है|ஆம்|சரி|ஆமாம்)[.!।?]*$/u.test(view)) {
     return normalizePreferredLanguage(current) ?? 'en';
   }
-  const hint = detectLanguageHint(view);
+  const hint = detectLanguageHint(view.replace(/^(?:हाँ|हां|जी|ठीक है|ஆம்|சரி|ஆமாம்)\s*[,;:]\s*/u, ''));
   if (hint) return hint;
 
   return normalizePreferredLanguage(current) ?? 'en';
