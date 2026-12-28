@@ -25,8 +25,20 @@ For example, a customer can say **“Kal subah”**, change the slot to **“श
 | Open | Login |
 |---|---|
 | [Live application](https://reroute-ai-2jxn.onrender.com) · [Customer chat](https://reroute-ai-2jxn.onrender.com/chat) | No account required. Use synthetic details only. |
-| [Operations console](https://reroute-ai-2jxn.onrender.com/ops) | Select **Sign in** with the demo username and password from private judging materials. If missing, request the restricted login through the organizer’s private channel. |
+| [Operations console](https://reroute-ai-2jxn.onrender.com/ops) | Enter your assigned demo credentials and select **Sign in**. |
 | [Automated evaluator](#evaluator-api) | Independent of operator login. The evaluator supplies its own tenant key. |
+
+<details>
+<summary>Demo operator sign-in · placeholders only</summary>
+
+| Field | Placeholder |
+|---|---|
+| Username | `<DEMO_OPERATOR_USERNAME>` |
+| Password | `<DEMO_OPERATOR_PASSWORD>` |
+
+These placeholders won’t sign you in. You can explore [customer chat](https://reroute-ai-2jxn.onrender.com/chat) without an account.
+
+</details>
 
 **Two-minute walkthrough** · Allow about a minute extra if the free Render service is waking up. If a page returns 502 or 503, check [readiness](https://reroute-ai-2jxn.onrender.com/ready) and refresh the same tab.
 
