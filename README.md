@@ -8,7 +8,7 @@
 
 **India AI Open · Round 2 · Forward Deployed Engineer Build**<br/>Solo submission by **Mrutunjaya Panda**
 
-[Demo](#try-the-demo) · [Scenarios](#implemented-capabilities) · [Results](#evaluation) · [Architecture](#architecture) · [Requirements](#requirements-coverage) · [Setup](#local-setup-and-tests) · [API](#evaluator-api)
+[Quick demo](#quick-demo) · [Scenarios](#implemented-capabilities) · [Results](#evaluation) · [Architecture](#architecture) · [Requirements](#requirements-coverage) · [Setup](#local-setup-and-tests) · [API](#evaluator-api)
 
 </div>
 
@@ -18,9 +18,25 @@ A failed delivery creates a non-delivery report (NDR). Someone must reach the cu
 
 For example, a customer can say **“Kal subah”**, change the slot to **“शाम”**, then confirm the revised date and time. The first proposal expires on correction. The customer sees a verified result only after the carrier state matches the request.
 
+## Quick demo
+
+### Demo access
+
+| Open | Login |
+|---|---|
+| [Live application](https://reroute-ai-2jxn.onrender.com) · [Customer chat](https://reroute-ai-2jxn.onrender.com/chat) | No account required. Use synthetic details only. |
+| [Operations console](https://reroute-ai-2jxn.onrender.com/ops) | Select **Sign in** with the demo username and password from private judging materials. If missing, request the restricted login through the organizer’s private channel. |
+| [Automated evaluator](#evaluator-api) | Independent of operator login. The evaluator supplies its own tenant key. |
+
+**Two-minute walkthrough** · Allow about a minute extra if the free Render service is waking up. If a page returns 502 or 503, check [readiness](https://reroute-ai-2jxn.onrender.com/ready) and refresh the same tab.
+
+1. **Chat · 45 seconds.** Choose **Missed the call** and send `Kal subah` or `நாளை காலை` (tomorrow morning). If tomorrow is Sunday, choose another eligible day. Change the slot to `Evening` and check the revised summary.
+2. **Verify · 45 seconds.** Confirm once to request the sandbox TMS update. Only **Verified** indicates matching carrier read-back. In Operations, inspect the case’s **Action timeline** and open **Metrics** to see the reporting window and recovery counts.
+3. **Take over · 30–60 seconds.** Use a separate open, unconfirmed sample case you started. Match its Case label in the inbox, select **Take over**, and send `Checking now`. In chat, verify the reply and automation pause. Try **STOP** last to suppress further automated contact.
+
 ## Try the demo
 
-> **First visit:** [Customer chat](https://reroute-ai-2jxn.onrender.com/chat) needs no login. Allow about a minute for the free Render service to wake after inactivity; actual startup time varies. If it is still loading, check [readiness](https://reroute-ai-2jxn.onrender.com/ready) and refresh the same tab. Demo inventory is finite.
+> Demo inventory is finite. To explore without making a carrier change, stop at the summary and use the same open case for takeover.
 
 ### 01 · Customer chat
 
@@ -36,7 +52,7 @@ For example, a customer can say **“Kal subah”**, change the slot to **“श
 
 ### 02 · Operations console
 
-**Judge login:** Open [Operations](https://reroute-ai-2jxn.onrender.com/ops) in a second tab. Enter the isolated demo operator username and password shared out of band, then select **Sign in**. If the login is missing from your private judging materials, ask the organizer to request demo access from the submitter. No evaluator API key is needed.
+Open [Operations](https://reroute-ai-2jxn.onrender.com/ops) in a second tab. The demo login is shared out of band because operators can view and reply to conversations across the demo tenant. Use only your own sample case.
 
 - **Human takeover:** Use an open case **before** confirmation. Match the Case label in the inbox, select **Take over**, and send `Checking now`. Return to chat to see the operator reply and the automation-paused notice.
 - **STOP suppression:** Try this last. Select **STOP** in chat and check that the composer disappears. This opts the case out of further automated contact. It does not undo earlier carrier changes.
