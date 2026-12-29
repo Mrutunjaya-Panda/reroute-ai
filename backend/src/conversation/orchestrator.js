@@ -247,7 +247,7 @@ export function createOrchestrator({
         const addressText = afterAffirmative(request.remaining)
           .replace(/(^|[,;\n])\s*flat +(?:no\.?|number)(?=[ :#=]|$)/giu,'$1Flat')
           .replace(/(^|[,;\n])\s*address +line *1(?=[ :#=]|$)/giu,'$1Line1');
-        addressDraft = addressEdit(addressText,state.captured);
+        addressDraft = addressEdit(addressText,state.captured,state.context.city);
         serviceabilityEvidence = null;
       }
       event.intent = decision.intent;
@@ -264,7 +264,6 @@ export function createOrchestrator({
         }
       }
 
-      let resumeAddress=false;
       if (decision.intent === 'SWITCH_LANGUAGE' && decision.language) {
         const requested = switchLanguage({ current: state.language, explicit: decision.language });
         const nextLang = brand.allowedLanguages.includes(requested) ? requested : brand.defaultFallbackLanguage;
@@ -287,7 +286,6 @@ export function createOrchestrator({
           decision={intent:'RESCHEDULE'};
         } else if (privateAddress && (replacing?.action==='UPDATE_ADDRESS' ||
             (Object.keys(state.captured).length && !validateAddressDraft({...state.captured,existingCity:state.context.city}).valid))) {
-          resumeAddress=true;
           addressDraft ??= {};
         } else if (replacing?.operation==='rto' && state.captured.firm===true) {
           decision={intent:'CANCEL_ORDER'};
@@ -367,6 +365,7 @@ export function createOrchestrator({
       if (permits('UPDATE_ADDRESS') && state.reason === 'ADDRESS_ISSUE' && addressDraft) {
         event.intent = 'UPDATE_ADDRESS';
         const captured = {...state.captured,...addressDraft};
+        if(captured.city===undefined && state.context.city) captured.city=state.context.city;
         const draftRes = validateAddressDraft({ ...captured, existingCity: state.context?.city });
         event.draft = captured;
         async function askAddress(reason) {
@@ -382,7 +381,7 @@ export function createOrchestrator({
         const pin = typeof captured.pin === 'string' ? captured.pin.trim() : '';
         if (!/^\d{6}$/.test(pin) || (!draftRes.valid && !('pin' in addressDraft))) {
           if ('pin' in addressDraft) event.pin='malformed';
-          return await askAddress(draftRes.reason);
+          return await askAddress('pin' in addressDraft && !/^\d{6}$/.test(pin) ? 'invalid_pin' : draftRes.reason);
         }
         if (!structuredAddress && lookupPin) {
           try { serviceabilityEvidence = await lookupPin(pin,{deadlineMs:end,signal}); }
@@ -402,9 +401,10 @@ export function createOrchestrator({
         });
         event.draft = draftRes.draft;
         if (!intentRes.valid) return await askAddress(intentRes.reason);
-        // The browser alias has a fixed, privacy-allowlisted city/PIN summary.
-        const summary = structuredAddress || resumeAddress ? `${city} ${pin}` : `${house}, ${addressLine}, ${landmark}, ${city} ${pin}`;
-        const msg = safeReply('confirm_summary', state.language, {summary});
+        // Never echo customer-provided words into the assistant transcript.
+        const initial=value=>value.match(/^[\p{L}\d]/u)?.[0]??'';
+        const summary = `${initial(house)}***, ${initial(addressLine)}***, ${initial(landmark)}***, ${initial(city)}*** · PIN ****${pin.slice(-2)}`;
+        const msg = safeReply('confirm_address', state.language, {summary});
         if (!msg.includes(summary)) return await askAddress('address');
         state = transitionState(state, STATES.CONFIRMATION, {
           trusted: true,

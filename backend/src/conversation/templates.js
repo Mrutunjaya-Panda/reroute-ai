@@ -101,6 +101,12 @@ const CATALOG = Object.freeze({
     hi: 'यह जानकारी स्वीकार नहीं की जा सकी ({reason})। कृपया पुनः प्रयास करें।',
     ta: 'இந்தத் தகவலை ஏற்க முடியவில்லை ({reason}). தயவுசெய்து மீண்டும் முயற்சிக்கவும்.',
   }),
+  confirm_address: Object.freeze({
+    en: 'House, street, landmark, city: {summary}. Confirm this address? Reply YES or send a correction.',
+    hinglish: 'Ghar, gali, landmark, shehar: {summary}. Yeh address confirm karein? YES likhein ya badlav batayein.',
+    hi: 'मकान, गली, लैंडमार्क, शहर: {summary}। इस पते की पुष्टि करें? YES लिखें या बदलाव बताएं।',
+    ta: 'வீடு, தெரு, அடையாளம், நகரம்: {summary}. இந்த முகவரியை உறுதிப்படுத்தவா? YES எனப் பதிலளிக்கவும் அல்லது மாற்றத்தைச் சொல்லவும்.',
+  }),
   confirm_summary: Object.freeze({
     en: 'Please confirm: {summary}. Reply YES to confirm or let us know what to change.',
     hinglish: 'Kripya confirm karein: {summary}. Confirm karne ke liye YES likhein ya badlav batayein.',
