@@ -7,7 +7,8 @@ import { languageRequest, selectInitialLanguage, switchLanguage } from './langua
 import { renderTemplate } from './templates.js';
 import { STATES, applyCorrection, createInitialState, transitionState, reviseAddress, groundedAddress } from './state.js';
 import { mergeSchedule, resolveReattemptChoice } from '../policies/reattempt.js';
-import { addressEdit, normalizeAddressIntent, validateAddressDraft } from '../policies/address.js';
+import { normalizeAddressIntent, validateAddressDraft } from '../policies/address.js';
+import { addressCandidates } from '../policies/addressExtract.js';
 import { evaluateCodPrepaid, prepaidOffer } from '../policies/cod.js';
 import { evaluateRefusal } from '../policies/refusal.js';
 import { buildStopDecision, isStopCommand } from '../policies/stop.js';
@@ -255,9 +256,11 @@ export function createOrchestrator({
         decision = {intent:'PREPAID'};
       }
       const structuredAddress = !!addressDraft;
+      let candidates;
       if (privateAddress && !addressDraft && !consent && !request.conflict && decision.intent !== 'SWITCH_LANGUAGE') {
         const addressText = afterAffirmative(request.remaining);
-        addressDraft = addressEdit(addressText,state.captured,state.context.city,state.addressPrompt);
+        candidates=addressCandidates(addressText,state,stateSeq+1);
+        addressDraft=candidates?.edit;
         // A bare number can answer a PIN prompt, but is not a grounded edit
         // to an already complete proposal.
         if (state.addressPrompt!=='pin' && addressDraft?.pin && Object.keys(addressDraft).length===1 &&
@@ -333,6 +336,20 @@ export function createOrchestrator({
           await repo.saveState(conversationId,state,stateSeq);
           return { conversationId, messages: [] };
         }
+        if(privateAddress && lookupPin){
+          const pin=state.pendingAction.pincode;
+          let fresh;
+          try { fresh=await lookupPin(pin,{deadlineMs:end,signal}); } catch { fresh=null; }
+          if(fresh?.pincode!==pin || fresh.valid!==true || fresh.serviceable!==true){
+            state=applyCorrection(state,{pin:''});
+            state.addressPrompt='pin';
+            delete state.addressSources.pin;
+            await repo.saveState(conversationId,state,stateSeq);
+            const msg=safeReply('check_pin',state.language);
+            await repo.appendMessage(conversationId,{role:'assistant',text:msg,at:now()});
+            return {conversationId,messages:[msg]};
+          }
+        }
         const confirmationId = `confirm:${conversationId}:${state.pendingAction?.operation ?? 'action'}:${stateSeq}`;
         if (state.pendingAction.operation==='payment-mode') event.intent='PREPAID';
         event.approved = stateSeq;
@@ -379,7 +396,7 @@ export function createOrchestrator({
       // 5. Reason-specific capture
       if (permits('UPDATE_ADDRESS') && state.reason === 'ADDRESS_ISSUE' && addressDraft) {
         event.intent = 'UPDATE_ADDRESS';
-        state=reviseAddress(state,addressDraft,stateSeq+1,structuredAddress);
+        state=reviseAddress(state,addressDraft,stateSeq+1,structuredAddress,candidates);
         const {captured}=state;
         const draftRes = validateAddressDraft({ ...captured, existingCity: state.context?.city });
         event.draft = captured;
@@ -418,10 +435,11 @@ export function createOrchestrator({
         });
         event.draft = draftRes.draft;
         if (!intentRes.valid) return await askAddress(intentRes.reason);
-        if(captured.city===undefined)state.addressSources.city={source:'shipment',revision:stateSeq+1};
+        if(captured.city===undefined)state.addressSources.city={source:'shipment',revision:stateSeq+1,role:'city',destination:state.destination};
+        if(!groundedAddress({...state,captured:draftRes.draft},stateSeq+1))return await askAddress('missing_house');
         // Never echo customer-provided words into the assistant transcript.
         const initial=value=>value.match(/^[\p{L}\d]/u)?.[0]??'';
-        const summary = `${initial(house)}***, ${initial(addressLine)}***, ${initial(landmark)}***, ${initial(city)}*** · PIN ****${pin.slice(-2)}`;
+        const summary = `${initial(house)}***, ${initial(addressLine)}***, ${initial(landmark)}***, ${initial(city)}*** · PIN ****${pin.slice(-2)} · #${stateSeq+1}`;
         const msg = safeReply('confirm_address', state.language, {summary});
         if (!msg.includes(summary)) return await askAddress('address');
         state = transitionState(state, STATES.CONFIRMATION, {

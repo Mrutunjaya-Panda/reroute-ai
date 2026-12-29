@@ -154,26 +154,30 @@ export function applyCorrection(state, fields) {
 
 const addressKeys=['house','addressLine','landmark','city','pin'];
 // Blank edits revoke a field. Never promote a legacy/unproven value into a new review.
-export function reviseAddress(state, edit, revision, structured) {
+export function reviseAddress(state, edit, revision, structured, candidates) {
   const captured={}, addressSources={};
+  const destination=structured ? revision : candidates?.destination??state.destination??revision;
   for(const key of addressKeys){
     if(Object.hasOwn(edit,key)){
       if(edit[key]===undefined)continue;
       captured[key]=edit[key];
-      if(edit[key]) addressSources[key]={source:structured?'structured':'customer',revision};
-    }else if(state.addressSources?.[key] && state.captured[key]){
+      if(edit[key]) addressSources[key]={source:structured?'structured':'customer',revision,role:key,destination,...candidates?.sources[key]};
+    }else if(state.addressSources?.[key]?.destination===destination && state.captured[key]){
       captured[key]=state.captured[key];
       addressSources[key]=state.addressSources[key];
     }else if(Object.hasOwn(state.captured,key))captured[key]='';
   }
-  return {...state,captured,addressSources,addressPrompt:null};
+  return {...state,captured,addressSources,destination,addressPrompt:null};
 }
 
 export function groundedAddress(state,revision){
   return state.addressPrompt===null && addressKeys.every(key=>{
     const evidence=state.addressSources?.[key];
-    return Number.isInteger(evidence?.revision)&&evidence.revision>0&&evidence.revision<=revision&&
-      (['structured','customer'].includes(evidence.source)||
+    return Number.isInteger(state.destination)&&evidence?.role===key&&evidence.destination===state.destination&&
+      Number.isInteger(evidence.revision)&&evidence.revision>=state.destination&&evidence.revision<=revision&&
+      (evidence.source==='structured'||
+       evidence.source==='customer'&&Array.isArray(evidence.spans)&&evidence.spans.length>0&&
+         evidence.spans.every(s=>s.turn>=state.destination&&s.turn<=evidence.revision&&s.start>=0&&s.end>s.start)||
        key==='city'&&evidence.source==='shipment'&&state.captured.city===state.context.city?.trim());
   });
 }

@@ -35,6 +35,12 @@ function fragments(input,existingCity) {
         (road.test(prefix)||locality.test(prefix)||suffix.test(prefix)||tag?.landmark||tag?.city||
          prefix.toLowerCase()===existingCity?.toLowerCase());
     if(splitPin) part=prefix;
+    // A trailing shipment city before a PIN is its own component, not
+    // part of the preceding landmark or street.
+    const end=existingCity?.trim();
+    const cityTail=splitPin && end && part.toLowerCase().endsWith(' '+end.toLowerCase()) &&
+      !marker.exec(part)?.groups.city && !marker.exec(part.slice(0,-end.length).trim())?.groups.city;
+    if(cityTail)part=part.slice(0,-end.length).trim();
     if(suffix.test(part)) {
       const stem=part.replace(suffix,'');
       part=tag?.landmark ? stem : 'near '+stem;
@@ -46,17 +52,19 @@ function fragments(input,existingCity) {
       if(city) parts.push(`${lm[0]} ${city[1]}`,city[2]);
       else parts.push(field);
     }
+    if(cityTail)parts.push(prefix.slice(-end.length));
     if(splitPin) parts.push(tail[1]);
   }
   return parts;
 }
 
+const reset=()=>({house:'',addressLine:'',landmark:'',pin:'',city:undefined});
 // An absent key means retain; an empty value explicitly invalidates a field.
-export function addressEdit(text, previous={}, existingCity, prompt=null) {
+function parseEdit(text, previous={}, existingCity, prompt=null) {
   if(typeof text!=='string') return null;
   const raw=digits(text.normalize('NFC')).replace(/[^\S\n]+/gu,' ').trim();
-  if(/^(?:please )?(?:ignore|forget|discard|withdraw|cancel|do not use|don't use|do not change|don't change)\b|रहने दो|வேண்டாம்/iu.test(raw))
-    return {house:'',addressLine:'',landmark:'',pin:'',city:undefined};
+  if(/\b(?:ignore|forget|discard|withdraw|cancel|scratch that|never mind|nevermind|undo|rehne do|mat badlo|do not use|don't use|do not change|don't change)\b|रहने दो|मत बदल|வேண்டாம்|மாற்றாத/iu.test(raw))
+    return reset();
   const add=/^(?:please )?(?:add|append|also include|include) (.+)$/iu.exec(clean(raw));
   if(add){
     const part=add[1],line=previous.addressLine;
@@ -86,9 +94,10 @@ export function addressEdit(text, previous={}, existingCity, prompt=null) {
     return {[Object.keys(disputedField.groups).find(k=>disputedField.groups[k])]:''};
   }
   const edit={}, conflicts=new Set();
+  let unexplained=false;
   const put=(key,value)=>{
     const bad=disputed.test(value)||chatter.test(value)||conversation.test(value)||unrelated.test(value)||/\d{6}/.test(value)&&key!=='pin';
-    if(edit[key] && edit[key]!==value || disputed.test(value) && /\d|\bor\b|\bya\b|या|அல்லது/iu.test(value)) conflicts.add(key);
+    if((key in edit && edit[key]!==value) || disputed.test(value) && /\d|\bor\b|\bya\b|या|அல்லது/iu.test(value)) conflicts.add(key);
     edit[key]=bad || conflicts.has(key) ? '' : value;
   };
   const parts=fragments(input,existingCity);
@@ -112,7 +121,8 @@ export function addressEdit(text, previous={}, existingCity, prompt=null) {
     }
     if(!key && /\d{6}/.test(chunk)) { if(evidence || solicited) { put('pin',''); conflicts.add('pin'); } continue; }
     if(key==='landmark'||key==='city') { put(key,/\p{L}/u.test(value)?value:''); continue; }
-    if(!key && (chatter.test(value)||/^(?:india|भारत|இந்தியா)$/iu.test(value))) continue;
+    if(!key && /^(?:india|भारत|இந்தியா|please|thanks|thank you)$/iu.test(value)) continue;
+    if(!key && chatter.test(value)){unexplained=true;continue;}
     if(key==='house') value=value.replace(houseLabel,'').replace(/^(?:to|is) /iu,'');
     const pair=number.exec(value);
     if(!key && pair && locality.test(value) && /^(?:block|phase|sector) /iu.test(value)) { put('addressLine',value); continue; }
@@ -133,7 +143,7 @@ export function addressEdit(text, previous={}, existingCity, prompt=null) {
       continue;
     }
     const line=edit.addressLine??previous.addressLine;
-    if(value.toLowerCase()===existingCity?.toLowerCase() && (evidence||solicited)) put('city',value);
+    if(value.toLowerCase()===existingCity?.toLowerCase() && (evidence||solicited||prompt==='city')) put('city',value);
     else if(road.test(value)) put('addressLine',solicited && !edit.house && !replacement ? '' : value);
     else if(locality.test(value)) {
       const numbered=/^(?:block|phase|sector|ब्लॉक|सेक्टर|பகுதி) [a-z]?\d{1,3}[a-z]?$/iu.test(value);
@@ -143,17 +153,58 @@ export function addressEdit(text, previous={}, existingCity, prompt=null) {
       else put('addressLine',solicited && !edit.house && !replacement ? '' : value);
     } else if(prompt==='city' && !existingCity && !previous.city && parts.length===1 && /^[\p{L}][\p{L}\p{M} .’-]{1,79}$/u.test(value)) {
       put('city',value);
-    } else if(edit.landmark || solicited) {
-      // A plausible alternative without a field boundary cannot authorize the old draft.
-      put('landmark','');
-    }
+    } else unexplained=true;
+  }
+  if(unexplained && (evidence || Object.keys(edit).length || Object.keys(previous).length)) {
+    // A single unknown place adjacent to the PIN may contradict shipment
+    // city. Never silently default it or drop an unassigned fragment.
+    if(parts.length>1 && !('city' in edit) && !alternative.test(input))edit.city='';
+    else return reset();
   }
   if(noise && Object.keys(edit).length) edit.pin='';
-  if(alternative.test(input) && !Object.values(edit).includes('') && (evidence||solicited)) edit.addressLine='';
+  if(alternative.test(input) && (evidence||solicited)) {
+    // A single disputed slot can be answered again. Multiple destinations
+    // cannot donate even apparently complete fields to a later correction.
+    const roles=Object.keys(edit);
+    return roles.length===1 ? {[roles[0]]:''} : reset();
+  }
   const targeted=/^(?:change|correct|update|set|replace) (?:the |my )?(?:house|flat|plot|door|unit|address line|street)\b/iu.test(raw);
-  if(Object.keys(previous).length && (replacement || (!targeted && 'house' in edit && 'addressLine' in edit))) {
+  if(Object.keys(previous).length && (replacement || ('house' in edit && 'addressLine' in edit &&
+      (!targeted || edit.house!==previous.house && edit.addressLine!==previous.addressLine)))) {
     for(const key of ['house','addressLine','landmark','pin']) edit[key]??='';
-    if(!('city' in edit)) edit.city=undefined;
+    if(!('city' in edit)) edit.city=previous.city==='' || previous.city && previous.city.toLowerCase()!==existingCity?.toLowerCase() ? '' : undefined;
   }
   return Object.keys(edit).length?edit:null;
+}
+
+export function addressEdit(text,previous,city,prompt){
+  return parseEdit(text,previous,city,prompt);
+}
+
+// Offsets are UTF-16 spans in the digit/space-normalized local turn. No
+// duplicate raw text in provenance. Appends retain earlier component spans.
+export function addressCandidates(text,state,turn){
+  const raw=digits(text.normalize('NFC')).replace(/[^\S\n]+/gu,' ').trim();
+  const edit=parseEdit(raw,state.captured,state.context.city,state.addressPrompt);
+  if(!edit)return null;
+  const destination=Object.hasOwn(edit,'house') && Object.hasOwn(edit,'addressLine') && Object.hasOwn(edit,'pin') && Object.hasOwn(edit,'landmark') || !state.destination
+    ? turn : state.destination;
+  const sources={};
+  for(const [role,value] of Object.entries(edit)){
+    if(!value)continue;
+    const previous=state.captured[role];
+    const append=role==='addressLine' && previous && value.startsWith(previous+', ') && destination===state.destination;
+    const components=(append?value.slice(previous.length+2):value).split(', ');
+    const spans=append?[...(state.addressSources?.[role]?.spans??[])]:[];
+    let cursor=0;
+    for(const component of components){
+      const token=role==='pin'?raw.match(/\d{3}[ -]?\d{3}/gu)?.find(s=>s.replace(/\D/g,'')===value):component;
+      const start=token?raw.indexOf(token,cursor):-1;
+      if(start<0){edit[role]='';break;}
+      cursor=start+token.length;
+      spans.push({turn,start,end:cursor});
+    }
+    if(edit[role])sources[role]={role,destination,spans};
+  }
+  return {edit,sources,destination};
 }
