@@ -95,7 +95,9 @@ export function languageRequest(text = '') {
     if (!recognized) remaining += (remaining ? parts[i-1] : '') + parts[i];
   }
   const [choice] = choices;
-  const conflict = choices.size>1 || rejected.has(choice);
+  // Removing a switch must not turn one side of a disjunction into a command.
+  const conflict = choices.size>1 || rejected.has(choice) ||
+    (choices.size>0 && words('or|या|ya|அல்லது').test(view));
   const target = !conflict && choice || null;
   return {target, conflict, rejected, remaining:target ? remaining.trim() : raw,
     mentioned:targets.some(([, name])=>name.test(view)) || view.includes('quoted')};

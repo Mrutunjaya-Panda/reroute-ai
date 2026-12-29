@@ -152,6 +152,7 @@ const paymentOption = /^(?:pre[- ]?paid|online payment|payment link|upi link|ऑ
 const paymentCommitment = words('(?:payment|pay|bhugtan) kar (?:dunga|dungi)|(?:भुगतान|पेमेंट) कर (?:सकता|सकती) (?:हूँ|हूं)');
 const informational = words('what|why|when|where|which|how|meaning|status|received|expired|says|क्या है|कब|என்ன|எப்போது|kya hai');
 const alternatives = words('or|either|ya|या|அல்லது');
+const reversal = /^(?:(?:actually|sorry|wait) )?(?:no(?: wait| thanks)?|wait|never ?mind|not sure|hold on|forget it|changed my mind|i changed my mind|maybe|nahi+n?|नहीं|வேண்டாம்)[.!।]*$/iu;
 function codIntent(text) {
   // Lack of cash or an unpaid balance doesn't negate a separate link request.
   const parts = clauses(text).map(part => part.replace(unpaidOrNoCash, '').trim());
@@ -161,7 +162,7 @@ function codIntent(text) {
   if (!requests.length) return null;
   if (attributed.test(directText(text)) || thirdParty.test(text) || reportedInstruction.test(text) || hypothetical.test(text) ||
       alternatives.test(text) || informational.test(text) || unpaid.test(text)) return 'REJECT_OR_CORRECT';
-  if (requests.some(p=>negation.test(p) || /முடியாது|மாட்டேன்|அனுப்பாதீ|न भेज/iu.test(p)) ||
+  if (parts.some(p=>reversal.test(p)) || requests.some(p=>negation.test(p) || /முடியாது|மாட்டேன்|அனுப்பாதீ|न भेज/iu.test(p)) ||
       parts.some(p=>words('cash only|prefer cash|failed|declined|unable|not now|cod only|cash on delivery only|mat bhej|anuppathinga').test(p))) return 'REJECT_OR_CORRECT';
   const affirmative = !/[?]|\bkya\b|क्या/iu.test(text);
   if (!requests.some(p=>paymentRequest.test(p) || paymentOption.test(p) || (affirmative && paymentCommitment.test(p)))) return 'REJECT_OR_CORRECT';
@@ -328,8 +329,14 @@ export function excludesScheduleDate(text) {
 
 function scopedSchedule(text) {
   const all=scheduleFields(text);
-  if (!all || !negation.test(text)) return all;
+  if (!all) return null;
   const parts=clauses(text);
+  const first=parts.findIndex(part=>scheduleFields(part));
+  if (alternatives.test(text) || parts.slice(first+1).some(part=>reversal.test(part)) ||
+      /\b(?:no wait|not sure|maybe|never ?mind|wait|actually no)[.!]*$/iu.test(text)) {
+    return {dateToken:null,slot:null};
+  }
+  if (!negation.test(text)) return all;
   for (const key of ['dateToken','slot']) {
     const positive=new Set(), negative=new Set();
     for (const part of parts) {
