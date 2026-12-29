@@ -4,7 +4,7 @@ import { afterAffirmative, linkedRequests, words } from './utterance.js';
 // generic cessation verb away from its object and then treat it as STOP.
 const globalCommand = /^(?:s[ -]*t[ -]*o[ -]*p|band (?:karo|kar do)|बंद (?:करो|करें)|நிறுத்து(?:ங்கள்|ங்க)?)(?: now| thanks)?$/u;
 const courtesy = /^(?:(?:please|pls|plz|kindly|yaar|bhai|ji|कृपया|प्लीज|जी|தயவு செய்து|தயவுசெய்து)[, ]+){1,3}/u;
-const trailing = /(?:[, ]+(?:please|pls|plz|thanks|yaar|ji|na|जी|ना|கொஞ்சம்)){1,2}$/u;
+const trailing = /(?:[, ]+(?:please|pls|plz|thanks|thank you|yaar|ji|na|जी|ना|கொஞ்சம்)){1,2}$/u;
 const conditional = words('if|unless|provided|until|till|while|when|whenever|maybe|perhaps|agar|jab|yadi|अगर|यदि|जब|जबतक|என்றால்|வரை|இருந்தால்');
 const temporary = words('today|tonight|tomorrow|week|month|temporarily|for now|right now|for a while|later|aaj|kal|abhi|filhaal|आज|कल|अभी|फिलहाल|இன்று|நாளை|இப்போது|இப்போ|inniku');
 const report = words('said|says|reads|wrote|told|asked|instructed|means|example|word|button|bola|kaha|कहा|बोला|लिखा|சொன்னார்|சொன்னான்');
@@ -105,7 +105,7 @@ export function isStopCommand(text = '') {
         if(!withdrawal(request,false)) continue;
         const other=spans.filter((_,i)=>i<start || i>end);
         if(other.every(({text,link})=>{
-          if(!afterAffirmative(text) || withdrawal(text,false) || /^(?:please|thanks|kindly)$/u.test(text)) return true;
+          if(!afterAffirmative(text) || withdrawal(text,false) || /^(?:please|thanks|thank you|kindly)$/u.test(text)) return true;
           if(conditional.test(text) || temporary.test(text.replace(/(?:deliver|delivery|reschedule) (?:for )?tomorrow/u,''))) return false;
           // A semicolon terminates a standalone STOP even before an unrelated
           // complaint; don't attach a time limit or condition across it.

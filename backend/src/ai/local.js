@@ -118,13 +118,14 @@ const attributed = words('quoted|said|asked|wrote|instructed|told|mentioned|repo
 const hypothetical = words('if|unless|provided|depending|otherwise|agar|yadi|warna|अगर|यदि|वरना|என்றால்|illana');
 const negatedAlternative = /^(?:please )?(?:do not|don't|dont|no|never) (?:reschedule|redeliver|deliver|retry)(?: (?:this|it|the parcel))?$/u;
 const thirdParty = words('he|she|they|the courier|the driver|usne|उसने|उन्होंने|அவர்|அவர்கள்');
+const directTransport = /^(?:please )?(?:return (?:it|the (?:parcel|package|order))|send (?:it|the (?:parcel|package|order)) back) (?:to|with) the (?:driver|courier)(?: please)?[.!]*$/u;
 
 function refusalIntent(text) {
   const parts = clauses(text).filter(part=>!negatedAlternative.test(part));
   const scoped = parts.join(', ');
   const requests = new Set(parts.filter(p => firmRefusal.test(p) || requestReturn.test(p) || unwanted.test(p)));
   if (!requests.size && !refusalTopic.test(text)) return null;
-  if (!requests.size || attributed.test(directText(text)) || thirdParty.test(text) || reportedInstruction.test(text) || conditionalRefusal.test(text) || condition.test(text) || competing.test(scoped) ||
+  if (!requests.size || attributed.test(directText(text)) || (thirdParty.test(text) && !directTransport.test(text)) || reportedInstruction.test(text) || conditionalRefusal.test(text) || condition.test(text) || competing.test(scoped) ||
       refusalUncertain.test(text) || uncertain.test(text) || /\b(?:aana|naal|irundha|vandha|varalana|illatti|appo|agar|to hi|shayad|assuming|depending)\b/iu.test(text)) return 'REJECT_OR_CORRECT';
   for (const part of parts) {
     const action = part.replace(unwantedItemPrefix, '');

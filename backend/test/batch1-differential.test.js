@@ -80,6 +80,37 @@ async function withdrawn(c,text) {
   expect(c.dispatch).not.toHaveBeenCalled();
 }
 
+describe('returns and STOP',()=>{
+  it.each(['please return it to the driver','send it back with the courier'])('direct %s',async text=>{
+    expect.soft(local(refused,text)?.intent).toBe('CANCEL_ORDER');
+    await fresh(await chat(refused),text,'rto');
+  });
+  it.each(['the driver said return it to the courier','if late, return it to the driver',
+    'do not send it back with the courier','maybe return it to the driver',
+    'return it to the driver or deliver tomorrow','the courier will return it to the driver'])('not direct %s',async text=>{
+    expect(local(refused,text)?.intent).not.toBe('CANCEL_ORDER');
+    await withdrawn(await chat(refused),text);
+  });
+  it.each(['stop, thank you!','stop calling me, thank you','do not call me, thanks','stop thanks'])('preempt %s',async text=>{
+    const c=await chat(cod);
+    expect(c.doc.state.proposal).toBeTruthy();
+    expect.soft(local(cod,text)?.intent).toBe('OPT_OUT');
+    await c.say(text);
+    expect(c.doc.state).toMatchObject({step:'OPT_OUT',proposal:null,pendingAction:null});
+    expect(c.dispatch.mock.calls[0][0].intent.operation).toBe('opt-out');
+    await c.say('yes');
+    expect(c.dispatch).toHaveBeenCalledTimes(1);
+  });
+  it.each(['thank you','"stop", thank you','do not stop calling me, thank you',
+    'stop the van, thank you','stop, thank you for waiting'])('not STOP %s',async text=>{
+    expect(local(cod,text)?.intent).not.toBe('OPT_OUT');
+    const c=await chat(cod);
+    await c.say(text);
+    expect(c.doc.state.step).not.toBe('OPT_OUT');
+    expect(c.dispatch).not.toHaveBeenCalled();
+  });
+});
+
 describe('guards',()=>{
   it.each(['share the payment link, actually no','send a payment link; never mind'])('payment reversal %s',async text=>{
     const c=await chat(cod);
