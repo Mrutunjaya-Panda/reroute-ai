@@ -1,6 +1,6 @@
 # Phase 7 — Batch gates
 
-Owner scope: independent optimization on `feat/accuracy-v2`. No release, main changes, infrastructure changes or bonus implementation authorized. [Audit](0-SUMMARY.md). Batch 1 approved and implemented; [verification](1-RESULTS.md) found unresolved opt-outs. Close the safety gap and obtain separate approval before Batch 2.
+Owner scope: independent optimization on `feat/accuracy-v2`. No release, main changes, infrastructure changes or bonus implementation authorized. [Audit](0-SUMMARY.md). Batch 1 implemented; [verification](VERIFICATION.md) found unresolved opt-outs and a synthetic regression. Both gates and separate approval are required before Batch 2.
 
 ## Measurement protocol
 

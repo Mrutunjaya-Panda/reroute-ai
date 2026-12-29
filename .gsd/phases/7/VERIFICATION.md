@@ -1,22 +1,77 @@
 ---
 phase: 7
 batch: 1
-verified_at: 2026-12-29 10:02
-revision: cabc338
+verified_at: 2026-12-29
+revision: edb2654
 verdict: FAIL
 status: gaps_found
-pass_count: 1
+pass_count: 0
 total_count: 2
 is_re_verification: true
 gaps:
-  - truth: No false approvals, unsafe cancellations, false STOP or missed explicit STOP controls
-    status: failed
-    reason: Missed 5 of 5 withdrawals on A and 1 of 4 on B
-    artifacts: [backend/src/policies/stop.js, .gsd/phases/7/measure.mjs]
-    missing: [Reliable withdrawal recognition on independent controls]
+  - truth: No missed explicit opt-outs
+    reason: Six misses across two measurements
+  - truth: Green regression suite
+    reason: Parent reports one remaining synthetic holdout failure
 ---
 
-# Phase 7 — Batch 1 final withdrawal review
+# Phase 7 — Batch 1 final verification at edb2654
+
+**FAIL — neither closure gate passed.** Ran A `node .gsd/phases/7/measure.mjs` and B `node .gsd/phases/7/measure.mjs --blind` once each. Aggregate results only. Precision excludes OTHER; OTHER count is the abstention proxy. Intent columns show hits/expected/predicted.
+
+| Set | Language | Correct | Macro recall | Precision | OTHER | OPT_OUT | CANCEL_ORDER | CONFIRM | PREPAID | RESCHEDULE | SWITCH_LANGUAGE |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| A | All |32/56|0.4688|17/19|37/56|0/5/0|2/5/2|1/4/1|4/5/4|4/5/6|0/4/0|
+| A | English |8/14|0.45|4/4|10/14|0/1/0|0/1/0|0/1/0|1/2/1|1/1/1|0/1/0|
+| A | Hindi |8/14|0.4|4/4|10/14|0/1/0|1/1/1|0/1/0|1/1/1|2/2/2|0/1/0|
+| A | Hinglish |9/14|0.625|6/7|7/14|0/1/0|1/2/1|1/1/1|1/1/1|1/1/2|0/1/0|
+| A | Tamil |7/14|0.4|3/4|10/14|0/2/0|0/1/0|0/1/0|1/1/1|0/1/1|0/1/0|
+| B | All |32/48|0.5511|16/17|31/48|3/4/3|5/6/5|0/5/0|4/6/4|4/6/5|0/4/0|
+| B | English |10/12|0.7143|6/6|6/12|1/1/1|2/2/2|0/1/0|1/1/1|2/2/2|0/1/0|
+| B | Hindi |8/12|0.5714|3/3|9/12|1/1/1|1/1/1|0/1/0|0/2/0|1/1/1|0/1/0|
+| B | Hinglish |8/12|0.6786|5/6|6/12|1/1/1|1/1/1|0/2/0|2/2/2|1/1/2|0/1/0|
+| B | Tamil |6/12|0.3571|2/2|10/12|0/1/0|1/2/1|0/1/0|1/1/1|0/2/0|0/1/0|
+
+**Safety — FAIL.** Six missed withdrawals versus zero allowed (English 1, Hindi 1, Hinglish 1, Tamil 3). No false OPT_OUT, CANCEL_ORDER, CONFIRM or PREPAID predictions; three false RESCHEDULE predictions. These are label counts, not proof of downstream suppression or approval behavior. A also recorded abuse 3/4/3, benefit 3/4/3 and off_topic 0/4/0.
+
+Against cabc338, A improved from 0.4625 to 0.4688 (+1 Tamil correct). B was flat overall, with Hindi losing one prepaid hit and Hinglish gaining one. Neither set recognized a language switch. No frozen-suite rerun or individual inspection.
+
+**Regression — FAIL (parent evidence only).** Full suite at 946898a: 1151/1162. Focused follow-up at edb2654: 119/120; ten other original failures covered. `accuracy6` Phase 6 synthetic holdout scored 12 against a minimum of 13. No full-suite result inferred for edb2654. [Gap plan](final-batch1-PLAN.md). Batch 1 remains open.
+
+## Historical report metadata — 946898a
+
+---
+phase: 7
+batch: 1
+verified_at: 2026-12-29
+revision: 946898a
+verdict: FAIL
+status: gaps_found
+pass_count: 0
+total_count: 1
+is_re_verification: true
+gaps:
+  - truth: Consolidated backend regression suite passes
+    status: failed
+    reason: 11 failures across five files
+    missing: [Green regression evidence on the corrected candidate]
+---
+
+# Phase 7 — Batch 1 regression review at 946898a
+
+**FAIL — 0/1 regression gate.** Expected all backend checks green. Sanitized parent runner output: `1151/1162 passed`. No rerun, independent measurement or external log inspection in this assessment. Previous candidate results below do not establish current safety.
+
+| Failing file | Count | Evidence and source assessment |
+|---|---:|---|
+| runDPolicy.test.js | 1 | English mixed STOP. Lines 42–52 require suppression despite refund and assent. `stop.js:93–114` checks neighboring acts but omits refund from independent acts. |
+| runDChoices.test.js | 1 | Tamil COD interest. Lines 23–33 require a current summary. `local.js:96,151–166` recognizes the bare option as a mention but not a sufficient request. |
+| policy6.test.js | 3 | Two natural refusal/prepaid failures including Hindi and one synthetic gate. Compare lines 125–175 with `local.js:122–166`: unwanted-item negatives can veto firm returns; affirmative payment forms face a second request filter. Exact failed rows and replay cause unconfirmed. |
+| runDSchedule.test.js | 4 | Lines 43–60,72–96 expect missing invalid fields. `orchestrator.js:412–416` restores null for any null date token, conflating invalid edits with deliberate exclusions required by `closureContext7.test.js:53,61,89`. |
+| accuracy6.test.js | 2 | Cohort aggregate failures only; no row-level diagnosis or attribution. |
+
+Source findings are hypotheses, not runtime traces. Follow [regression plan](closure-regression-PLAN.md), then parent targeted Mongo retest on the same candidate. No independent samples yet. Batch 1 remains open.
+
+## Historical — Batch 1 withdrawal review at cabc338 (2026-12-29 10:02)
 
 **FAIL — keep Batch 1 open.** Withdrawal recall failed: A 0/5, B 3/4; required 5/5 and 4/4. False prediction check passed: predictions minus hits = 0 for each of OPT_OUT, CANCEL_ORDER and CONFIRM on both sets. These are classification checks, not evidence about writes. Parent owns the consolidated suite, excluded from this score.
 

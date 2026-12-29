@@ -1,5 +1,21 @@
 # Batch 1 — multilingual routing candidate, 2026-12-29
 
+## Final checkpoint — edb265496bceef8a0e24ef9034ac74bad3089077
+
+[Independent verdict](VERIFICATION.md): acceptance blocked. Compared with the preceding checkpoint, independent first-route accuracy changed from 63/104 to 64/104 (original 56/104). No false STOP, cancellation or confirmation labels. Six missed opt-outs remain; explicit switch classification is 0/8. A preference hint can still change a reply without emitting a switch label. No individual protected cases were investigated.
+
+[Development contrasts](closure-SUMMARY.md) initially improved 60/137 → 137/137. The withdrawal classifier previously rejected polite instructions and misread qualified or reported instructions. Language hints and proposal resumption could lose edits or reoffer an unwanted payment. Changes bind instructions to their targets and revalidate the draft without carrying approval across turns. [Public follow-up](closure-regression-SUMMARY.md), [differential checks](differential-SUMMARY.md) and [schedule scope](scope-SUMMARY.md) cover additional regressions.
+
+Consolidated backend at 946898a: 1151/1162. Targeted follow-up on the five failing files at d1cd95e: 95/96. A later differential correction reintroduced two schedule failures; both were repaired (15/15 schedule checks). Latest focused run at edb2654: 119/120, only Phase 6 synthetic cohort outcome count failed (12 vs 13 required). No claim of an all-green full run. No scoring or fixture changes.
+
+Closure storage, decimal GB: C 37.66 → 37.83; D 95.29 → 95.22. Serial workers; isolated MongoDB on D, stopped and four execution-specific temp directories removed. No private replay. Optional owner-only comparison on this revision, with D settings and loopback replica set as below:
+
+```powershell
+node backend/scripts/replay.js --mode official-deterministic --conversations local-evaluation/run-d/inputs.jsonl --gold local-evaluation/run-d/gold.jsonl --out local-evaluation/run-d/aggregate-p7-b1-edb2654.json
+```
+
+## Earlier checkpoint (historical)
+
 **Decision: keep on `feat/accuracy-v2`; safety gate open.** Compare `6bf0a9e` with `cabc338` (source `20ba94e`). The development suite and two separate evaluation samples answer different questions. The branch is not a release candidate.
 
 ## What changed
