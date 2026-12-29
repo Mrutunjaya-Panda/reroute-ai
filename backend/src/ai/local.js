@@ -468,6 +468,18 @@ function scopedSchedule(text) {
   return all;
 }
 
+// Only a complete first-person preference in the scoped request can
+// corroborate these ambiguous provider classifications. Return no fields.
+const onlinePreference = /^i (?:would like|prefer|want|choose) (?:the )?online (?:option|method)(?: instead)?[.!]*$/iu;
+export function corroboratePreference(reason, remaining, candidate) {
+  const text = matchingText(remaining);
+  if (reason === 'CUSTOMER_REFUSED' && candidate === 'CANCEL_ORDER' && returnPreference.test(text))
+    return {intent:'CANCEL_ORDER'};
+  if (reason === 'COD_NOT_READY' && candidate === 'PREPAID' && onlinePreference.test(text))
+    return {intent:'PREPAID'};
+  return {intent:'CLARIFY'};
+}
+
 export function interpretLocal({ text = '', reason } = {}) {
   let trimmed = matchingText(text);
   if (!trimmed) return { handled: false, route: 'local', decision: null };

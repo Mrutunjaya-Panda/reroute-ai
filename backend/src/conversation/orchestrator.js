@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { isDeepStrictEqual as equal } from 'node:util';
-import { explicitConsent, afterAffirmative, excludesScheduleDate, interpretLocal } from '../ai/local.js';
+import { explicitConsent, afterAffirmative, excludesScheduleDate, interpretLocal, corroboratePreference } from '../ai/local.js';
 import { resolveBrandConfig } from '../config/brand.js';
 import { safeText } from '../browser/input.js';
 import { languageRequest, selectInitialLanguage, switchLanguage } from './language.js';
@@ -15,17 +15,19 @@ import { assertSafeReply, classifySafetyInput } from '../policies/safety.js';
 
 const scheduling = reason => ['CUSTOMER_NOT_REACHABLE','FUTURE_DELIVERY_REQUESTED'].includes(reason);
 
+// Independent of the dispatch version shared with pre-grounding rows.
+const grounding = 'scoped-local-v1';
 function proposal(state,revision,version,pin=null) {
-  return {revision,version,stateVersion:state.version,awb:state.context.awb,reason:state.reason,
+  return {grounding,revision,version,stateVersion:state.version,awb:state.context.awb,reason:state.reason,
     ...(state.addressSources?{sources:structuredClone(state.addressSources)}:{}),
     payload:structuredClone(state.pendingAction),pin:pin ? {pincode:pin.pincode,valid:pin.valid,serviceable:pin.serviceable} : null};
 }
 
 function validProposal(state, seq, version, now, permits) {
   const p = state.proposal, a = state.pendingAction;
-  if (!a || p?.revision !== seq || p.version !== version || p.stateVersion !== state.version ||
+  if (!a || p?.grounding !== grounding || p.revision !== seq || p.version !== version || p.stateVersion !== state.version ||
       p.awb !== state.context.awb || p.reason !== state.reason || !equal(a,p.payload)) return false;
-  if (a.operation === 'reattempt') return permits('REATTEMPT') && scheduling(state.reason) &&
+  if (a.operation === 'reattempt') return permits('REATTEMPT') && scheduling(state.reason) && equal(state.scheduleEvidence,state.captured) &&
     equal(state.captured,{date:a.date,slot:a.slot}) && resolveReattemptChoice({dateInput:a.date,slotInput:a.slot,now}).valid;
   if (a.operation === 'payment-mode') return permits('PREPAID') && state.reason === 'COD_NOT_READY' &&
     equal(a,evaluateCodPrepaid({eligible:state.context.paymentMode==='COD',confirmed:true}).intent);
@@ -141,6 +143,12 @@ export function createOrchestrator({
       if (!loaded) throw new Error('Conversation not found');
 
       let state = loaded.state;
+      // Partial schedules can outlive a proposal. Never upgrade an unproven
+      // date/slot into a current proposal by merging a single new field.
+      if (scheduling(state.reason) && (!equal(state.scheduleEvidence,state.captured) ||
+          (state.proposal && state.proposal.grounding !== grounding))) {
+        state = {...state,captured:{},scheduleEvidence:null};
+      }
       const brand = resolveBrandConfig(state.context?.brand);
       const permits = action => brand.allowedActions.includes(action);
       let stateSeq = loaded.stateSeq;
@@ -239,7 +247,9 @@ export function createOrchestrator({
         signal,
       });
       // Provider-only predictions have no locally grounded fields or authority.
-      let decision = request.conflict || nluRes.route==='gemini' ? {intent:'CLARIFY'} : nluRes.decision ?? {intent:'CLARIFY'};
+      let decision = request.conflict ? {intent:'CLARIFY'} : nluRes.route==='gemini'
+        ? corroboratePreference(state.reason,request.remaining,nluRes.decision?.intent)
+        : nluRes.decision ?? {intent:'CLARIFY'};
       // A method name can renew a validated live offer, never confirm it.
       if (replacing?.operation === 'payment-mode' && /^(?:upi|gpay)[.!]*$/iu.test(text.trim())) {
         decision = {intent:'PREPAID'};
@@ -276,7 +286,8 @@ export function createOrchestrator({
         state = state.step === STATES.LANGUAGE_CHOICE
           ? transitionState(state, STATES.CAPTURE, { trusted: true, patch: { language: nextLang } })
           : { ...state, language: nextLang };
-        const offer = state.reason==='COD_NOT_READY' && prepaidOffer(state.context,permits('PREPAID'));
+        const offer = state.reason==='COD_NOT_READY' && (replacing?.operation==='payment-mode' || loaded.state.step===STATES.LANGUAGE_CHOICE) &&
+          prepaidOffer(state.context,permits('PREPAID'));
         if (offer) {
           state=transitionState(state,STATES.CONFIRMATION,{trusted:true,patch:{pendingAction:offer}});
           return await publishProposal(safeReply('confirm_prepaid',nextLang));
@@ -303,7 +314,7 @@ export function createOrchestrator({
 
       async function requestSchedule(captured) {
         event.draft = captured;
-        state = transitionState(state, STATES.CAPTURE, {trusted:true,patch:{captured}});
+        state = transitionState(state, STATES.CAPTURE, {trusted:true,patch:{captured,scheduleEvidence:{...captured}}});
         await repo.saveState(conversationId,state,stateSeq);
         const msg = safeReply(captured.date ? 'ask_slot' : 'ask_date',state.language);
         await repo.appendMessage(conversationId,{role:'assistant',text:msg,at:now()});
@@ -429,6 +440,7 @@ export function createOrchestrator({
           trusted: true,
           patch: {
             captured: { date: reattempt.date, slot: reattempt.slot },
+            scheduleEvidence: { date: reattempt.date, slot: reattempt.slot },
             pendingAction: { operation: 'reattempt', date: reattempt.date, slot: reattempt.slot },
           },
         });

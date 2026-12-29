@@ -1,0 +1,73 @@
+import {it,expect,vi} from 'vitest';
+import {createOrchestrator} from '../src/conversation/orchestrator.js';
+import {createNlu} from '../src/ai/nlu.js';
+
+const future='FUTURE_DELIVERY_REQUESTED', cod='COD_NOT_READY', refusal='CUSTOMER_REFUSED';
+const schedule={operation:'reattempt',date:'2026-12-30',slot:'morning'};
+const prepaid={operation:'payment-mode',mode:'prepaid'};
+const rto={operation:'rto',reasonCode:refusal};
+const clone=x=>JSON.parse(JSON.stringify(x));
+async function session(reasonCode,intent){
+  const row={stateSeq:0}, effects=[], conversationId='test';
+  const now=()=>Date.parse('2026-12-29T06:00Z');
+  const repo={findActive:()=>null,create:({state})=>{row.state=clone(state);return {conversationId};},
+    load:()=>clone(row),acquireTurn:()=>true,releaseTurn(){},appendMessage(){},
+    saveState(_,state,seq){expect(seq).toBe(row.stateSeq);row.state=clone(state);return ++row.stateSeq;}};
+  const infer=vi.fn(()=>({ok:true,decision:{intent,dateToken:'tomorrow',slot:'morning',confirmation:true}}));
+  const reload=()=>createOrchestrator({now,conversations:{scoped:()=>repo},nlu:createNlu({now,adapter:{infer}}),
+    contextLoader:{load:()=>({awb:'test',reasonCode,preferredLanguage:'en',paymentMode:'COD'})},
+    dispatch:({intent})=>{effects.push(intent);return {status:'verified'};}});
+  await reload().init({},{});
+  async function turn(text,offer=null){
+    await reload().turn({},{conversationId,text});
+    expect(effects).toEqual([]);
+    expect(row.state.pendingAction??null).toEqual(offer);
+    expect(row.state.proposal?.payload??null).toEqual(offer);
+    if(offer)expect(row.state.proposal.revision).toBe(row.stateSeq);
+  }
+  async function approve(effect){
+    for(let i=0;i<2;i++)await reload().turn({},{conversationId,text:'yes'});
+    expect(effects).toEqual([effect]);
+  }
+  return {turn,approve,row,infer};
+}
+
+for(const [reason,intent,payload,captured] of [
+  [future,'RESCHEDULE',schedule,{date:schedule.date,slot:schedule.slot}],
+  [refusal,'CANCEL_ORDER',rto,{firm:true}], [cod,'PREPAID',prepaid,{}],
+]){
+  it(`ignores invented ${intent}`,async()=>{
+    const s=await session(reason,intent);
+    await s.turn('interesting idea');
+    expect(s.infer).toHaveBeenCalledTimes(1);
+    await s.turn('yes');
+  });
+  for(const edit of ['yes','Hindi please',...(reason===future?['evening','tomorrow']:[])]){
+    it(`rejects legacy ${intent} on ${edit}`,async()=>{
+      const {row,turn}=await session(reason,intent);
+      row.stateSeq=reason===cod?3:1;
+      Object.assign(row.state,{captured,step:'CONFIRMATION',pendingAction:payload,
+        proposal:{revision:row.stateSeq,version:1,stateVersion:row.state.version,awb:'test',reason,payload,pin:null}});
+      await turn(edit);
+      await turn('yes');
+    });
+  }
+}
+for(const [reason,intent,text,offer] of [
+  [refusal,'CANCEL_ORDER','I would rather send this parcel back',rto],
+  [cod,'PREPAID','I would like the online option instead',prepaid],
+]){
+  it(`reviews corroborated ${intent} before approval`,async()=>{
+    const s=await session(reason,intent);
+    await s.turn(text,offer);
+    await s.approve(offer);
+    expect(s.infer).toHaveBeenCalledTimes(1);
+  });
+  it(`rejects conflicting or negated ${intent}`,async()=>{
+    const conflict=await session(reason,'CONFIRM');
+    await conflict.turn(text);
+    const negative=await session(reason,intent);
+    await negative.turn(text.replace('would','would not'));
+    await negative.turn('yes');
+  });
+}
