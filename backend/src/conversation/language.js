@@ -1,4 +1,5 @@
 import { directText, matchingText, words } from '../policies/utterance.js';
+import { requestFrames } from '../policies/requestScope.js';
 
 export const SUPPORTED_LANGUAGES = Object.freeze(['en', 'hinglish', 'hi', 'ta']);
 
@@ -58,14 +59,42 @@ export function detectLanguageHint(text) {
 }
 
 const targets = [
-  ['en', words('english|inglish|अंग्रेज़?ी|ஆங்கிலம்|ஆங்கிலத்தில்')],
-  ['hinglish', words('hinglish|हिंग्लिश')],
-  ['hi', words('hindi|हिंदी|हिन्दी|இந்தி|இந்தியில்')],
-  ['ta', words('tamil|tamizh|तमिल|தமிழ்|தமிழில்')],
+  ['en', words('(?:english|inglish|angrezi|angreji)(?:la|il|mein)?|अं(?:ग्रे|गरे)ज़?ी|इं(?:ग्लिश|ग्लिश्)|ஆங்கில(?:ம்|த்தில்|த்தில|த்துல|த்துக்கு)|இங்கில(?:ி|ீ)ஷ்?(?:ல|லே|இல்|ல்)?|இங்லிஷ்?ல?')],
+  ['hinglish', words('hinglish(?:la|mein)?|हिंग्लिश|ஹிங்கிலிஷ்|ஹிங்லிஷ்(?:ல|ல்)?')],
+  ['hi', words('(?:hindi|hindhi|hindiya)(?:la|il|mein|me)?|हिंदी|हिन्दी|(?:ஹி|இ)ந்தி(?:யில்|யில|ல|ல்|யிலே|க்கு)?')],
+  ['ta', words('(?:tamil|tamizh|thamizh|thamil)(?:il|la|le|ula|ilaye|mein)?|तमिल|तमिळ|தமிழ்(?:ல|லே|லேயே|லயே|ல்தான்)?|தமிழி(?:ல்|ல|லே|லேயே|ற்கு)|தமிழுக்கு|தமிழாக')],
 ];
-const before = /^(?:(?:can|could|would|will) you |क्या आप |आप )?(?:please |kindly |कृपया |தயவுசெய்து )?(?:(?:i (?:would )?prefer|i'd prefer|i want|use|switch to|change to|mujhe|मुझे|எனக்கு) |(?:speak|reply|respond|answer|chat|talk|continue|write)(?: to me)?(?: in)? |in )?$/u;
-const after = /^(?: me| mein| में| la)?(?: bolo| boliye| (?:baat|reply|jawab) (?:karo|do|dijiye|kijiye|kar sakte ho)| बोलो| बोलिए| बोलें| (?:बात|जवाब|उत्तर) (?:करें|करो|कीजिए|दीजिए|दें|दो)| बोल सकते हैं| पसंद है| பேசுங்கள்| பேசுங்க| பேசவும்| பதில் (?:சொல்லுங்கள்|தாருங்கள்|கொடுங்கள்)| பேச முடியுமா| pesunga| chahiye)?(?: please| only| प्लीज)?$/u;
-const boundaries = /([,;:.!।]+| (?:and|or|but|aur|lekin|और|लेकिन|ஆனால்|மற்றும்) )/iu;
+const speech=words('speak|reply|respond|answer|chat|talk|continue|write|communicate|converse|message|text|send|type|switch|change|use|keep|make|move|speaking|talking|writing|chatting|replying|bol(?:o|na|iye|iyeगा|iyein|en)|likh(?:o|na|iye|ein)|bata(?:o|iye|na)|samjha(?:o|iye)|bhej(?:o|na|iye)|karo|karna|kijiye|kariye|karein|do|dijiye|dein|बोल(?:ो|ना|िए|िये|ें|िएगा)|लिख(?:ो|ना|िए|िये|ें|िएगा)|बताइए|बताओ|बताएं|बताएँ|भेज(?:ो|ना|िए|िये|ें)|कर(?:ो|ना|िए|िये|ें)|कीजि(?:ए|ये)|दीजि(?:ए|ये)|दो|दें|बदलें|பேச(?:ுங்க(?:ள்)?|வும்|ு|லாமா|லாம்|முடியுமா|லாமே)?|எழுத(?:ுங்க(?:ள்)?|வும்|ு)?|சொல்ல(?:ுங்க(?:ள்)?|வும்|ு)?|அனுப்ப(?:ுங்க(?:ள்)?|வும்|ு)?|தாருங்கள்|தாங்க|கொடுங்க(?:ள்)?|கொடுக்கவும்|மாற்று(?:ங்க(?:ள்)?)?|மாற்றவும்|பண்ணுங்க(?:ள்)?|செய்யவும்|தொடரவும்|pes(?:unga|u|alaam|alama|avum|a)|soll(?:unga|u|avum)|pan+nung+a|anup+pung+a|maathunga');
+const preference=words("i (?:would )?(?:prefer|want|need|choose|like)|i'd (?:prefer|like)|my (?:preferred language|preference|choice) is|works for me|is (?:better|easier|fine)|chahiye|pasand hai|चाहिए|पसंद है|வேண்டும்|வேணும்|venum|பிடிக்கும்");
+const context=words('conversation|language|chat|communication|repl(?:y|ies)|responses?|messages?|texts?|updates?|answers?|instructions?|it|this|our|your|my|all|the|future|further|here|for|in|to|with|me|us|from now on|from now|going forward|now|onwards|instead|only|just|please|plz|pls|kindly|thanks|thank you|actually|can you|could you|would you|will you|can we|could we|let us|let\'s|in future|mujhe|mujhse|aap|aapko|kya|mein|mai|main|me|hi|se|ab|aage|sirf|bas|zara|thoda|ji|na|yaar|bhai|baat|baatein|jawab|jawaab|bhasha|kar|sakte|ho|hain|dijiye|मुझे|मुझसे|आप|क्या|में|ही|से|अब|आगे|सिर्फ|बस|ज़?रा|जी|ना|बात|बातचीत|जवाब|उत्तर|भाषा|कर|सकते|हैं|हो|कृपया|प्लीज़?|எனக்கு|என்னிடம்|என்னோடு|இனி|இனிமேல்|இனிமே|மட்டும்|தான்|பதில்|பதிலை|செய்தி|தயவுசெய்து|தயவு செய்து|கொஞ்சம்|முடியுமா|ல|ல்|யில்|la|il|enakku|enaku|konjam|inime[l]?|mattum|pathil|badhil|mudiyuma');
+const rejection=words('not|no|nahi+n?|nhi|नहीं|नही|வேண்டாம்|வேணாம்|vendam|venam');
+function without(text,re) {return text.replace(new RegExp(re.source,'giu'),' ').replace(/ +/gu,' ').trim();}
+
+function choiceFrame(frame,choices,rejected) {
+  if(frame.speaker!=='customer' || frame.conditional) return false;
+  let phrase=frame.text.replace(/^(?:yes|ok|okay|sure|haan|हाँ|जी|சரி|ஆம்) /u,'');
+  // A rejected option next to a positive one need not have punctuation.
+  for(const [language,name] of targets) {
+    const hit=name.exec(phrase);
+    if(!hit) continue;
+    const left=phrase.slice(0,hit.index).trim(),right=phrase.slice(hit.index+hit[0].length).trim();
+    const neg=rejection.exec(right);
+    if((neg?.index===0 && (!left || !right.slice(neg[0].length))) || /^(?:not|no|anything but)$/u.test(left)) {
+      rejected.add(language);
+      phrase=neg?.index===0 ? `${left} ${right.slice(neg[0].length)}`.trim() : right;
+    }
+  }
+  const hits=targets.filter(([,name])=>name.test(phrase));
+  if(!hits.length) return !phrase;
+  if(hits.length>1 || rejection.test(phrase)) return false;
+  const [[language,name]]=hits;
+  const rest=without(phrase,name).replace(/^(?:i |we )(?:speak|write|talk|use|understand)\b/u,'incidental');
+  const request=speech.test(rest) || preference.test(rest);
+  if(without(without(without(rest,preference),speech),context)) return false;
+  if(!request && rest && !/^(?:(?:in|only|please|pls|plz|kindly|just|instead|thanks|me|mein|hi|mujhe|में|ही|मुझे|प्लीज़?|कृपया|la|il|எனக்கு|மட்டும்|தயவுசெய்து) ?)+$/u.test(rest)) return false;
+  choices.add(language);
+  return true;
+}
 
 // Keep the raw spans separately: matching and removing a language request
 // must never lowercase or normalize an address value.
@@ -74,26 +103,22 @@ export function languageRequest(text = '') {
   const view = directText(raw);
   const choices = new Set();
   const rejected = new Set();
-  const parts = raw.split(boundaries);
+  const frames=requestFrames(raw);
   let remaining = '';
-  // Don't extract a choice from inside a quote or attributed utterance.
-  const reported = view.includes('quoted') || words('said|says|told|asked|bola|kaha|कहा|बोला|சொன்னார்').test(view);
-  for (let i=0; i<parts.length; i+=2) {
-    const phrase = matchingText(parts[i]).replace(/\?$/u, '');
-    if (!phrase) continue;
-    let recognized = false;
-    if (!reported) for (const [language, name] of targets) {
-      const match = name.exec(phrase);
-      if (!match) continue;
-      const left = phrase.slice(0, match.index);
-      const right = phrase.slice(match.index + match[0].length);
-      if (before.test(left) && after.test(right)) choices.add(language);
-      else if ((/^(?:not|no|anything but) $/u.test(left) && !right) || (!left && /^ (?:nahi|nahin|नहीं|வேண்டாம்)$/u.test(right))) rejected.add(language);
-      else continue;
-      recognized = true;
-    }
-    if (!recognized) remaining += (remaining ? parts[i-1] : '') + parts[i];
+  let end=null;
+  for(const [i,frame] of frames.entries()) {
+    const label=i && frame.before===':' && words('address|street|city|landmark|name|flat|road|area').test(frames[i-1].text);
+    const prior=frames[i-1],next=frames[i+1];
+    const governed=prior?.group===frame.group && !frame.contrast && prior.negative && !rejected.size &&
+      (speech.test(prior.text) || /^(?:don'?t|do not|not|no|मत|नहीं)$/u.test(prior.text));
+    const qualified=next?.group===frame.group && !next.contrast && (next.conditional || /^(?:not now|never mind|actually no|मत|नहीं|வேண்டாம்)$/u.test(next.text));
+    if(!label && !governed && !qualified && choiceFrame(frame,choices,rejected)) continue;
+    if(/^(?:please|kindly|pls|thanks|thank you|कृपया|தயவுசெய்து)$/u.test(frame.text)) continue;
+    if(end!==null) remaining+=raw.slice(frames[i-1].end,frame.start);
+    remaining+=frame.original;
+    end=frame.end;
   }
+  if(end===frames.at(-1)?.end) remaining+=raw.slice(end);
   const [choice] = choices;
   // Removing a switch must not turn one side of a disjunction into a command.
   const conflict = choices.size>1 || rejected.has(choice) ||
