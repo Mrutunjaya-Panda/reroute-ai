@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { interpretLocal } from '../src/ai/local.js';
 import { mergeSchedule } from '../src/policies/reattempt.js';
 
-const now = new Date('2027-01-04T05:00:00Z');
+const now = () => new Date('2027-01-04T05:00:00Z');
 const previous = {date:'2027-01-05', slot:'evening'};
 
 it.each([

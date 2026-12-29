@@ -341,8 +341,19 @@ function scopedSchedule(text) {
   if (!all) return null;
   const parts=clauses(text);
   const first=parts.findIndex(part=>scheduleFields(part));
-  if (alternatives.test(text) || parts.slice(first+1).some(part=>reversal.test(part)) ||
+  if (parts.slice(first+1).some(part=>reversal.test(part)) ||
       /\b(?:no wait|not sure|maybe|never ?mind|wait|actually no)[.!]*$/iu.test(text)) {
+    return {dateToken:null,slot:null};
+  }
+  if (alternatives.test(text)) {
+    // Only inherit context when every branch disputes the same single field.
+    const choices = text.split(words('or|ya|या|அல்லது'));
+    const competing = paymentSubject.test(text) || attributed.test(text) ||
+      words('cancel|return|refund|refuse|send back|address|रद्द|वापस|ரத்து|திரும்ப').test(text);
+    if (!competing && choices.length > 1 && choices.every(choice => scheduleFields(choice))) {
+      if (all.slot === undefined) return {dateToken:null, slot:undefined};
+      if (all.dateToken === undefined) return {dateToken:undefined, slot:null};
+    }
     return {dateToken:null,slot:null};
   }
   if (!negation.test(text)) return all;
