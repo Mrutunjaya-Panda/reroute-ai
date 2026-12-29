@@ -28,6 +28,21 @@ async function chat(reasonCode=cod, preferredLanguage='en', brand) {
 }
 
 describe('withdrawal',()=>{
+  it('honors permanent withdrawal over a pending payment',async()=>{
+    const c=await chat();await c.send('I select prepaid');
+    expect(c.row.state.proposal).toMatchObject({payload:offer});
+    expect(await c.send('I no longer wish to be contacted by phone')).toHaveLength(1);
+    const count=c.replies.length;
+    expect(await c.send('yes')).toEqual([]);expect(c.replies).toHaveLength(count);
+    expect(c.writes).toHaveLength(1);
+    expect(c.writes[0]).toMatchObject({intent:{operation:'opt-out',trigger:'STOP'},suppressed:true,
+      cancelled:['reminder','handoff'],state:{pendingAction:null,proposal:null}});
+  });
+  it.each(['I still wish to be contacted by phone','I do not want to be contacted by phone today',
+    'I no longer wish to receive this delivery'])('no withdrawal during offer: %s',async text=>{
+    const c=await chat();await c.send('I select prepaid');await c.send(text);
+    expect(c.row.suppressed).toBe(false);expect(c.writes).toEqual([]);
+  });
   it.each(['STOP','Yes, could you permanently stop texting and calling me?', 'Please never get in touch with me again',
     'No more automated reminders or calls, thanks','Remove my number from your notification list',
     'I want a refund but please quit sending me these messages for good',

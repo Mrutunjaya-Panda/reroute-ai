@@ -36,6 +36,8 @@ const contactVerb = /^(?:call(?:ing)?|phon(?:e|ing)|messag(?:e|ing)|text(?:ing)?
 function englishRequest(request) {
   let body = request.replace(actor,'').replace(courtesy,'');
   if (removal.test(body)) return true;
+  // Passive refusal must name a contact action, not just a delivery or service.
+  if (/^i (?:no longer|do not|don'?t) (?:wish|want) to be (?:contacted|called|texted|emailed)(?: by (?:phone|email|sms))?$/u.test(body)) return true;
   const match=opt.exec(body);
   if (match) return match[1] ? channelList(match[1]) : !/ (?:of|from)$/u.test(body);
   if (revoke.test(body) || desire.test(body)) body=body.replace(revoke,'').replace(desire,'').replace(receive,'');
