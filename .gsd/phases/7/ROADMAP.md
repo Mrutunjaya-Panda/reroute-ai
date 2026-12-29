@@ -1,11 +1,11 @@
 # Phase 7 — Batch gates
 
-Owner scope: independent optimization on `feat/accuracy-v2`. No release, main changes, infrastructure changes or bonus implementation authorized. [Audit](0-SUMMARY.md). Owner authorized Batch 2 while retaining Batch 1 blockers. [Batch 2 checkpoint](address/VERIFICATION.md): release blocked. Stop before Batch 3.
+Owner scope: independent optimization on `feat/accuracy-v2`. No release, main changes, infrastructure changes or bonus implementation authorized. [Audit](0-SUMMARY.md). Owner authorized Batch 3 while retaining previous blockers. [Batch 3 checkpoint](context/VERIFICATION.md): focused context checks passed; release blocked. Stop before Batch 4.
 
 ## Checkpoint decisions and Batch 5 backlog
 
 - COD: owner approved first-person online payment questions as interest. Renew the eligible proposal and require separate confirmation. Only the contradictory development expectation changed. [Focused evidence](address/1-SUMMARY.md).
-- Release blockers: missed withdrawals and incorrect proposed addresses. Four of six independent address writes persisted an incorrect composition in simulation. For Batch 3 prioritize field provenance, clarification before uncertain proposals, correction and consent revision binding, and safe masked review. Require zero incorrect writes before release.
+- Release blockers: missed withdrawals and incorrect proposed addresses. Batch 3 added field provenance, proposal revision checks and fresh confirmation after corrections. At 8b99730 four of six simulated address effects still had incorrect payloads. Batch 4 should distinguish interpretation errors from transport failures, verify approved payload parity through persistence, dispatch and read-back, and test restart, duplicate and uncertain responses. Require zero incorrect and unauthorized writes before release.
 - Batch 5: revisit language-switch recall, historical prepaid regression, partial-line and city recovery, PIN-only contextual lookup, four legacy plaintext expectations versus masking, independent generalization, full suite and comparable owner-only replay. Preserve official scoring and consent; keep address data local.
 
 ## Measurement protocol

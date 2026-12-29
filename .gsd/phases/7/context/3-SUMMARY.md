@@ -1,5 +1,7 @@
 # 7.3 Context and consent — development evidence
 
+Final source `b172db15e1c9be076c2bf9bb8f0f1990c5d47900`: [corrections](fix-context-SUMMARY.md), [focused verification](VERIFICATION.md). Independent address regression at intermediate `8b99730` retained four incorrect simulated writes; release blocked. Batch 3 storage (decimal GB free, system-wide) C 36.71 → 36.17; D 95.26 → 95.25. Serial DB-free tests used D: temp and cache. No disposable server or browser resources created. Stop before Batch 4.
+
 ## Frozen before implementation (6abdc5a)
 
 51 synthetic conversations; deterministic 2026-12-29 23:59 IST plus explicit offsets. JSON reload every step, simulated verified dispatch. Baseline/oracle filter: 2 passed, 51 skipped. During harness development corrected fake queue completion accounting before freeze. SHA-256 in cases, harness, test order:
