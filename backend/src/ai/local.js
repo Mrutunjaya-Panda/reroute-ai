@@ -336,7 +336,10 @@ export function excludesScheduleDate(text) {
   return excluded;
 }
 
+import { deliveryText } from '../policies/requestScope.js';
+
 function scopedSchedule(text) {
+  text=deliveryText(text);
   const all=scheduleFields(text);
   if (!all) return null;
   const parts=clauses(text);

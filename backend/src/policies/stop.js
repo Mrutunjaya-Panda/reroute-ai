@@ -1,14 +1,11 @@
-import { afterAffirmative, linkedRequests, words } from './utterance.js';
+import { afterAffirmative, directText, words } from './utterance.js';
+import { requestFrames } from './requestScope.js';
 
 // Only these exact legacy commands are global. In particular, do not split a
 // generic cessation verb away from its object and then treat it as STOP.
 const globalCommand = /^(?:s[ -]*t[ -]*o[ -]*p|band (?:karo|kar do)|बंद (?:करो|करें)|நிறுத்து(?:ங்கள்|ங்க)?)(?: now| thanks)?$/u;
 const courtesy = /^(?:(?:please|pls|plz|kindly|yaar|bhai|ji|कृपया|प्लीज|जी|தயவு செய்து|தயவுசெய்து)[, ]+){1,3}/u;
 const trailing = /(?:[, ]+(?:please|pls|plz|thanks|thank you|yaar|ji|na|जी|ना|கொஞ்சம்)){1,2}$/u;
-const conditional = words('if|unless|provided|until|till|while|when|whenever|maybe|perhaps|agar|jab|yadi|अगर|यदि|जब|जबतक|என்றால்|வரை|இருந்தால்');
-const temporary = words('today|tonight|tomorrow|week|month|temporarily|for now|right now|for a while|later|aaj|kal|abhi|filhaal|आज|कल|अभी|फिलहाल|இன்று|நாளை|இப்போது|இப்போ|inniku');
-const report = words('said|says|reads|wrote|told|asked|instructed|means|example|word|button|bola|kaha|कहा|बोला|लिखा|சொன்னார்|சொன்னான்');
-const contrast = /^(?:but|however|lekin|magar|लेकिन|ஆனால்)$/u;
 
 const english = /^(?:voice (?:notes?|messages?|msgs?|calls?)|(?:phone|telephone|video) calls?|calls?|phones?|texts?|messages?|msgs?|sms|whatsapp|e-?mails?|alerts?|notifications?|updates?|reminders?|pings?|communications?|contact|outreach)$/u;
 const hindi = /^(?:(?:वॉइस |आवाज़ के )?संदेशों?|संदेश|मैसेज|मेसेज|कॉल्स?|कॉल|फ़ोन|फोन|सम्पर्क|संपर्क|सूचन(?:ा|ाएं|ाएँ|ाओं)|अपडेट्स?|अपडेट|ईमेल|एसएमएस|व्हाट्सएप|sandesh|sampark|fone|msg)$/u;
@@ -26,7 +23,7 @@ function channelList(value) {
   });
 }
 
-const removal = /^(?:remove|take|delete|drop) (?:me|my (?:phone |mobile )?number|my name|my email|this number) (?:from|off|out of) (?:all )?(?:(?:your|the) )?(?:(?:mailing|contact|calling|call|sms|whatsapp|email|distribution|marketing) )?lists?$/u;
+const removal = /^(?:remove|take|delete|drop) (?:me|my (?:phone |mobile )?number|my name|my email|this number) (?:from|off|out of) (?:all )?(?:(?:your|the) )?(?:(?:mailing|contact|calling|call|sms|whatsapp|email|distribution|marketing|notifications?|messaging|broadcast|text) )?lists?$/u;
 const opt = /^(?:unsubscribe(?: me)?(?: from)?|(?:i (?:want to |wish to |would like to )?)?opt[ -]?out(?: of)?)(?: (.+))?$/u;
 const revoke = /^i (?:hereby )?(?:withdraw|revoke|rescind) (?:my )?(?:consent|permission|authorization)(?: for you)? (?:to |for )?/u;
 const desire = /^(?:i )?(?:don'?t|do not|no longer) (?:want|wish|consent)(?: you)? (?:to )?/u;
@@ -34,7 +31,7 @@ const imperative = /^(?:stop|cease|discontinue|quit|no more|never|do not|don'?t|
 const receive = /^(?:receive|receiving|get|getting) /u;
 const send = /^(?:sending|send)(?: me)? /u;
 const actor = /^(?:(?:ask|tell|instruct) (?:your |the )?(?:team|agents?|drivers?|couriers?|company|staff|delivery (?:agent|partner|boy)) to |have (?:your |the )?(?:team|agents?|drivers?|couriers?|staff) )/u;
-const contactVerb = /^(?:calling|phoning|messaging|texting|contacting|emailing|pinging|reaching out to|reach out to|get in touch with|getting in touch with|ring|ringing)(?: me| this number| my number)?$/u;
+const contactVerb = /^(?:call(?:ing)?|phon(?:e|ing)|messag(?:e|ing)|text(?:ing)?|contact(?:ing)?|email(?:ing)?|ping(?:ing)?|whatsapp(?:ing)?|reach(?:ing)? out to|get(?:ting)? in touch with|ring(?:ing)?)(?: me| us| this number| my number)?$/u;
 
 function englishRequest(request) {
   let body = request.replace(actor,'').replace(courtesy,'');
@@ -44,7 +41,7 @@ function englishRequest(request) {
   if (revoke.test(body) || desire.test(body)) body=body.replace(revoke,'').replace(desire,'').replace(receive,'');
   else if (imperative.test(body) && !body.startsWith('not to ')) body=body.replace(imperative,'');
   else return false;
-  body=body.replace(send,'').replace(/ (?:from you|from your team|about (?:my |the |this )?(?:order|parcel|delivery|shipment))$/u,'');
+  body=body.replace(send,'').replace(/ (?:from you|from your team|about (?:my |the |this )?(?:order|parcel|delivery|shipment)|on (?:my phone|this number|whatsapp)|by (?:phone|email|sms))$/u,'');
   return channelList(body) || body.split(separator).every(part=>contactVerb.test(part) || channelList(part));
 }
 
@@ -80,43 +77,98 @@ function nativeRequest(request) {
   return false;
 }
 
+// Canonicalize only licensed modifiers and complete inflections. Unrecognized
+// subjects, objects and polarity markers must survive for the anchored parse.
+const filler=words('please|pls|plz|kindly|yaar|bhai|ji|कृपया|प्लीज|प्लीज़|जी|தயவு செய்து|தயவுசெய்து|தயவுசெய்து|கொஞ்சம்|dayavu seithu|permanently|for good|altogether|completely|from now on|going forward|in future|hamesha ke liye|हमेशा के लिए|आइंदा|ainda|बिल्कुल|bilkul|बार बार|baar baar|இனிமே(?:லும்)?|இனியும்|இனி மேல்|மீண்டும்|மறுபடியும்|எப்போதும்|எந்த|ஒரு|கூட|எனக்குப்|எனக்கும்|inime+l?a?|ini|meendum|marubadiyum|enaku|enna');
+const forms=[
+  [filler,' '],
+  [words('बन्द'),'बंद'],[words('दीजिये|दीजियेगा'),'दीजिए'],[words('कीजिये|कीजियेगा'),'कीजिए'],
+  [words('भेजियेगा|भेजिएगा'),'भेजिए'],[words('करियेगा|करिएगा'),'करिए'],
+  [words('bandh|bund'),'band'],[words('karein|kariye|kijiye|kijie|kro'),'karo'],
+  [words('bhejein|bhejiye|bhejna|bhejo'),'bhejna'],[words('nhi|nai'),'nahi'],
+  [words('मुझको|मुझ को|mujhko|mujhey'),'mujhe'],[words('दुबारा|दोबारा|फिर|phir|fir|wapas'),'dobara'],
+  [words('मैसेजेस|मैसेजों|मेसेजेस|सन्देश|संदेशें|एस एम एस|msgs|mes+s+ages?|mes+s+age|mes+ej|mes+age|smses'),'messages'],
+  [words('कॉल्स|काल|कॉलें|कॉल्स्|kaal|kaals'),'calls'],
+  [words('தகவல்(?:கள்|களை)?|மெசேஜ(?:ு|்கள்|்களை|்|ும்)|மெசேஜை|மெஸேஜ்|மெசேஜ்கள்|எஸ்எம்எஸ்|எஸ் எம் எஸ்|செய்திகளை|செய்திகளும்|குறுஞ்செய்திகளை|அறிவிப்புகளை|தகவல்களை|seithigal|seithi|msg(?:s)?um'),'messages'],
+  [words('அழைப்புகள்|அழைப்புகளை|அழைப்பும்|அழைப்புக்கள்|கால்கள்|கால்ஸ்|அலைபேசி|தொலைபேசி|azhaippu|callum'),'calls'],
+  [words('தொடர்பு கொள்ள|தொடர்பு கொள்|thodarbu kolla|thodarpu kolla|thodarbu|thodarpu'),'contact'],
+  [words('தொடர்புகொள்ளாதீ(?:ர்கள்|ங்க)|தொடர்புகொள்ள வேண்டாம்|தொடர்புகொள்ள வேணாம்'),'contact வேண்டாம்'],
+  [words('sms பண்ண|message பண்ண|msg பண்ண|text பண்ண'),'messages'],
+  [words('செய்தியும்|செய்திகளையும்|செய்திகளைப்|செய்திகள்|செய்தியை|குறுஞ்செய்திகளையும்|குறுந்தகவல்கள்|மெசேஜ்களையும்|மெசேஜும்'),'messages'],
+  [words('வாட்ஸ்அப்பில்|வாட்ஸப்பில்|whatsappல்|whatsappல|whatsappil'),'whatsapp'],
+  [words('அழைக்காதீ(?:ங்க(?:ள்)?|ர்கள்)|கூப்பிடாதீ(?:ங்க(?:ள்)?|ர்கள்)|அழைக்க வேண்டாம்|கூப்பிட வேணாம்|koop+ida(?:th|dh)(?:ee|i)nga|azhaikka(?:th|dh)(?:ee|i)nga'),'call வேண்டாம்'],
+  [words('(?:பண்ண|செய்ய|அனுப்ப|கொள்ள|போட|அனுப்பி விட)ாதீ(?:ங்க(?:ள்)?|ர்கள்)|(?:பண்ண|செய்ய|அனுப்ப|கொள்ள|போட)ாதே|(?:pan+na|anup+pa|pod+a|seyya|kolla)(?:th|dh)(?:ee|i|eei)ng+a(?:l)?'),'வேண்டாம்'],
+  [words('(?:அனுப்ப|பண்ண|செய்ய|கொள்ள|வர|போட|செல்ல|pan+na|anup+pa|send pan+na) (?:வேண்டாம்|வேணாம்|ve+n[ad]+m|ve+nda+m)|ve+nda+m|ve+na+m'),'வேண்டாம்'],
+  [words('(?:அனுப்புவதை|செய்வதை|பண்ணுவதை|அனுப்புறதை|வருவதை|கொள்வதை) நிறுத்த(?:ுங்க(?:ள்)?|வும்)|niruth+ung+a'),'நிறுத்துங்க'],
+  [words('(?:calls?|msgs?|messages?|sms|whatsapp)(?:கள்|களை|களும்|ம்|உம்|um|கூட)'),m=>m.match(/^[a-z]+/u)[0].replace(/um$/u,'')],
+];
+const replacements=forms.map(([re,value])=>[new RegExp(re.source,'giu'),value]);
+function normalizeRequest(text) {
+  let value=text;
+  for(const [re,replacement] of replacements) value=value.replace(re,replacement);
+  return value.replace(/ +/gu,' ').replace(/^[ ,]+|[ ,]+$/gu,'').replace(/\s+,/gu,',')
+    .replace(/^(?:please |kindly )?i'd (?:really )?like (?:you )?to /u,'')
+    .replace(/^i (?:would )?(?:like|want|need) (?:all |these |the )?(.+) (?:stopped|to stop)$/u,'stop $1')
+    .replace(/^i (?:do not|don'?t) want (?:any )?more /u,'no more ')
+    .replace(/^(?:எனக்கு |enakku )?(?:எந்த விதமான |எந்தவிதமான )/u,'')
+    .replace(/(?:^| )(?:செய்தி|messages) (?:அனுப்புறது|அனுப்புவது|அனுப்பறதை|அனுப்புவதை) /u,' messages ')
+    .replace(/^(?:whatsapp|sms) (?:pe|par|पर|ல|ல்) (?:messages|msg|text|मैसेज|संदेश)/u,'messages')
+    .replace(/ (?:send|सेंड) (?=(?:mat|मत|न|band|बंद) )/u,' ')
+    .replace(/^i (?:want|need|would like|'d like) you to /u,'')
+    .replace(/^(?:i (?:want|wish|would like) to |i'd like to )?(?:stop receiving|stop getting) /u,'stop ')
+    .replace(/^no further /u,'no more ')
+    .replace(/^no (?=(?:calls?|messages?|texts?|sms|emails?|alerts?|notifications?|contact|reminders?)\b)/u,'no more ')
+    .replace(/^(?:could|would|can|will) you (?:mind )?not /u,'do not ')
+    .replace(/(?:^| )(?:(?:बंद|band) (?:कर|kar) (?:दें|देना|dena|dein|dijiye)|बंद कीजिए)$/u,' बंद करो').trim();
+}
+
 function withdrawal(text, standalone) {
   let request=afterAffirmative(text).replace(courtesy,'');
   const modal=/^(?:would|could|can|will) you (?:mind )?/u;
   if (modal.test(request)) request=request.replace(modal,'').replace(courtesy,'').replace(/\?$/u,'');
+  request=normalizeRequest(request.replace(trailing,''));
+  if (modal.test(request)) request=request.replace(modal,'').replace(/\?$/u,'');
+  if (!request || /^(?:do not|don'?t|never) (?:stop|cease|discontinue|quit|unsubscribe|opt out)/u.test(request)) return false;
   request=request.replace(trailing,'').replace(/^(?:from now on|going forward|in future)[, ]+/u,'')
     .replace(/(?: (?:ever again|again|anymore|any more|from now on|in future|now|forever)){1,2}$/u,'');
   if (globalCommand.test(request)) return standalone || /^stop$/u.test(request);
-  return englishRequest(request) || nativeRequest(request);
+  const fronted=/^(.+?)[, ]+(?:stop|discontinue|band karo|बंद करो)$/u.exec(request);
+  return englishRequest(request) || nativeRequest(request) || !!(fronted && channelList(fronted[1]));
 }
 
 const independent = words('deliver|reschedule|slot|address|payment|upi|pay|link|cancel|edit|change|missed|talk|busy|available|डिलीवरी|पार्सल|भेजो|डिलीवर|लिंक|यूपीआई|பார்சல்|டெலிவரி|லிங்க்');
 export function isStopCommand(text = '') {
-  return linkedRequests(text).some(({sentence,spans})=>{
-    if (withdrawal(sentence,true)) return true;
-    if (spans.length<2 || report.test(sentence)) return false;
-    // Keep an object list intact even when an unrelated edit surrounds it.
-    for(let start=0;start<spans.length;start++) {
-      let request='';
-      for(let end=start;end<Math.min(start+8,spans.length);end++) {
-        const span=spans[end];
-        request+=end===start?span.text:` ${span.link} ${span.text}`;
-        request=request.replace(/^(?:but|and|however|lekin|लेकिन|ஆனால்) /u,'');
-        if(!withdrawal(request,false)) continue;
-        const other=spans.filter((_,i)=>i<start || i>end);
-        if(other.every(({text,link})=>{
-          if(!afterAffirmative(text) || withdrawal(text,false) || /^(?:please|thanks|thank you|kindly)$/u.test(text)) return true;
-          if(conditional.test(text) || temporary.test(text.replace(/(?:deliver|delivery|reschedule) (?:for )?tomorrow/u,''))) return false;
-          // A semicolon terminates a standalone STOP even before an unrelated
-          // complaint; don't attach a time limit or condition across it.
-          if (link===';' && request==='stop' && !/^(?:for|except|only|unless|on|during) /u.test(text)) return true;
-          const refundRequest = /^(?:please |kindly )?refund (?:me|my (?:order|payment|money))(?: please)?$/u;
-          return contrast.test(link) || independent.test(text) || refundRequest.test(text);
-        })) return true;
-      }
+  if(typeof text!=='string') return false;
+  const frames=requestFrames(directText(text));
+  const groups=new Map();
+  for(const f of frames) {
+    if(!groups.has(f.group)) groups.set(f.group,[]);
+    groups.get(f.group).push(f);
+  }
+  for(const group of groups.values()) {
+    const phrase=parts=>parts.map((p,i)=>(i?` ${p.before} `:'')+p.text+(p.question?'?':'')).join('').replace(/ +,/gu,',');
+    if(withdrawal(phrase(group),true)) return true;
+    if(group.length<2 || group.length>32) continue;
+    for (const f of group) {
+    if(f.speaker!=='customer' || f.conditional || (f.question && !f.directed)) continue;
+    if(/^(?:or|या|ya|அல்லது)$/u.test(f.before)) continue;
+    // An independent business request does not scope its time or polarity
+    // over contact. Unattached qualifiers and fragmentary negations do.
+    const related=group.filter(g=>{
+      if(g===f || g.conditional || g.speaker!=='customer' || /^(?:or|या|ya|அல்லது)$/u.test(g.before)) return true;
+      if(g.temporary && g.negative && group.some(h=>h.shipment && h.start>g.start && h.start<f.start)) return false;
+      if(/^(?:only|except|unless|until|for|during|on|if|जब|अगर)(?: |$)/u.test(g.text)) return true;
+      if(!g.contact && (g.shipment || independent.test(g.text))) return false;
+      if(g.temporary) return true;
+      if(!afterAffirmative(g.text) || words('refund|discount|cashback|coupon|thanks|thank you|धन्यवाद|நன்றி').test(g.text)) return false;
+      if(!g.negative && (g.contrast || (f.contrast && g.start<f.start) || g.before===';' || (f.before===';' && g.start<f.start))) return false;
+      return true;
+    });
+    if(related.length===1 && f.text==='stop' && !group.some(g=>g.before===';') && group.some(g=>g.shipment)) continue;
+    if(related.length<group.length && withdrawal(phrase(related),false)) return true;
     }
-    return false;
-  });
+  }
+  return false;
 }
 
 export function buildStopDecision({ alreadySuppressed = false } = {}) {
