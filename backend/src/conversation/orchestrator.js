@@ -238,7 +238,8 @@ export function createOrchestrator({
             : ['RESCHEDULE','CONFIRM','REJECT_OR_CORRECT','SWITCH_LANGUAGE','CLARIFY'],
         signal,
       });
-      let decision = request.conflict ? {intent:'CLARIFY'} : nluRes.decision ?? {intent:'CLARIFY'};
+      // Provider-only predictions have no locally grounded fields or authority.
+      let decision = request.conflict || nluRes.route==='gemini' ? {intent:'CLARIFY'} : nluRes.decision ?? {intent:'CLARIFY'};
       // A method name can renew a validated live offer, never confirm it.
       if (replacing?.operation === 'payment-mode' && /^(?:upi|gpay)[.!]*$/iu.test(text.trim())) {
         decision = {intent:'PREPAID'};
@@ -438,7 +439,7 @@ export function createOrchestrator({
         return await publishProposal(msg);
       }
 
-      if (state.reason === 'COD_NOT_READY' && (decision.intent==='PREPAID' || (consent && decision.intent==='CONFIRM'))) {
+      if (state.reason === 'COD_NOT_READY' && decision.intent==='PREPAID') {
         const offer = prepaidOffer(state.context,permits('PREPAID'));
         if (offer) {
           state = transitionState(state, STATES.CONFIRMATION, {

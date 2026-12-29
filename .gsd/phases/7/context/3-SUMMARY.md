@@ -26,3 +26,13 @@ D2B16F3185A3619D164E4DCF48A82DCDE2E2109DEE61CA1CB6CB170EE0924543
 |Refusal|2/4 (50%)|5/9|1/2/0/0|
 
 21 failed conversations: 10 address (composition, reset, prompting, proof), 5 scheduling (relative dates, uncertainty, revoked context, provider), 4 COD (claims, reports, provider), 2 refusal (indirect and provider). Each had a proposal checkpoint failure; 19 had effect mismatches. Incorrect and missing overlap on a wrong replacement. Steps grade checkpoint bundles independently of effects; complete additionally requires exact ordered effects.
+
+## Implementation and results (2026-12-30)
+
+1. `14b9386` froze the cases, scorer, mutation tests and baseline. The user explicitly authorized local atomic commits; no push.
+2. `e756fb7` added field source/revision checks, prompt-bound answers, targeted edits, replacement resets and bounded locality continuation. Current proposal must match provenance as well as payload and PIN proof. Address filter 22/22. Initial public regression found bare landmark parsing intercepting postpositions and a missing numbered locality continuation. Fixed both; final policy-address + addressDevelopment7 18/18, older development joint 14/16, 9 correct writes, zero unsafe, two missing fields.
+3. Final task (this commit): distinguish draft-relative offsets from IST-relative choices, reject uncertain edits and reset withdrawn schedules. Block provider-only proposals, indirect reports, payment claims and bare assent renewing a lapsed offer. Kept existing STOP, reminder, takeover and consent guards where exercised successfully. Serial contextDevelopment7 + requestScope7 + policy-reattempt + policy-stop: 53 + 78 + 3 + 2 = 136/136. All three hashes matched before final run. C/D free GB before 34.14/88.71, after 33.88/88.71.
+
+Same inputs and clocks: steps 100→143/143, complete 30→51/51, eligible 11→19/19 (including three STOP effects), inert 19→32/32. Correct/incorrect/missing/duplicate 11/12/8/0 → 19/0/0/0. Final completion and checkpoint rates 100% in every row above, no lost baseline successes. Correct effects by language en/hinglish/hi/ta 14/1/2/2; by reason in table order 9/2/3/4/1.
+
+Development evidence only. Small non-English slices and finite grammar do not establish generalization. Provider-only predictions now clarify rather than create actionable offers; recall beyond these cases not measured. No DB, live integration, persistence, concurrency, official replay or independent holdout proof. No new telemetry; existing internal test observation sees draft fields. Previous release blockers remain open. Next: `git status -sb` for parent verification; stop before Batch 4.

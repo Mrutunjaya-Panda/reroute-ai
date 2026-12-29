@@ -118,7 +118,7 @@ const returnPreference = /^i (?:would rather|(?:would )?prefer to) send (?:it|(?
 const attributed = words('quoted|said|asked|wrote|instructed|told|mentioned|reported|suggested|bola|kaha|कहा|बोला|बताया|சொன்னார்|சொன்னாங்க');
 const hypothetical = words('if|unless|provided|depending|otherwise|agar|yadi|warna|अगर|यदि|वरना|என்றால்|illana');
 const negatedAlternative = /^(?:please )?(?:do not|don't|dont|no|never) (?:reschedule|redeliver|deliver|retry)(?: (?:this|it|the parcel))?$/u;
-const thirdParty = words('he|she|they|the courier|the driver|usne|उसने|उन्होंने|அவர்|அவர்கள்');
+const thirdParty = words('he|she|they|the courier|the driver|usne|उसने|उन्होंने|அவர்|அவர்கள்|(?:my|our|the) (?:sister|brother|friend|mother|father|wife|husband|partner|customer|seller|agent|recipient) (?:wants?|needs?|would like|prefers?|plans?|will|can|is|has|asked|said|told|requested)');
 const directTransport = /^(?:please )?(?:return (?:it|the (?:parcel|package|order))|send (?:it|the (?:parcel|package|order)) back) (?:to|with) the (?:driver|courier)(?: please)?[.!]*$/u;
 
 function refusalIntent(text) {
@@ -235,6 +235,7 @@ function paymentEvidence(p) {
   return /^(?:please |pls |yes )?(?:pay (?:online|via upi|in advance)|prepay|online payment|payment online|prepaid|upi|gpay)(?: please| pls| only| now| karna| pannunga)?$/u.test(p) && !/^(upi|gpay)$/u.test(p);
 }
 function codIntent(text) {
+  if(/\b(?:made|submitted|processed|finished) (?:my |the |a )?(?:online |upi )?payment\b/iu.test(text))return 'REJECT_OR_CORRECT';
   // Lack of cash or an unpaid balance doesn't negate a separate link request.
   // Bridge only time adjuncts bounded on both sides, never arbitrary clauses.
   const scoped = text.replace(/\s*[(,]\s*(?:after (?:lunch|work|breakfast|dinner)|once i'm back (?:at (?:my )?(?:desk|work|office)|home))\s*[),]\s*/gu,' ');
@@ -420,8 +421,22 @@ export function excludesScheduleDate(text) {
 
 function scopedSchedule(text) {
   text=deliveryText(text);
+  // A relative edit has a different anchor from a fresh day choice. Strip
+  // only the recognized phrase, leaving competing dates visible to the parser.
+  const shift=/\b(?:one|two|three|[1-3]) days? (?:later|earlier)\b/iu.exec(text);
+  if(shift){
+    const rest=text.replace(shift[0],'');
+    if(dateTokenFor(rest)!==undefined || alternatives.test(text) || negation.test(text) || unpaid.test(rest) || hypothetical.test(text) || attributed.test(text) || text.includes('?'))
+      return {dateToken:null,slot:null};
+    const [amount]=shift[0].split(' ');
+    const days=({one:1,two:2,three:3})[amount]??Number(amount);
+    return {draftDays:shift[0].endsWith('earlier')?-days:days,slot:slotFor(rest)};
+  }
+  text=text.replace(/\bin (?:one|a) day\b/giu,'tomorrow');
   const all=scheduleFields(text);
   if (!all) return null;
+  if(words('maybe|perhaps|not sure|unsure|probably|shayad|शायद|ஒருவேளை').test(text)||hypothetical.test(text)||attributed.test(text))
+    return {dateToken:null,slot:null};
   const parts=clauses(text);
   const first=parts.findIndex(part=>scheduleFields(part));
   if (parts.slice(first+1).some(part=>reversal.test(part)) ||
@@ -470,6 +485,9 @@ export function interpretLocal({ text = '', reason } = {}) {
     return {handled:true,route:'local',decision:{intent:'SWITCH_LANGUAGE',language:language.target}};
   }
   trimmed=matchingText(language.remaining);
+  if(['CUSTOMER_NOT_REACHABLE','FUTURE_DELIVERY_REQUESTED'].includes(reason)&&
+     /^(?:please )?(?:forget|discard|withdraw|ignore|cancel) (?:that|this|my|the) (?:schedule|slot|date|request|reschedule|reattempt)[.!]*$/iu.test(trimmed))
+    return {handled:true,route:'local',decision:{intent:'RESCHEDULE',dateToken:null,slot:null}};
   if (reason === 'CUSTOMER_REFUSED') {
     if (returnPreference.test(trimmed)) return {handled:false, route:'local', decision:null};
     const intent = refusalIntent(trimmed);

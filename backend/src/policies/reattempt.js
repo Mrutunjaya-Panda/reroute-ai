@@ -84,7 +84,13 @@ export function repeatSummary(date, slot) {
 
 export function mergeSchedule(previous, decision, now) {
   const {dateToken = previous.date, date = dateToken, slot = previous.slot} = decision;
-  const day = resolveReattemptDate(date,now);
+  let candidate=date;
+  if(decision.draftDays!==undefined){
+    const anchor=resolveReattemptDate(previous.date,now);
+    candidate=anchor.valid&&Number.isInteger(decision.draftDays)&&Math.abs(decision.draftDays)<=3
+      ?addDaysIst(anchor.date,decision.draftDays):null;
+  }
+  const day = resolveReattemptDate(candidate,now);
   const validSlot = normalizeSlot(slot);
   const captured = {};
   if (day.valid) captured.date = day.date;
