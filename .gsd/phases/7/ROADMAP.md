@@ -1,6 +1,6 @@
 # Phase 7 — Batch gates
 
-Owner scope, 2026-12-28: independent optimization on `feat/accuracy-v2`. No release, main changes, infrastructure changes or bonus implementation authorized. [Audit](0-SUMMARY.md). Current gate: explicit approval before Batch 1. Write checked execution plans per batch before implementation.
+Owner scope: independent optimization on `feat/accuracy-v2`. No release, main changes, infrastructure changes or bonus implementation authorized. [Audit](0-SUMMARY.md). Batch 1 approved and implemented; [verification](1-RESULTS.md) found unresolved opt-outs. Close the safety gap and obtain separate approval before Batch 2.
 
 ## Measurement protocol
 

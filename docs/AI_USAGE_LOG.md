@@ -1,5 +1,7 @@
 # AI Usage Log — ReRoute AI
 
+2026-12-29 — Phase 7 Batch 1: AI-assisted deterministic multilingual routing, contrast tests, independent synthetic samples and regression analysis. See [results and remaining opt-out gaps](../.gsd/phases/7/1-RESULTS.md). No pilot data, paid inference, evaluator or deployment changes.
+
 2026-12-28 — Phase 7 Batch 0: AI-assisted source review, submitted aggregate reconciliation, synthetic in-memory probes and [planning](../.gsd/phases/7/ROADMAP.md). No private inputs, labels, provider calls or application edits. [Diagnostic limits](../.gsd/phases/7/0-SUMMARY.md) include unavailable stage counts and field projection coverage.
 
 Judge guide: AI helped diagnose failed badge requests, prepare repository-local SVGs, check public pages without signing in, and align synthetic examples and evaluation labels with the implementation.

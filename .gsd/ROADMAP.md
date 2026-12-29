@@ -1,7 +1,7 @@
 ---
 milestone: v1.0 — India AI Open Round 2 submission
 version: 0.1.0-roadmap
-updated: 2026-12-28
+updated: 2026-12-29
 deadline: 2026-12-27T23:59:00+05:30
 ---
 
@@ -24,7 +24,7 @@ Baseline: `release-pre-accuracy`. [6.1](phases/6/1-PLAN.md) freeze independent c
 
 ## Phase 7 — Independent accuracy and reliability work
 
-Post-submission, `feat/accuracy-v2` only. [Batch 0 evidence](phases/7/0-SUMMARY.md) supersedes interim accuracy numbers. [Batches 0–8 and gates](phases/7/ROADMAP.md). Batch 1 awaits approval. The submission schedule below is historical.
+Post-submission, `feat/accuracy-v2` only. [Batch 0 evidence](phases/7/0-SUMMARY.md) supersedes interim accuracy numbers. [Batches 0–8 and gates](phases/7/ROADMAP.md). [Batch 1 candidate](phases/7/1-RESULTS.md) has an open withdrawal-recognition gate. The submission schedule below is historical.
 
 ## Must-Haves (from SPEC)
 
