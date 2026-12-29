@@ -313,6 +313,19 @@ function scheduleFields(text) {
   return { dateToken, slot };
 }
 
+// A null token alone also represents malformed or competing dates.
+export function excludesScheduleDate(text) {
+  const parts = clauses(matchingText(text));
+  let excluded = false;
+  for (const part of parts) {
+    const date = dateTokenFor(part);
+    if (date === undefined) continue;
+    if (date === null || !negation.test(part)) return false;
+    excluded = true;
+  }
+  return excluded;
+}
+
 function scopedSchedule(text) {
   const all=scheduleFields(text);
   if (!all || !negation.test(text)) return all;

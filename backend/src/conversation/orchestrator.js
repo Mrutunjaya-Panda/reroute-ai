@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { isDeepStrictEqual as equal } from 'node:util';
-import { explicitConsent, afterAffirmative, interpretLocal } from '../ai/local.js';
+import { explicitConsent, afterAffirmative, excludesScheduleDate, interpretLocal } from '../ai/local.js';
 import { resolveBrandConfig } from '../config/brand.js';
 import { safeText } from '../browser/input.js';
 import { languageRequest, selectInitialLanguage, switchLanguage } from './language.js';
@@ -412,7 +412,7 @@ export function createOrchestrator({
       if (permits('REATTEMPT') && scheduling(state.reason) && decision.intent === 'RESCHEDULE') {
         const reattempt = mergeSchedule(state.captured,decision,()=>received);
         // Preserve an explicit exclusion separately from an omitted edit.
-        if (decision.dateToken===null && !reattempt.date) reattempt.date=null;
+        if (decision.dateToken===null && !reattempt.date && excludesScheduleDate(request.remaining)) reattempt.date=null;
         if (!reattempt.date || !reattempt.slot) return await requestSchedule(reattempt);
         state = transitionState(state, STATES.CONFIRMATION, {
           trusted: true,
