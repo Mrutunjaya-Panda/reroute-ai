@@ -1,4 +1,14 @@
-# Batch 1.1 — blocked on additional public failure
+# Batch 1.1 — product committed, acceptance blocked
+
+## Approved focused continuation
+
+Product `0e9edc1`, confirmed. `git diff --name-only 5c8b058 HEAD -- backend` showed only `backend/src/ai/local.js` and `backend/test/paymentComposition7.test.js`. The authorized public diagnostic repeated 599/600 (exit 1): `batch1-differential.test.js > prepaid > choice yes, GPay` returned REJECT_OR_CORRECT instead of PREPAID. Clause splitting separated assent from its method. Preserve the whole utterance only for an anchored explicit choice, keeping bare methods and corrections subject to existing guards.
+
+Same offline invocation and selectors below. Targeted batch1-differential 57/57 (0); paymentComposition7 46/46 (0); ten unchanged files 600/600 (0); requestScope7 67/68 (1), only `prepaid > reject Can I pay online?`, contrary to runDChoices. Public total 667/668. Both original diff checks and staged whitespace check exited 0.
+
+After freeze, accuracy6 once: 2/3 (exit 1). The aggregate filter did not emit the assertion, so neither the cause nor the exact outcome or field scores are established. No skips in totals. No further historical runs. Commit authorized on public evidence independently of historical score; acceptance remains blocked. Next command `git status -sb` for independent review and label adjudication.
+
+## Initial stop (superseded by continuation)
 
 `feat/accuracy-v2` at `5c8b058`. No product commit. `git diff --name-only 5c8b058 HEAD -- backend` exited 0 with no paths. Candidate `backend/src/ai/local.js` and new `backend/test/paymentComposition7.test.js` remain unstaged for review.
 
