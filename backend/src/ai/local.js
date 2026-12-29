@@ -158,32 +158,31 @@ const uncertainPayment=words('available|availability|possible|allowed|valid|expi
 const paymentOption = /^(?:pre[- ]?paid|online payment|payment link|upi link|[ऑआ]नलाइन (?:भुगतान|पेमेंट)|प्रीपेड|ஆன்லைன்(?: பணம்)?)[.!।]*$/u;
 const method = '(?:upi|gpay|google pay|phonepe|paytm|pre[- ]?paid|online payment)';
 const explicitChoice = new RegExp(`^(?:(?:yes[, ]+|please |i(?: will|'ll) use )${method}|${method}(?: only| please| is fine| works for me))[.!]*$`,'u');
-const futureChoice = [
-  /^(?:main )?(?:upi|gpay|online payment)(?: se)?(?: payment| bhugtan| pay)? kar(?:ung[ai]| dung[ai])$/u,
-  /^(?:मैं )?(?:यूपीआई|जीपे|[ऑआ]नलाइन)(?: से)?(?: भुगतान| पेमेंट)? कर(?:ू[ंँ]ग[ाी]| दू[ंँ]ग[ाी])$/u,
-  /^(?:நான் )?(?:ஆன்லைனில்|யுபிஐ மூலம்) (?:பணம்|கட்டணம்) செலுத்துவேன்$/u,
-];
 const paymentCommitment = words('(?:payment|pay|bhugtan) kar (?:dunga|dungi)|(?:भुगतान|पेमेंट) कर (?:सकता|सकती) (?:हूँ|हूं)');
 const informational = words('what|why|when|where|which|how|meaning|status|received|expired|says|क्या है|कब|என்ன|எப்போது|kya hai');
 const alternatives = words('or|either|ya|या|அல்லது');
 const reversal = /^(?:(?:actually|sorry|wait) )?(?:no(?: wait| thanks)?|wait|never ?mind|not sure|hold on|forget it|changed my mind|i changed my mind|maybe|nahi+n?|नहीं|வேண்டாம்)[.!।]*$/iu;
 // Capability is interest only when the customer is the payer and the
 // method is the complement of the payment verb, not a service inquiry.
+const advanceTarget = 'before (?:the |my )?(?:delivery|(?:order|parcel|package) arrives)';
+const payTarget = `(?:online|in advance|${advanceTarget}|(?:by|with|via|through|using) (?:the )?(?:${method}|app))`;
+const payAct = '(?:pay(?: (?:the |my )?(?:full )?(?:amount|balance|bill))?|make (?:a |the )?payment)';
+const payPredicate = new RegExp(`^(?:${payAct} (?:now )?${payTarget}|prepay|make an online payment)(?: now| please| instead| ${advanceTarget})?[?.!]*$`,'u');
+const payerModal = /^(?:(?:can|could|may) i|i can) (?:please )?/u;
+const willing = /^(?:(?:yes|ok|okay|please|sure) )?(?:(?:i |i'm )?(?:will|can|want to|would like to|prefer to|ready to|happy to|going to)|i'll|i'd like to|let me) /u;
+const acceptance = new RegExp(`^${method} (?:would be |is )?(?:fine|ok|okay|good|great)(?: for me)?[.!]*$`,'u');
 const payerQuestions = [
-  /^(?:(?:can|could|may) i|i can) (?:please )?(?:pay (?:now )?(?:online|in advance|(?:by|with|via|through|using) (?:the )?(?:upi|gpay|phonepe|paytm|app))|prepay|make an online payment)(?: now| please| before (?:the )?delivery)?[?.!]*$/u,
   /^(?:kya )?(?:main |mai )?(?:online|upi|gpay)(?: se)? (?:abhi )?(?:(?:pay|payment|bhugtan) )?kar sakt[ai] hu+n?(?: kya)?[?.!]*$/u,
   /^(?:क्या )?(?:मैं )?(?:ऑनलाइन|यूपीआई|जीपे)(?: से)? (?:अभी )?(?:(?:पेमेंट|भुगतान) )?कर सकत[ाी] हू[ँं]?(?: क्या)?[?.!।]*$/u,
   /^(?:நான் )?(?:ஆன்லைனில்|ஆன்லைன்|யுபிஐ மூலம்) (?:இப்போது )?(?:(?:பணம்|கட்டணம்) )?(?:செலுத்த|கட்ட)(?:லாமா| முடியுமா)[?.!]*$/u,
 ];
-const payerQuestion = p => payerQuestions.some(re=>re.test(p));
+const payerQuestion = p => (payerModal.test(p) && payPredicate.test(p.replace(payerModal,''))) || payerQuestions.some(re=>re.test(p));
 // Possession is neither a payment claim nor evidence of a request. Only
 // another clause can supply that evidence; keep all other uncertainty.
 const methodAccess = /^(?:i (?:already )?(?:use|have) (?:upi|gpay|phonepe|paytm)|(?:already )?(?:upi|gpay|phonepe|paytm) (?:already )?hai)[.!]*$/u;
 const localChoice = [
-  /^(?:yes |ok |okay |please )?(?:i )?(?:will|can|want to|would like to|prefer to|ready to|happy to|going to) (?:pay|make (?:a |the )?payment) (?:now )?(?:online|in advance|before delivery|(?:via|through|using|by|with) (?:upi|gpay|phonepe|the app))(?: please| now| instead| before (?:the )?delivery)?[.!]*$/u,
   /^(?:yes |please |ok )?(?:i )?(?:want|need|prefer|choose|opt for|select|would like|go with|will take) (?:the )?(?:prepaid|online payment|upi|gpay)(?: option| method| mode| please)?[.!]*$/u,
   /^(?:naan )?(?:online|upi|gpay)(?: la| la dhaan| moolama)? (?:pay |payment |panam )?(?:pan+u?ren|pan+iduren|pan+uven|katturen|kattuven|venum|pannunga)[.!]*$/u,
-  /^(?:yes |ok |okay )?(?:i(?:'ll| will| can| want to| would like to) |let me )(?:prepay|pay in advance|(?:do|use|go with|switch to) (?:the )?(?:prepaid|upi|gpay|online payment)(?: option)?)(?: now| please)?[.!]*$/u,
   /^(?:(?:yes|ok|okay|sure|please|haan|han|ji) )?(?:prepaid|upi|online payment|gpay)(?: (?:is )?(?:ok|okay|fine|good|works|works for me|please|pls|only|chalega|theek hai|kar do|kardo|kar dena))[.!]*$/u,
   /^(?:main |mai )?(?:(?:payment|pay|paise) )?(?:online|upi|gpay)(?: se)? (?:hi )?(?:abhi )?(?:(?:payment|pay|paise) )?(?:kar|de) ?(?:det[ai] hu+n?|d[eu]ng[ai]|lung[ai]|na chaht[ai] hu+n?)[.!]*$/u,
   /^(?:मैं )?(?:(?:पैसे|भुगतान|पेमेंट) )?(?:ऑनलाइन|यूपीआई|जीपे)(?: से)? (?:ही )?(?:अभी )?(?:(?:पैसे|भुगतान|पेमेंट) )?(?:कर|दे) ?(?:देत[ाी] हू[ँं]?|द[ेू][ंँ]?ग[ाी]|लू[ँं]ग[ाी]|ना चाहत[ाी] हू[ँं]?)[.!।]*$/u,
@@ -192,7 +191,25 @@ const localChoice = [
   /^(?:मैं |मुझे )?(?:अभी )?(?:ऑनलाइन|यूपीआई|जीपे|प्रीपेड)(?: से| ही)? (?:अभी )?(?:(?:भुगतान|पेमेंट) )?(?:कर(?:ू[ंँ]ग[ाी]| द[ेू][ंँ]?ग[ाी]|ना है| दीजिए)|चाहिए|ठीक है)[.!।]*$/u,
   /^(?:நான் |எனக்கு )?(?:இப்போது )?(?:ஆன்லைனில்|ஆன்லைன்|யுபிஐ|முன்பணம்)(?: மூலம்| தான்)? (?:இப்போது )?(?:(?:பணம்|கட்டணம்) )?(?:செலுத்த|கட்ட|செய்)(?:ுவேன்|வேன்|ு?கிறேன்| வேண்டும்|ணும்)[.!]*$/u,
 ];
-const boundChoice = p => payerQuestion(p) || localChoice.some(re=>re.test(p));
+const particles = words('aaj|abhi|hi|ji|आज|अभी|ही|जी|இன்றே|இப்போ|இப்போது|தான்');
+const connectors = words('main|mai|se|kar|मैं|से|कर|நான்|மூலம்');
+const chooseTarget = new RegExp(`^(?:do|use|go with|switch to) (?:the )?${method}(?: option)?(?: now| please)?[.!]*$`,'u');
+const fusedFuture = words('kar ?(?:d[eu]ng[ai]|ung[ai])|कर ?(?:द[ेू][ँं]?ग[ाी]|ू[ँं]ग[ाी])|கட்டுறேன்|கட்டுவேன்|செலுத்துவேன்');
+function boundChoice(p) {
+  if (payerQuestion(p) || acceptance.test(p) || explicitChoice.test(p)) return true;
+  if (willing.test(p)) {
+    const predicate = p.replace(willing,'');
+    if (payPredicate.test(predicate) || chooseTarget.test(predicate)) return true;
+  }
+  const core = p.split(' ').filter(token=>!particles.test(token)).join(' ');
+  if (digitalMethod.test(core) && fusedFuture.test(core) && paymentSubject.test(core) &&
+      core.split(' ').every(token=>digitalMethod.test(token) || paymentSubject.test(token) || fusedFuture.test(token) ||
+        connectors.test(token))) return true;
+  return localChoice.some(re=>re.test(core));
+}
+const mixedLinkRequest = words('bhej ?do|bhej ?dena|भेज ?दो|भेज ?दीजिए|அனுப்புங்க');
+const paymentLink = words('(?:pay(?:ment)?|upi|bhugtan|भुगतान|पेमेंट|यूपीआई|பணம்)(?: ka| ki| का| की)? (?:link|लिंक|லிங்க்|இணைப்பு)');
+const otherTarget = words('pay (?:in )?cash|when (?:it|the parcel|the order) arrives|at delivery|on delivery|after delivery|at the door');
 function paymentEvidence(p) {
   const frame=requestFrames(p)[0];
   if(!frame || frame.speaker!=='customer' || frame.conditional || frame.negative || methodAccess.test(p)) return false;
@@ -200,8 +217,12 @@ function paymentEvidence(p) {
   const directed=frame.directed || words('can you|could you|would you|will you|aap|आप|bhejoge|भेजेंगे|அனுப்ப முடியுமா|அனுப்புவீர்களா|அனுப்புங்க|भेज दीजिए|भेज सकते हैं|bhej sakte ho').test(p);
   if(boundChoice(p)) return true;
   if(question && !directed) return false;
+  // Online modifying an unrelated object is not the payment complement.
+  if (/\bonline (?!pay(?:ment)?\b|please\b|now\b|instead\b|before\b|link\b)[a-z]+/u.test(p) &&
+      /\b(?:i |i'll |i'd |change |switch |convert )/u.test(p)) return false;
   if(words('tracking|track|location|map|discount|coupon|refund|invoice|receipt|proof|address|website|account|details|number|history|support|help|problem|issue|cash back|at delivery|on delivery|after delivery|on receipt|delivery time|upon delivery|at the door|to cod|to cash|over upi|over prepaid|over online').test(p)) return false;
   if(linkObject.test(p)) {
+    if(paymentLink.test(p) && mixedLinkRequest.test(p)) return true;
     if(!paymentSubject.test(p) && !digitalMethod.test(p) && !prepaidMention.test(p) &&
        !/^(?:please |pls |can you |could you )?(?:(?:send|share|give|resend|provide|forward) (?:me )?(?:a |the )?(?:new |fresh )?link|(?:link|लिंक|லிங்க்) .+?)(?: please| pls)?\??$/u.test(p)) return false;
     return sendLink.test(p) || words('bhejoge|bhejdo|bhejiye|भेजेंगे|भेजना|அனுப்ப|அனுப்புவீர்களா').test(p) || (!question && (paymentOption.test(p) || words('want|need|would like|please|pls|வேண்டும்').test(p)));
@@ -215,24 +236,26 @@ function paymentEvidence(p) {
 }
 function codIntent(text) {
   // Lack of cash or an unpaid balance doesn't negate a separate link request.
-  const parts = clauses(text).map(part => part.replace(unpaidOrNoCash, '').trim());
+  // Bridge only time adjuncts bounded on both sides, never arbitrary clauses.
+  const scoped = text.replace(/\s*[(,]\s*(?:after (?:lunch|work|breakfast|dinner)|once i'm back (?:at (?:my )?(?:desk|work|office)|home))\s*[),]\s*/gu,' ');
+  // Keep an anchored assent + method together; a bare method is not assent.
+  const parts = (explicitChoice.test(scoped) ? [scoped] : clauses(scoped))
+    .map(part => part.replace(unpaidOrNoCash, '').trim());
   // A completed payment takes precedence over even an explicit link request.
-  if (parts.some(p => paid.test(p) || (paymentSubject.test(p) && completed.test(p)))) return 'REJECT_OR_CORRECT';
-  const requests = parts.filter(p => boundChoice(p) || prepaidMention.test(p) || link.test(p) || paymentOption.test(p) || digitalMethod.test(p) || (linkObject.test(p) && sendLink.test(p)) || /आनलाइन (?:भुगतान|पेमेंट)/u.test(p));
+  if (parts.some(p => paid.test(p) || (paymentSubject.test(p) && (completed.test(p) || /भेज दिया/u.test(p))))) return 'REJECT_OR_CORRECT';
+  const requests = parts.filter(p => boundChoice(p) || prepaidMention.test(p) || link.test(p) || paymentLink.test(p) || paymentOption.test(p) || digitalMethod.test(p) || (linkObject.test(p) && sendLink.test(p)) || /आनलाइन (?:भुगतान|पेमेंट)/u.test(p));
   if (!requests.length) return null;
   // A generic link or online reference needn't be about payment at all.
-  if (requests.every(p=>!boundChoice(p) && !prepaidMention.test(p) && !link.test(p) &&
+  if (requests.every(p=>!boundChoice(p) && !prepaidMention.test(p) && !link.test(p) && !paymentLink.test(p) &&
       !paymentSubject.test(p) && !paymentOption.test(p) && !convert.test(p) &&
       !/^(?:please |pls )?(?:send|share|give|provide|forward|resend) (?:me )?(?:the |a )?link[.!?]*$/u.test(p))) return null;
-  if (attributed.test(directText(text)) || thirdParty.test(text) || reportedInstruction.test(text) || hypothetical.test(text) ||
+  if (otherTarget.test(text) || attributed.test(directText(text)) || thirdParty.test(text) || reportedInstruction.test(text) || hypothetical.test(text) ||
       alternatives.test(text) || informational.test(text) || unpaid.test(text) ||
       parts.some(p=>uncertainPayment.test(p) && !payerQuestion(p) && !methodAccess.test(p)) ||
       requestFrames(text).some(f=>f.conditional || f.speaker!=='customer')) return 'REJECT_OR_CORRECT';
   if (parts.some(p=>reversal.test(p)) || requests.some(p=>negation.test(p) || /முடியாது|மாட்டேன்|அனுப்பாதீ|न भेज/iu.test(p)) ||
       parts.some(p=>words('ignore that|forget that|changed my mind|keep cash|stick with cash|stick with cod|cash instead|cod instead|i prefer cash|i choose cash|i want cash|i want cod|not sure|on second thought|not anymore|no longer|not yet').test(p)) ||
       parts.some(p=>words('cash only|prefer cash|failed|declined|unable|not now|cod only|cash on delivery only|mat bhej|anuppathinga').test(p))) return 'REJECT_OR_CORRECT';
-  const affirmative = !/[?]|\bkya\b|क्या/iu.test(text);
-  if (affirmative && (explicitChoice.test(text) || futureChoice.some(re=>re.test(text.replace(/[.!।]+$/u,''))))) return 'PREPAID';
   if (!requests.some(paymentEvidence)) return 'REJECT_OR_CORRECT';
   return 'PREPAID';
 }
