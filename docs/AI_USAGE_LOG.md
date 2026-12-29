@@ -1,5 +1,7 @@
 # AI Usage Log — ReRoute AI
 
+Batch 2 — AI-assisted COD policy reconciliation, local multilingual address extraction, masked confirmation and synthetic carrier read-back checks. [Independent results](../.gsd/phases/7/address/VERIFICATION.md) include four incorrect simulated address writes. Release remains blocked.
+
 Batch 1.1 — AI-assisted aggregate diagnosis, multilingual request and payment scope changes, independently authored synthetic cohort and offline verification. [Results](../.gsd/phases/7/acceptance/RESULTS.md) distinguish the three synthetic sets from the official 300-case baseline. Acceptance remains blocked.
 
 Batch 1 closure — AI-assisted scope, language and context fixes; synthetic contrasts and serial backend checks. [Acceptance blocked](../.gsd/phases/7/VERIFICATION.md) at edb2654. Only aggregate holdout evidence was used.

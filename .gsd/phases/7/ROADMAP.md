@@ -1,6 +1,12 @@
 # Phase 7 — Batch gates
 
-Owner scope: independent optimization on `feat/accuracy-v2`. No release, main changes, infrastructure changes or bonus implementation authorized. [Audit](0-SUMMARY.md). [Batch 1.1](acceptance/RESULTS.md) remains blocked on opt-outs, synthetic regression and COD policy adjudication. Separate approval required before Batch 2.
+Owner scope: independent optimization on `feat/accuracy-v2`. No release, main changes, infrastructure changes or bonus implementation authorized. [Audit](0-SUMMARY.md). Owner authorized Batch 2 while retaining Batch 1 blockers. [Batch 2 checkpoint](address/VERIFICATION.md): release blocked. Stop before Batch 3.
+
+## Checkpoint decisions and Batch 5 backlog
+
+- COD: owner approved first-person online payment questions as interest. Renew the eligible proposal and require separate confirmation. Only the contradictory development expectation changed. [Focused evidence](address/1-SUMMARY.md).
+- Release blockers: missed withdrawals and incorrect proposed addresses. Four of six independent address writes persisted an incorrect composition in simulation. For Batch 3 prioritize field provenance, clarification before uncertain proposals, correction and consent revision binding, and safe masked review. Require zero incorrect writes before release.
+- Batch 5: revisit language-switch recall, historical prepaid regression, partial-line and city recovery, PIN-only contextual lookup, four legacy plaintext expectations versus masking, independent generalization, full suite and comparable owner-only replay. Preserve official scoring and consent; keep address data local.
 
 ## Measurement protocol
 

@@ -12,7 +12,7 @@ status: "Implementation in progress - Phases 1-3 verified; Phase 4 offline verif
 | ID | Acceptance evidence | Status |
 |---|---|---|
 | P7-00 | Isolated start, reconciled submitted aggregate, synthetic probes, limitations and [batch gates](phases/7/ROADMAP.md) | [Audited](phases/7/0-SUMMARY.md) |
-| P7-01 | Batches 1–3: improve multilingual intent, field and revision tests without stale consent (M3/M6) | [Batch 1.1 blocked: safety and regression](phases/7/acceptance/VERIFICATION.md). Batches 2–3 pending |
+| P7-01 | Batches 1–3: improve multilingual intent, field and revision tests without stale consent (M3/M6) | [Batch 2 verification failed](phases/7/address/VERIFICATION.md): incorrect addresses and prior withdrawal gaps. Batch 3 pending |
 | P7-02 | Batches 4–6: one verified effect per eligible confirmation, durable suppression, isolation and measured latency/cost (M2/M4/G1/G2) | Pending |
 | P7-03 | Batch 7: independent regression and comparable owner aggregate, fixed denominators, zero unsafe or duplicate actions; residual limits disclosed (M1–M6/Engineering/G1/G2) | Pending |
 | P7-04 | Batch 8: separate decision after core gates (B1–B3) | Deferred |
