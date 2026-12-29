@@ -133,7 +133,7 @@ export function createOrchestrator({
     }
 
     for (const text of messages) {
-      await repo.appendMessage(conversationId, { role: 'assistant', text, at: now() });
+      if (await repo.appendMessage(conversationId, { role: 'assistant', text, at: now() }) === false) throw Error('Publication fenced');
     }
 
     if (offer) {
@@ -142,7 +142,8 @@ export function createOrchestrator({
       await repo.saveState(conversationId,proposed,0);
       observeTurn?.({opening:true,proposed:structuredClone(proposed.proposal)});
     }
-    if (jobScope) await scheduleSilenceReminder(scope, conversationId);
+    if (jobScope && repo.stage) repo.stage(session=>scheduleSilenceReminder(scope,conversationId,session));
+    else if (jobScope) await scheduleSilenceReminder(scope, conversationId);
     return { conversationId, reused: false, messages };
   }
 
@@ -168,6 +169,7 @@ export function createOrchestrator({
     try {
       const loaded = await repo.load(conversationId);
       if (!loaded) throw new Error('Conversation not found');
+      if (!stop && base.initialSeq != null && base.initialSeq !== loaded.stateSeq) return {conversationId,messages:[]};
 
       let state = loaded.state;
       // Partial schedules can outlive a proposal. Never upgrade an unproven
@@ -220,6 +222,7 @@ export function createOrchestrator({
         state = transitionState(state, STATES.OPT_OUT, { trusted: true, patch:{pendingAction:null,proposal:null} });
         stateSeq = await repo.saveState(conversationId, state, stateSeq);
         await repo.markSuppressed(conversationId, true);
+        await repo.flush?.();
         event.suppressed = true;
 
         const confirmationId = `optout:${conversationId}:${version}`;
@@ -375,6 +378,7 @@ export function createOrchestrator({
         event.approved = stateSeq;
         state = transitionState(state, STATES.DISPATCH, { trusted: true, patch: { confirmed: true } });
         stateSeq = await repo.saveState(conversationId, state, stateSeq);
+        await repo.flush?.();
 
         const current = await repo.load(conversationId);
         if (current?.stateSeq !== stateSeq || current.takeover || current.suppressed || !equal(current.state,state))
@@ -547,22 +551,22 @@ export function createOrchestrator({
     }
   }
 
-  async function scheduleSilenceReminder(scope, conversationId) {
+  async function scheduleSilenceReminder(scope, conversationId, session) {
     if (!jobs?.enqueue) return false;
     const repo = conversations.scoped(scope);
-    const loaded = await repo.load(conversationId);
-    if (!loaded || loaded.suppressed || loaded.takeover || loaded.state.reminderSent || loaded.state.confirmed) {
+    const loaded = !session && await repo.load(conversationId);
+    if (!session && (!loaded || loaded.suppressed || loaded.takeover || loaded.state.reminderSent || loaded.state.confirmed)) {
       return false;
     }
     const dueAt = new Date(now() + conversationConfig.reminderDelayMs);
     if (jobScope) await jobs.enqueue(jobScope, { jobType: 'handoff', deduplicationKey: `handoff:${conversationId}`,
-      payload: { ref: conversationId }, dueAt: new Date(+dueAt + conversationConfig.handoffDelayMs) });
+      payload: { ref: conversationId }, dueAt: new Date(+dueAt + conversationConfig.handoffDelayMs) }, {session});
     return jobs.enqueue(jobScope ?? scope, {
       jobType: 'reminder',
       deduplicationKey: `rem:${conversationId}`,
       payload: { ref: conversationId },
       dueAt,
-    });
+    }, {session});
   }
 
   async function handleReminderJob(scope, job, { guard } = {}) {

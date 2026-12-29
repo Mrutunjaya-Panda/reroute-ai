@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { setTimeout as wait } from 'node:timers/promises';
 
 export async function createConversationStore(connection, crypto, tenantFor, { now: clock = Date.now } = {}) {
   const now = () => new Date(clock());
@@ -27,7 +28,7 @@ export async function createConversationStore(connection, crypto, tenantFor, { n
     const partition = { tenantId, source, generation };
     const digest = id => crypto.lookupDigest('ndr', JSON.stringify([source, generation, id]));
 
-    async function create({ awb, ndrId, state, conversationId = randomUUID() }) {
+    async function create({ awb, ndrId, state, conversationId = randomUUID() }, session) {
       const awbHash = crypto.lookupDigest('awb', awb);
       const ndrHash = digest(ndrId);
       const createdAt = now();
@@ -51,7 +52,7 @@ export async function createConversationStore(connection, crypto, tenantFor, { n
         envelope,
         createdAt,
         updatedAt: createdAt,
-      });
+      }, { session });
       return { conversationId, stateSeq, messageSeq: 0 };
     }
 
@@ -92,7 +93,7 @@ export async function createConversationStore(connection, crypto, tenantFor, { n
       };
     }
 
-    async function saveState(conversationId, state, expectedStateSeq, owner) {
+    async function saveState(conversationId, state, expectedStateSeq, owner, session) {
       const nextSeq = expectedStateSeq + 1;
       const envelope = crypto.seal(
         { tenantId, conversationId, recordType: 'state', seq: nextSeq },
@@ -101,17 +102,17 @@ export async function createConversationStore(connection, crypto, tenantFor, { n
       const res = await conversations.updateOne(
         { ...partition, conversationId, stateSeq: expectedStateSeq, ...(!state.suppressed && { takeover: false }),
           ...(owner && { leaseOwner: owner, leaseExpiresAt: { $gt: now() } }) },
-        { $inc: { revision: 1 }, $set: { stateSeq: nextSeq, envelope, updatedAt: now(), decisionAt: now(), step: state.step } }
+        { $inc: { revision: 1 }, $set: { stateSeq: nextSeq, envelope, updatedAt: now(), decisionAt: now(), step: state.step } }, { session }
       );
       if (res.matchedCount !== 1) throw new Error('Conversation state conflict');
       return nextSeq;
     }
 
-    async function appendMessage(conversationId, message, { operatorId, requestId, owner, guard, reminder, ack } = {}) {
+    async function appendMessage(conversationId, message, { operatorId, requestId, owner, guard, reminder, ack } = {}, tx) {
       const role = message.role;
       if (role === 'operator' && (!operatorId || !requestId)) throw Error('Owner required');
       const token = requestId && `${role}:${requestId}`;
-      return connection.transaction(async session => {
+      const append = async session => {
       if (guard && !await guard(session)) return false;
       const updated = await conversations.findOneAndUpdate(
         { ...partition, conversationId, ...(token && { submissions: { $ne: token } }),
@@ -138,7 +139,8 @@ export async function createConversationStore(connection, crypto, tenantFor, { n
         createdAt: now(),
       }, { session });
       return seq;
-      });
+      };
+      return tx ? append(tx) : connection.transaction(append);
     }
 
     async function readMessages(conversationId) {
@@ -182,10 +184,10 @@ export async function createConversationStore(connection, crypto, tenantFor, { n
       return res.matchedCount === 1;
     }
 
-    async function markSuppressed(conversationId, suppressed = true) {
+    async function markSuppressed(conversationId, suppressed = true, session) {
       const res = await conversations.updateOne(
         { ...partition, conversationId },
-        { $inc: { revision: 1 }, $set: { suppressed, active: !suppressed, updatedAt: now() } }
+        { $inc: { revision: 1 }, $set: { suppressed, active: !suppressed, updatedAt: now() } }, { session }
       );
       return res.matchedCount === 1;
     }
@@ -206,7 +208,80 @@ export async function createConversationStore(connection, crypto, tenantFor, { n
       });
     }
 
-    return Object.freeze({
+    // Receipts occupy a separate source and sequence zero in the encrypted
+    // message ledger. The unique _id is keyed; neither request keys nor text
+    // are stored in plaintext. Reserve the original revision before waiting.
+    async function request({ endpoint, resource, key, input, stateSeq, signal, deadline }, run) {
+      if (!key) return run(api);
+      const _id = crypto.lookupDigest('receipt', JSON.stringify([tenantId,source,generation,endpoint,resource,key]));
+      const fingerprint = crypto.lookupDigest('input',JSON.stringify([_id,input]));
+      const target = { _id, tenantId, source:'receipt' };
+      const owner = randomUUID();
+      const error = code => Object.assign(Error('Request unavailable'),{code});
+      let row;
+      while (!signal?.aborted && clock()<deadline) {
+        try {
+          row = await messages.findOneAndUpdate({...target, result:{$exists:false}, until:{$lte:now()}},
+            {$setOnInsert:{conversationId:randomUUID(),seq:0,fingerprint,stateSeq:stateSeq??null},
+              $set:{owner,until:new Date(clock()+30000)}}, {upsert:true,returnDocument:'after'});
+        } catch (e) {
+          if (e.code!==11000) throw e;
+          row=await messages.findOne(target);
+        }
+        if (row?.fingerprint!==fingerprint) {
+          await messages.updateOne({...target,owner},{$set:{until:now()}});
+          throw error('INVALID_REQUEST');
+        }
+        if (row.result) return crypto.open({...row,recordType:'receipt'},row.result);
+        if (row.owner===owner) break;
+        await wait(40,undefined,{signal});
+      }
+      if (row?.owner!==owner) throw error('EVAL_DEADLINE_EXCEEDED');
+
+      // Stage only local writes. Commit a whole turn with its response, or
+      // checkpoint before carrier I/O; never hold a transaction over inference.
+      const writes=[];
+      let release;
+      async function flush(response) {
+        const changes=response ? {result:crypto.seal({...row,recordType:'receipt'},response)} : {submitted:true};
+        await connection.transaction(async session=>{
+          const fence=await messages.updateOne({...target,owner,until:{$gt:now()}},{$set:changes},{session});
+          if (!fence.matchedCount) throw error('EVAL_UNAVAILABLE');
+          for (const write of writes) await write(session);
+        });
+        writes.length=0;
+      }
+      const staged={...api, flush, requestId:_id, initialSeq:row.stateSeq,
+        stage(write) { writes.push(write); },
+        create(args) {
+          const data={...args,conversationId:randomUUID()};
+          writes.push(tx=>create(data,tx));
+          return data;
+        },
+        appendMessage(id,msg,opts) {
+          writes.push(async tx=>{ if (!await appendMessage(id,msg,opts,tx)) throw error('EVAL_UNAVAILABLE'); });
+        },
+        saveState(id,state,seq,lease) {
+          const snapshot=structuredClone(state);
+          writes.push(tx=>saveState(id,snapshot,seq,lease,tx));
+          return seq+1;
+        },
+        markSuppressed(id,value) { writes.push(tx=>markSuppressed(id,value,tx)); },
+        releaseTurn(...args) { release=()=>releaseTurn(...args); },
+      };
+      try {
+        if (row.submitted) throw error('EVAL_WRITE_UNRESOLVED');
+        const response=await run(staged);
+        await flush(response);
+        return response;
+      } finally {
+        await release?.();
+        await messages.updateOne({...target,owner,result:{$exists:false}},{$set:{until:now()}});
+      }
+    }
+
+    const api = Object.freeze({
+      request,
       create,
       findActive,
       load,
@@ -218,6 +293,7 @@ export async function createConversationStore(connection, crypto, tenantFor, { n
       markSuppressed,
       markTakeover,
     });
+    return api;
   }
 
   return Object.freeze({ ensureIndexes, resolve, scoped });

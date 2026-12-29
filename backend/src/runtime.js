@@ -114,8 +114,8 @@ export async function createRuntime({ config, connection = mongoose.connection, 
       if (!shipment.ok) throw Error('Shipment unavailable');
       return { event: lookup.data.data[0], shipment: shipment.data };
     }
-    function engine(generation = 0, allocation) {
-      const repo = convStore.scoped(convScope, identity.isDemo ? 'sandbox' : 'official', generation);
+    function engine(generation = 0, allocation, override) {
+      const repo = override ?? convStore.scoped(convScope, identity.isDemo ? 'sandbox' : 'official', generation);
       const api = createOrchestrator({ conversations: { scoped: () => repo },
         observeTurn: offlineDeterministic && !gemini.enabled ? observeTurn : undefined,
         async lookupPin(pincode,options) {
@@ -157,7 +157,7 @@ export async function createRuntime({ config, connection = mongoose.connection, 
     const maintain = inventory && (() => maintainDemo({ connection, repo: inventory, sync, now,
       enabled: browser.replenish === true, create: reason => registration.createSynthetic(credentialScope, reason),
       read: awb => context(awb, { background: true }) }));
-    return { facade, maintain, chat: services.chat, identity, orchestrator: engine().api, convScope,
+    return { facade, maintain, chat: services.chat, identity, engine, convScope,
       runner: createRunner({ jobs, scope: jobScope, limit, now, record: workerRecorder(connection.db, tenantId, now),
       handlers: {
         sync: sync.sync,
@@ -180,26 +180,33 @@ export async function createRuntime({ config, connection = mongoose.connection, 
     return (await bind(identity.tenantId)).facade;
   }
 
-  async function conversationStart({ awb, tmsApiKey, deadlineMs, signal } = {}) {
+  async function conversationStart({ awb, tmsApiKey, deadlineMs, signal, idempotencyKey } = {}) {
     if (stopped) throw Error('Runtime stopped');
     const budget = Math.min(deadlineMs ?? Infinity, now() + evalTurnBudgetMs);
     const identity = await registration.evaluator(tmsApiKey, awb, budget);
     const bound = await bind(identity.tenantId);
-    const res = await bound.orchestrator.init(bound.convScope, { awb, mode: 'official', signal });
-    return { conversation_id: res.conversationId, messages: res.messages };
+    return bound.engine().repo.request({endpoint:'start',resource:awb,key:idempotencyKey,input:awb,signal,deadline:budget}, async repo=>{
+      const res = await bound.engine(0,null,repo).api.init(bound.convScope, { awb, mode: 'official', signal });
+      return { conversation_id: res.conversationId, messages: res.messages };
+    });
   }
 
-  async function conversationMessage({ conversationId, text, signal } = {}) {
+  async function conversationMessage({ conversationId, text, signal, idempotencyKey } = {}) {
     if (stopped) throw Error('Runtime stopped');
     const resolved = await convStore.resolve(conversationId);
     if (!resolved || resolved.tenantId === demo?.tenantId) throw Object.assign(new Error('Not found'), { code: 'NOT_FOUND' });
     const bound = await bind(resolved.tenantId);
-    if (!bound || bound.identity.isDemo || (await convStore.scoped(bound.convScope).load(conversationId))?.state?.mode !== 'official') {
+    const current = bound && !bound.identity.isDemo && await convStore.scoped(bound.convScope).load(conversationId);
+    if (current?.state?.mode !== 'official') {
       throw Object.assign(new Error('Not found'), { code: 'NOT_FOUND' });
     }
-    const res = await bound.orchestrator.turn(bound.convScope, { conversationId, text, signal });
-    if (res.dispatch && !res.dispatch.ok) throw Object.assign(Error('Write unresolved'), { code: 'EVAL_WRITE_UNRESOLVED' });
-    return { messages: res.messages };
+    const result=await bound.engine().repo.request({endpoint:'turn',resource:conversationId,key:idempotencyKey,input:text,
+      signal,stateSeq:current.stateSeq,deadline:now()+evalTurnBudgetMs}, async repo=>{
+      const res=await bound.engine(0,null,repo).api.turn(bound.convScope,{conversationId,text,signal,requestId:repo.requestId});
+      return res.dispatch && !res.dispatch.ok ? {unresolved:true} : {messages:res.messages};
+    });
+    if (result.unresolved) throw Object.assign(Error('Write unresolved'), { code:'EVAL_WRITE_UNRESOLVED' });
+    return result;
   }
 
   let after, running, current;
