@@ -1,5 +1,7 @@
 import { expect, test } from 'vitest';
 import { isStopCommand } from '../src/policies/stop.js';
+import { createOrchestrator } from '../src/conversation/orchestrator.js';
+import { interpretLocal } from '../src/ai/local.js';
 
 // Synthetic development labels: direct decision and immediate turn outcome.
 const cases = [
@@ -42,3 +44,82 @@ const cases = [
 test.each(cases)('direct %s %s stop=%s', (_, id, stop, outcome, text) => {
   expect(isStopCommand(text)).toBe(stop);
 });
+
+async function pendingTurn() {
+  const scope = { tenantId: 'synthetic' };
+  const row = { stateSeq: 0, suppressed: false };
+  const writes = [], replies = [], events = [];
+  const pending = new Set();
+  const repo = {
+    findActive: () => null,
+    create({ state }) {
+      row.state = structuredClone(state);
+      return { conversationId: 'demo' };
+    },
+    acquireTurn: () => true,
+    releaseTurn() {},
+    load: () => structuredClone(row),
+    saveState(id, state, seq) {
+      expect(seq).toBe(row.stateSeq);
+      row.state = structuredClone(state);
+      return ++row.stateSeq;
+    },
+    markSuppressed(id, value) { row.suppressed = value; },
+    appendMessage(id, msg, options) {
+      if (msg.role === 'assistant') replies.push({ text: msg.text, ack: !!options?.ack });
+    },
+  };
+  const agent = createOrchestrator({
+    conversations: { scoped: () => repo },
+    contextLoader: { load: () => ({ awb: 'demo', reasonCode: 'COD_NOT_READY',
+      paymentMode: 'COD', preferredLanguage: 'en' }) },
+    nlu: { interpret: interpretLocal },
+    jobScope: scope,
+    jobs: {
+      enqueue(scope, job) { pending.add(job.jobType); },
+      cancelByRef(scope, id, types) {
+        if (id === 'demo') types.forEach(type => pending.delete(type));
+      },
+    },
+    dispatch({ intent }) {
+      writes.push({ operation: intent.operation, suppressed: row.suppressed });
+      return { status: 'verified' };
+    },
+    observeTurn: event => events.push(event),
+  });
+  const { conversationId } = await agent.init(scope, { awb: 'demo' });
+  expect(row.state.proposal.payload.operation).toBe('payment-mode');
+  expect([...pending].sort()).toEqual(['handoff', 'reminder']);
+  replies.length = 0;
+  return { row, pending, writes, replies, events,
+    send: text => agent.turn(scope, { conversationId, text }) };
+}
+
+// A literal STOP checks the full successful path even on a red development baseline.
+test.each([...cases, ['en', 'sanity', true, 'suppress', 'STOP']])(
+  'turn %s %s stop=%s', async (_, id, stop, outcome, text) => {
+    const { row, pending, writes, replies, events, send } = await pendingTurn();
+    const first = await send(text);
+    const immediate = structuredClone(row);
+    if (outcome === 'continue') {
+      // Ordinary inbound turns also retire silence timers; that isn't order cancellation.
+      expect(immediate.suppressed).toBe(false);
+      expect(immediate.state.suppressed || immediate.state.confirmed).toBeFalsy();
+      expect(immediate.state.pendingAction?.operation).not.toBe('rto');
+      expect(writes).toEqual([]);
+      expect(replies.some(reply => reply.ack)).toBe(false);
+      return;
+    }
+    const beforeAssent = { jobs: [...pending], writes: structuredClone(writes), event: events.at(-1) };
+    const later = await send('yes');
+    expect(immediate.suppressed, 'immediate durable suppression').toBe(true);
+    expect(immediate.state).toMatchObject({ suppressed: true, proposal: null, pendingAction: null });
+    expect(beforeAssent.jobs).toEqual([]);
+    expect(beforeAssent.writes).toEqual([{ operation: 'opt-out', suppressed: true }]);
+    expect(beforeAssent.event.verified).toBe('opt-out');
+    expect(first.messages).toHaveLength(1);
+    expect(replies).toEqual([{ text: first.messages[0], ack: true }]);
+    expect(later.messages).toEqual([]);
+    expect(writes).toEqual(beforeAssent.writes);
+    expect(row).toEqual(immediate);
+  });
