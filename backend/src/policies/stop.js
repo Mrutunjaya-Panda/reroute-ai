@@ -110,7 +110,8 @@ export function isStopCommand(text = '') {
           // A semicolon terminates a standalone STOP even before an unrelated
           // complaint; don't attach a time limit or condition across it.
           if (link===';' && request==='stop' && !/^(?:for|except|only|unless|on|during) /u.test(text)) return true;
-          return contrast.test(link) || independent.test(text);
+          const refundRequest = /^(?:please |kindly )?refund (?:me|my (?:order|payment|money))(?: please)?$/u;
+          return contrast.test(link) || independent.test(text) || refundRequest.test(text);
         })) return true;
       }
     }
