@@ -193,6 +193,10 @@ function codIntent(text) {
   if (parts.some(p => paid.test(p) || (paymentSubject.test(p) && completed.test(p)))) return 'REJECT_OR_CORRECT';
   const requests = parts.filter(p => prepaidMention.test(p) || link.test(p) || paymentOption.test(p) || digitalMethod.test(p) || (linkObject.test(p) && sendLink.test(p)) || /आनलाइन (?:भुगतान|पेमेंट)/u.test(p));
   if (!requests.length) return null;
+  // A generic link or online reference needn't be about payment at all.
+  if (requests.every(p=>!prepaidMention.test(p) && !link.test(p) &&
+      !paymentSubject.test(p) && !paymentOption.test(p) && !convert.test(p) &&
+      !/^(?:please |pls )?(?:send|share|give|provide|forward|resend) (?:me )?(?:the |a )?link[.!?]*$/u.test(p))) return null;
   if (attributed.test(directText(text)) || thirdParty.test(text) || reportedInstruction.test(text) || hypothetical.test(text) ||
       alternatives.test(text) || informational.test(text) || unpaid.test(text) || uncertainPayment.test(text) ||
       requestFrames(text).some(f=>f.conditional || f.speaker!=='customer')) return 'REJECT_OR_CORRECT';

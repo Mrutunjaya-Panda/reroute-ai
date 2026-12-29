@@ -70,6 +70,17 @@ const context=words('conversation|language|chat|communication|repl(?:y|ies)|resp
 const rejection=words('not|no|nahi+n?|nhi|नहीं|नही|வேண்டாம்|வேணாம்|vendam|venam');
 function without(text,re) {return text.replace(new RegExp(re.source,'giu'),' ').replace(/ +/gu,' ').trim();}
 
+// A target with a locative marks the medium of this conversation, not
+// merely knowledge of a language. Remove the target before parsing the verb.
+const ability=words('(?:baat(?:cheet)? kar|bol|likh|bata|samjha|jawaa?b de|reply kar|chat kar) sak(?:te|ti) (?:ho|hai[n]?)|(?:बात(?:चीत)? कर|बोल|लिख|बता|समझा|जवाब दे|उत्तर दे) सक(?:ते|ती) (?:हो|हैं|है)');
+function speechQuestion(phrase,name,rest) {
+  if(!ability.test(rest)) return false;
+  const medium=new RegExp(`(?:${name.source}) (?:mein|me|main|में)(?: |$)`,'u');
+  if(!medium.test(phrase) && !words('mujhse|मुझसे|please|कृपया|ham|hum|हम|baat|बात').test(rest)) return false;
+  const residue=without(rest,ability);
+  return !without(without(residue,words('hum|ham|हम|tum|तुम|mere saath|मेरे साथ|mujh se|मुझ से')),context);
+}
+
 function choiceFrame(frame,choices,rejected) {
   if(frame.speaker!=='customer' || frame.conditional) return false;
   let phrase=frame.text.replace(/^(?:yes|ok|okay|sure|haan|हाँ|जी|சரி|ஆம்) /u,'');
@@ -89,6 +100,10 @@ function choiceFrame(frame,choices,rejected) {
   if(hits.length>1 || rejection.test(phrase)) return false;
   const [[language,name]]=hits;
   const rest=without(phrase,name).replace(/^(?:i |we )(?:speak|write|talk|use|understand)\b/u,'incidental');
+  if(speechQuestion(phrase,name,rest)) {
+    choices.add(language);
+    return true;
+  }
   const request=speech.test(rest) || preference.test(rest);
   if(without(without(without(rest,preference),speech),context)) return false;
   if(!request && rest && !/^(?:(?:in|only|please|pls|plz|kindly|just|instead|thanks|me|mein|hi|mujhe|में|ही|मुझे|प्लीज़?|कृपया|la|il|எனக்கு|மட்டும்|தயவுசெய்து) ?)+$/u.test(rest)) return false;
