@@ -1,6 +1,6 @@
-import { languageSelection } from '../conversation/language.js';
+import { languageRequest } from '../conversation/language.js';
 import { isStopCommand } from '../policies/stop.js';
-import { clauses, matchingText, words, afterAffirmative } from '../policies/utterance.js';
+import { clauses, matchingText, directText, words, afterAffirmative } from '../policies/utterance.js';
 export { afterAffirmative };
 
 // Explicit, context-free agreement turns only. Conditions, edits, questions,
@@ -114,11 +114,17 @@ const temporaryWindow = /\b(?:now|at present|currently|abhi|filhal|temporarily|u
 // Only a standalone positive preference is eligible for inference, never consent.
 const returnPreference = /^i (?:would rather|(?:would )?prefer to) send (?:it|(?:this|the|my) (?:parcel|package|order)) back[.!]*$/iu;
 
+const attributed = words('quoted|said|asked|wrote|instructed|told|mentioned|reported|suggested|bola|kaha|कहा|बोला|बताया|சொன்னார்|சொன்னாங்க');
+const hypothetical = words('if|unless|provided|depending|otherwise|agar|yadi|warna|अगर|यदि|वरना|என்றால்|illana');
+const negatedAlternative = /^(?:please )?(?:do not|don't|dont|no|never) (?:reschedule|redeliver|deliver|retry)(?: (?:this|it|the parcel))?$/u;
+const thirdParty = words('he|she|they|the courier|the driver|usne|उसने|उन्होंने|அவர்|அவர்கள்');
+
 function refusalIntent(text) {
-  const parts = clauses(text);
+  const parts = clauses(text).filter(part=>!negatedAlternative.test(part));
+  const scoped = parts.join(', ');
   const requests = new Set(parts.filter(p => firmRefusal.test(p) || requestReturn.test(p) || unwanted.test(p)));
   if (!requests.size && !refusalTopic.test(text)) return null;
-  if (!requests.size || reportedInstruction.test(text) || conditionalRefusal.test(text) || condition.test(text) || competing.test(text) ||
+  if (!requests.size || attributed.test(directText(text)) || thirdParty.test(text) || reportedInstruction.test(text) || conditionalRefusal.test(text) || condition.test(text) || competing.test(scoped) ||
       refusalUncertain.test(text) || uncertain.test(text) || /\b(?:aana|naal|irundha|vandha|varalana|illatti|appo|agar|to hi|shayad|assuming|depending)\b/iu.test(text)) return 'REJECT_OR_CORRECT';
   for (const part of parts) {
     const action = part.replace(unwantedItemPrefix, '');
@@ -127,7 +133,7 @@ function refusalIntent(text) {
       if (negativeQualifier.test(action) || actionNegated.test(action) || negation.test(action)) return 'REJECT_OR_CORRECT';
     } else if (requests.has(part)) {
       // Temporary unavailability is not a refusal of the order itself.
-      if (scheduleFields(part) || temporaryWindow.test(text)) return 'REJECT_OR_CORRECT';
+      if (scheduleFields(text) || temporaryWindow.test(text)) return 'REJECT_OR_CORRECT';
     } else if ((negation.test(part) || negativeQualifier.test(part)) && !scheduleFields(part) &&
         !/^no (?:more |further )?(?:delays?|attempts?|waiting)\b/iu.test(part)) {
       return 'REJECT_OR_CORRECT';
@@ -141,6 +147,10 @@ const completed = /\b(?:done|complete[d]?|successful|succeeded|sent|debited|tran
 const paid = /(?<!pre[ -])\b(?:paid|settled|payed)\b|செலுத்திவிட்டேன்|கட்டிவிட்டேன்/iu;
 const unpaidOrNoCash = /\b(?:no cash|(?:do not|don't|dont) have (?:any )?cash|cash (?:nahi+n?|nhi|illa[i]?)|(?:not|haven't|havent) paid(?: yet)?)\b|(?:कैश|नकद) नहीं|(?:பணம்|காசு) இல்லை/iu;
 const link = /\b(?:pay(?:ment)?|bhugtan|upi)(?: ka| ki)? link\b|\b(?:share|send|bhejo) (?:me )?(?:a |the )?(?:pay(?:ment)? )?link\b|\blink (?:bhej|chahiye|anupp)|लिंक (?:भेज|चाहिए)|லிங்க் அனுப்ப/iu;
+const paymentRequest = words('send|share|resend|give|provide|want|need|convert|switch|prefer|pay|paying|make|choose|please|bhej(?:o|na)?|karna|kar do|karunga|chahiye|anuppunga|pannunga|भेजें|भेजिए|भेज|चाहिए|करना|करूँगा|करूंगा|अनुरोध|அனுப்புங்கள்|அனுப்பவும்|அனுப்புங்க|வேண்டும்|செலுத்த|செலுத்துகிறேன்');
+const paymentOption = /^(?:pre[- ]?paid|online payment|payment link|upi link|ऑनलाइन भुगतान|प्रीपेड|आनलाइन पेमेंट|ஆன்லைன் பணம்)[.!।]*$/u;
+const informational = words('what|why|when|where|which|how|meaning|status|received|expired|says|क्या है|कब|என்ன|எப்போது|kya hai');
+const alternatives = words('or|either|ya|या|அல்லது');
 function codIntent(text) {
   // Lack of cash or an unpaid balance doesn't negate a separate link request.
   const parts = clauses(text).map(part => part.replace(unpaidOrNoCash, '').trim());
@@ -148,7 +158,11 @@ function codIntent(text) {
   if (parts.some(p => paid.test(p) || (paymentSubject.test(p) && completed.test(p)))) return 'REJECT_OR_CORRECT';
   const requests = parts.filter(p => prepaidMention.test(p) || link.test(p));
   if (!requests.length) return null;
-  if (parts.some(p => negation.test(p) || unpaid.test(p) || /\b(?:cash only|prefer cash|failed|declined|unable|not now|cod only|cash on delivery only|mat bhej|anuppathinga)\b|முடியாது|மாட்டேன்|அனுப்பாதீ|न भेज/iu.test(p))) return 'REJECT_OR_CORRECT';
+  if (attributed.test(directText(text)) || thirdParty.test(text) || reportedInstruction.test(text) || hypothetical.test(text) ||
+      alternatives.test(text) || informational.test(text) || unpaid.test(text)) return 'REJECT_OR_CORRECT';
+  if (requests.some(p=>negation.test(p) || /முடியாது|மாட்டேன்|அனுப்பாதீ|न भेज/iu.test(p)) ||
+      parts.some(p=>words('cash only|prefer cash|failed|declined|unable|not now|cod only|cash on delivery only|mat bhej|anuppathinga').test(p))) return 'REJECT_OR_CORRECT';
+  if (!requests.some(p=>paymentRequest.test(p) || paymentOption.test(p))) return 'REJECT_OR_CORRECT';
   return 'PREPAID';
 }
 
@@ -297,8 +311,25 @@ function scheduleFields(text) {
   return { dateToken, slot };
 }
 
+function scopedSchedule(text) {
+  const all=scheduleFields(text);
+  if (!all || !negation.test(text)) return all;
+  const parts=clauses(text);
+  for (const key of ['dateToken','slot']) {
+    const positive=new Set(), negative=new Set();
+    for (const part of parts) {
+      const value=scheduleFields(part)?.[key];
+      if (value!==undefined) (negation.test(part)?negative:positive).add(value);
+    }
+    if (!negative.size) continue;
+    const [value]=positive;
+    all[key]=positive.size===1 && !negative.has(value) ? value : null;
+  }
+  return all;
+}
+
 export function interpretLocal({ text = '', reason } = {}) {
-  const trimmed = matchingText(text);
+  let trimmed = matchingText(text);
   if (!trimmed) return { handled: false, route: 'local', decision: null };
 
   if (isStopCommand(trimmed)) {
@@ -308,6 +339,12 @@ export function interpretLocal({ text = '', reason } = {}) {
     return { handled: true, route: 'local', decision: { intent: 'CONFIRM', confirmation: true } };
   }
   const local = intent => ({handled:true, route:'local', decision:{intent}});
+  const language=languageRequest(text);
+  if (language.conflict) return {handled:true,route:'local',decision:null};
+  if (language.target && !language.remaining) {
+    return {handled:true,route:'local',decision:{intent:'SWITCH_LANGUAGE',language:language.target}};
+  }
+  trimmed=matchingText(language.remaining);
   if (reason === 'CUSTOMER_REFUSED') {
     if (returnPreference.test(trimmed)) return {handled:false, route:'local', decision:null};
     const intent = refusalIntent(trimmed);
@@ -318,11 +355,10 @@ export function interpretLocal({ text = '', reason } = {}) {
     const intent = codIntent(trimmed);
     if (intent) return local(intent);
   }
-  const fields = scheduleFields(trimmed);
+  const fields = scopedSchedule(trimmed);
   if (negation.test(trimmed) || /^(?:n|cancel)[.!]*$/i.test(trimmed)) {
     if (reason === 'CUSTOMER_REFUSED') return local('AMBIGUOUS_REFUSAL');
     if (fields) {
-      for (const key of Object.keys(fields)) if (fields[key] !== undefined) fields[key] = null;
       return {handled:true,route:'local',decision:{intent:'RESCHEDULE',...fields}};
     }
     return { handled: true, route: 'local', decision: { intent: 'REJECT_OR_CORRECT', confirmation: false } };
@@ -334,15 +370,6 @@ export function interpretLocal({ text = '', reason } = {}) {
       handled: true,
       route: 'local',
       decision: { intent: 'SELECT_OPTION', selectedOption: Number(optMatch[1]) },
-    };
-  }
-
-  const langHint = languageSelection(trimmed);
-  if (langHint) {
-    return {
-      handled: true,
-      route: 'local',
-      decision: { intent: 'SWITCH_LANGUAGE', language: langHint },
     };
   }
 

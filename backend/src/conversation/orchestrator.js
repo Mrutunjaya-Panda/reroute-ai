@@ -3,7 +3,7 @@ import { isDeepStrictEqual as equal } from 'node:util';
 import { explicitConsent, afterAffirmative, interpretLocal } from '../ai/local.js';
 import { resolveBrandConfig } from '../config/brand.js';
 import { safeText } from '../browser/input.js';
-import { selectInitialLanguage, switchLanguage } from './language.js';
+import { languageRequest, selectInitialLanguage, switchLanguage } from './language.js';
 import { renderTemplate } from './templates.js';
 import { STATES, applyCorrection, createInitialState, transitionState } from './state.js';
 import { mergeSchedule, resolveReattemptChoice } from '../policies/reattempt.js';
@@ -157,6 +157,7 @@ export function createOrchestrator({
       }
 
       const invalidated = state.step === STATES.CONFIRMATION && !consent && !stop;
+      const replacing = invalidated && validProposal(state,stateSeq,version,now,permits) && state.proposal.payload;
       if (invalidated) {
         event.invalidated = true;
         state = applyCorrection(state, {});
@@ -222,6 +223,7 @@ export function createOrchestrator({
 
       // 3. NLU interpretation
       const privateAddress = state.reason === 'ADDRESS_ISSUE';
+      const request = languageRequest(text);
       const nluRes = privateAddress ? interpretLocal({text,reason:state.reason}) : await nlu.interpret({
         text,
         reason: state.reason,
@@ -234,11 +236,11 @@ export function createOrchestrator({
             : ['RESCHEDULE','CONFIRM','REJECT_OR_CORRECT','SWITCH_LANGUAGE','CLARIFY'],
         signal,
       });
-      const decision = nluRes.decision ?? {intent:'CLARIFY'};
+      let decision = request.conflict ? {intent:'CLARIFY'} : nluRes.decision ?? {intent:'CLARIFY'};
       const structuredAddress = !!addressDraft;
-      if (privateAddress && !addressDraft && !consent && decision.intent !== 'SWITCH_LANGUAGE') {
+      if (privateAddress && !addressDraft && !consent && !request.conflict && decision.intent !== 'SWITCH_LANGUAGE') {
         // Canonicalize explicit labels only at field boundaries, not inside values.
-        const addressText = afterAffirmative(text)
+        const addressText = afterAffirmative(request.remaining)
           .replace(/(^|[,;\n])\s*flat +(?:no\.?|number)(?=[ :#=]|$)/giu,'$1Flat')
           .replace(/(^|[,;\n])\s*address +line *1(?=[ :#=]|$)/giu,'$1Line1');
         addressDraft = addressEdit(addressText,state.captured);
@@ -247,7 +249,7 @@ export function createOrchestrator({
       event.intent = decision.intent;
       if ((await repo.load(conversationId))?.takeover) return { conversationId, messages: [] };
       if (decision.intent !== 'SWITCH_LANGUAGE') {
-        const requested = switchLanguage({current:state.language,text});
+        const requested = switchLanguage({current:state.language,text,request,allowHint:!privateAddress || state.step===STATES.LANGUAGE_CHOICE});
         const language = brand.allowedLanguages.includes(requested) ? requested : brand.defaultFallbackLanguage;
         if (state.step === STATES.LANGUAGE_CHOICE || language !== state.language) {
           state = state.step === STATES.LANGUAGE_CHOICE
@@ -258,9 +260,12 @@ export function createOrchestrator({
         }
       }
 
+      let resumeAddress=false;
       if (decision.intent === 'SWITCH_LANGUAGE' && decision.language) {
         const requested = switchLanguage({ current: state.language, explicit: decision.language });
         const nextLang = brand.allowedLanguages.includes(requested) ? requested : brand.defaultFallbackLanguage;
+        const latin = language=>language==='en' || language==='hinglish';
+        const sameScript = latin(state.language) && latin(nextLang);
         state = state.step === STATES.LANGUAGE_CHOICE
           ? transitionState(state, STATES.CAPTURE, { trusted: true, patch: { language: nextLang } })
           : { ...state, language: nextLang };
@@ -269,10 +274,25 @@ export function createOrchestrator({
           state=transitionState(state,STATES.CONFIRMATION,{trusted:true,patch:{pendingAction:offer}});
           return await publishProposal(safeReply('confirm_prepaid',nextLang));
         }
-        await repo.saveState(conversationId, state, stateSeq);
-        const msg = safeReply(`greeting_${state.reason}`, nextLang);
-        await repo.appendMessage(conversationId, { role: 'assistant', text: msg, at: now() });
-        return { conversationId, messages: [msg] };
+        // Re-enter capture/validation, never restore the old proposal or PIN proof.
+        // A Latin-to-Latin choice can leave both date and slot labels identical.
+        // Retain the draft, but prompt for the slot again before offering it.
+        if (sameScript && replacing?.operation==='reattempt') return await requestSchedule(state.captured);
+        if (scheduling(state.reason) && (replacing?.operation==='reattempt' ||
+            !!state.captured.date !== !!state.captured.slot)) {
+          decision={intent:'RESCHEDULE'};
+        } else if (privateAddress && (replacing?.action==='UPDATE_ADDRESS' ||
+            (Object.keys(state.captured).length && !validateAddressDraft({...state.captured,existingCity:state.context.city}).valid))) {
+          resumeAddress=true;
+          addressDraft ??= {};
+        } else if (replacing?.operation==='rto' && state.captured.firm===true) {
+          decision={intent:'CANCEL_ORDER'};
+        } else {
+          await repo.saveState(conversationId, state, stateSeq);
+          const msg = safeReply(`greeting_${state.reason}`, nextLang);
+          await repo.appendMessage(conversationId, { role: 'assistant', text: msg, at: now() });
+          return { conversationId, messages: [msg] };
+        }
       }
 
       async function requestSchedule(captured) {
@@ -379,7 +399,7 @@ export function createOrchestrator({
         event.draft = draftRes.draft;
         if (!intentRes.valid) return await askAddress(intentRes.reason);
         // The browser alias has a fixed, privacy-allowlisted city/PIN summary.
-        const summary = structuredAddress ? `${city} ${pin}` : `${house}, ${addressLine}, ${landmark}, ${city} ${pin}`;
+        const summary = structuredAddress || resumeAddress ? `${city} ${pin}` : `${house}, ${addressLine}, ${landmark}, ${city} ${pin}`;
         const msg = safeReply('confirm_summary', state.language, {summary});
         if (!msg.includes(summary)) return await askAddress('address');
         state = transitionState(state, STATES.CONFIRMATION, {
@@ -391,6 +411,8 @@ export function createOrchestrator({
 
       if (permits('REATTEMPT') && scheduling(state.reason) && decision.intent === 'RESCHEDULE') {
         const reattempt = mergeSchedule(state.captured,decision,()=>received);
+        // Preserve an explicit exclusion separately from an omitted edit.
+        if (decision.dateToken===null && !reattempt.date) reattempt.date=null;
         if (!reattempt.date || !reattempt.slot) return await requestSchedule(reattempt);
         state = transitionState(state, STATES.CONFIRMATION, {
           trusted: true,

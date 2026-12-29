@@ -67,7 +67,7 @@ function nativeRequest(request) {
   if (hiRemoval.test(request) || taRemoval.test(request)) return true;
   const compact = text=>text.replace(/ +/gu,' ').trim();
   const body = compact(request.replace(particles,' ')).replace(/^aur |^और /u,'');
-  if (/^அழைக்காதீ(?:ர்கள்|ங்க)$/u.test(body)) return true;
+  if (/^அழைக்க(?:ாதீ(?:ர்கள்|ங்க)| வேண்டாம்| வேணாம்)$/u.test(body)) return true;
   const out=/^(.+) (?:se|से) opt[ -]?out (?:karna hai|करना है)$/u.exec(body);
   if (out) return channelList(out[1]);
   for (const predicate of [ban,cease,unwanted,taBan]) {
@@ -90,7 +90,7 @@ function withdrawal(text, standalone) {
   return englishRequest(request) || nativeRequest(request);
 }
 
-const independent = words('deliver|delivery|reschedule|slot|address|parcel|order|payment|cancel|tomorrow|edit|change|missed|talk|busy|available|डिलीवरी|पार्सल|भेजो|डिलीवर|பார்சல்|டெலிவரி');
+const independent = words('deliver|reschedule|slot|address|payment|upi|pay|link|cancel|edit|change|missed|talk|busy|available|डिलीवरी|पार्सल|भेजो|डिलीवर|लिंक|यूपीआई|பார்சல்|டெலிவரி|லிங்க்');
 export function isStopCommand(text = '') {
   return linkedRequests(text).some(({sentence,spans})=>{
     if (withdrawal(sentence,true)) return true;
@@ -107,6 +107,9 @@ export function isStopCommand(text = '') {
         if(other.every(({text,link})=>{
           if(!afterAffirmative(text) || withdrawal(text,false) || /^(?:please|thanks|kindly)$/u.test(text)) return true;
           if(conditional.test(text) || temporary.test(text.replace(/(?:deliver|delivery|reschedule) (?:for )?tomorrow/u,''))) return false;
+          // A semicolon terminates a standalone STOP even before an unrelated
+          // complaint; don't attach a time limit or condition across it.
+          if (link===';' && request==='stop' && !/^(?:for|except|only|unless|on|during) /u.test(text)) return true;
           return contrast.test(link) || independent.test(text);
         })) return true;
       }

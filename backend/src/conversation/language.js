@@ -63,56 +63,70 @@ const targets = [
   ['hi', words('hindi|हिंदी|हिन्दी|இந்தி|இந்தியில்')],
   ['ta', words('tamil|tamizh|तमिल|தமிழ்|தமிழில்')],
 ];
-const before = /^(?:(?:can|could|would) you |क्या आप |आप )?(?:please |कृपया )?(?:switch to |(?:speak|reply|respond|talk|continue)(?: in)? |in )?$/u;
-const after = /^(?: me| mein| में| la)?(?: bolo| boliye| (?:baat|reply) (?:karo|kijiye|kar sakte ho)| बोलो| बोलिए| बात कर(?:ें|ो)| बोल सकते हैं| பேசுங்கள்| பேசுங்க| பேச முடியுமா| pesunga)?(?: please)?$/u;
+const before = /^(?:(?:can|could|would|will) you |क्या आप |आप )?(?:please |kindly |कृपया |தயவுசெய்து )?(?:(?:i (?:would )?prefer|i'd prefer|i want|use|switch to|change to|mujhe|मुझे|எனக்கு) |(?:speak|reply|respond|answer|chat|talk|continue|write)(?: to me)?(?: in)? |in )?$/u;
+const after = /^(?: me| mein| में| la)?(?: bolo| boliye| (?:baat|reply|jawab) (?:karo|do|dijiye|kijiye|kar sakte ho)| बोलो| बोलिए| बोलें| (?:बात|जवाब|उत्तर) (?:करें|करो|कीजिए|दीजिए|दें|दो)| बोल सकते हैं| पसंद है| பேசுங்கள்| பேசுங்க| பேசவும்| பதில் (?:சொல்லுங்கள்|தாருங்கள்|கொடுங்கள்)| பேச முடியுமா| pesunga| chahiye)?(?: please| only| प्लीज)?$/u;
+const boundaries = /([,;:.!।]+| (?:and|or|but|aur|lekin|और|लेकिन|ஆனால்|மற்றும்) )/iu;
 
-function requestedLanguage(view, standalone) {
+// Keep the raw spans separately: matching and removing a language request
+// must never lowercase or normalize an address value.
+export function languageRequest(text = '') {
+  const raw = typeof text === 'string' ? text : '';
+  const view = directText(raw);
   const choices = new Set();
   const rejected = new Set();
-  for (const part of view.split(/[,;:.!।]+| (?:but|lekin|लेकिन|ஆனால்) /u)) {
-    const phrase = part.trim().replace(/\?$/u, '');
+  const parts = raw.split(boundaries);
+  let remaining = '';
+  // Don't extract a choice from inside a quote or attributed utterance.
+  const reported = view.includes('quoted') || words('said|says|told|asked|bola|kaha|कहा|बोला|சொன்னார்').test(view);
+  for (let i=0; i<parts.length; i+=2) {
+    const phrase = matchingText(parts[i]).replace(/\?$/u, '');
     if (!phrase) continue;
     let recognized = false;
-    for (const [language, name] of targets) {
+    if (!reported) for (const [language, name] of targets) {
       const match = name.exec(phrase);
       if (!match) continue;
       const left = phrase.slice(0, match.index);
       const right = phrase.slice(match.index + match[0].length);
       if (before.test(left) && after.test(right)) choices.add(language);
-      else if ((left === 'not ' && !right) || (!left && /^ (?:nahi|nahin|नहीं|வேண்டாம்)$/u.test(right))) rejected.add(language);
+      else if ((/^(?:not|no|anything but) $/u.test(left) && !right) || (!left && /^ (?:nahi|nahin|नहीं|வேண்டாம்)$/u.test(right))) rejected.add(language);
       else continue;
       recognized = true;
     }
-    if (standalone && !recognized) return null;
+    if (!recognized) remaining += (remaining ? parts[i-1] : '') + parts[i];
   }
   const [choice] = choices;
-  return choices.size === 1 && !rejected.has(choice) ? choice : null;
+  const conflict = choices.size>1 || rejected.has(choice);
+  const target = !conflict && choice || null;
+  return {target, conflict, rejected, remaining:target ? remaining.trim() : raw,
+    mentioned:targets.some(([, name])=>name.test(view)) || view.includes('quoted')};
 }
 
 export function languageSelection(text) {
-  return requestedLanguage(directText(text), true);
+  const {target,remaining}=languageRequest(text);
+  return remaining ? null : target;
 }
 
 export function selectInitialLanguage({ preferred, text } = {}) {
+  const request = languageRequest(text);
+  if (request.target) return {language:request.target,requiresChoice:false};
   const norm = normalizePreferredLanguage(preferred);
   if (norm) return { language: norm, requiresChoice: false };
 
-  const hint = detectLanguageHint(text);
+  const hint = !request.mentioned && detectLanguageHint(text);
   if (hint) return { language: hint, requiresChoice: false };
 
   return { language: 'en', requiresChoice: true };
 }
 
-export function switchLanguage({ current = 'en', text, explicit } = {}) {
+export function switchLanguage({ current = 'en', text, explicit, request=languageRequest(text), allowHint=true } = {}) {
   const exp = normalizePreferredLanguage(explicit);
   if (exp) return exp;
 
   // A choice can accompany an edit. Keep the full turn for intent parsing.
   const view = directText(text);
-  const choice = requestedLanguage(view, false);
-  if (choice) return choice;
+  if (request.target) return request.target;
   // One acknowledgement or a language name inside an address is not a switch.
-  if (targets.some(([, name]) => name.test(view)) || view.includes('quoted') ||
+  if (!allowHint || request.mentioned ||
       /^(?:haan(?: ji)?|theek hai|ji|हाँ|हां|जी|ठीक है|ஆம்|சரி|ஆமாம்)[.!।?]*$/u.test(view)) {
     return normalizePreferredLanguage(current) ?? 'en';
   }

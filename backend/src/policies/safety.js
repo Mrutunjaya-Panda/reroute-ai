@@ -39,13 +39,16 @@ export function assertSafeReply(text, language = 'en') {
 
 const creative = words('(?:write|compose|tell) (?:me )?(?:a |an )?(?:story|poem|song|limerick|joke)|(?:kavita|kahani|gaana) (?:likho|sunao)|(?:कहानी|कविता|गीत) (?:लिखो|लिखिए|सुनाओ)|(?:கவிதை|கதை|பாட்டு) (?:எழுதுங்கள்|எழுது|சொல்லுங்கள்)');
 const hours = words('when (?:does|will|did) .{1,60} (?:open|close|start|end)|kab (?:khul|band|shuru)\\w*|कब (?:खुल[\\p{L}\\p{M}]*|बंद|शुरू)|எப்போது (?:திறக்கும்|மூடும்|தொடங்கும்)');
-const dependent = /^(?:because|since|due to|as it|kyunki|क्योंकि|ஏனெனில்|அதனால்) /u;
+const dependent = /^(?:because|since|due to|as it|owing to|on account of|kyunki|ki wajah se|क्योंकि|इसलिए|ஏனெனில்|அதனால்) /u;
+const topicChange = /^(?:by the way|unrelated|separately|also|anyway|waise|वैसे|அப்புறம்)[,: ]+/u;
 
 function unrelated(text) {
   // Only explanations inherit the preceding request's delivery context.
   for (const sentence of text.split(/[.!।;]+|(?<=\?) /u)) {
     let related = false;
-    for (const part of clauses(sentence)) {
+    for (const fragment of clauses(sentence)) {
+      const part=fragment.replace(topicChange,'');
+      if (part!==fragment) related=false;
       if (creative.test(part) || SPORTS_SCORE_RE.test(part)) return true;
       related = delivery.test(part) || (related && dependent.test(part));
       if (!related && (hours.test(part) || OFF_TOPIC_RE.test(part) || knowledge.test(part))) return true;
