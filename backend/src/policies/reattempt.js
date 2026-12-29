@@ -83,6 +83,7 @@ export function repeatSummary(date, slot) {
 }
 
 export function mergeSchedule(previous, decision, now) {
+  if(decision.withdrawn===true)return {};
   const {dateToken = previous.date, date = dateToken, slot = previous.slot} = decision;
   let candidate=date;
   if(decision.draftDays!==undefined){

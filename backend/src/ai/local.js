@@ -122,6 +122,7 @@ const thirdParty = words('he|she|they|the courier|the driver|usne|उसने|�
 const directTransport = /^(?:please )?(?:return (?:it|the (?:parcel|package|order))|send (?:it|the (?:parcel|package|order)) back) (?:to|with) the (?:driver|courier)(?: please)?[.!]*$/u;
 
 function refusalIntent(text) {
+  if (/\b(?:their|his|her|your|our) (?:choice|preference|wish|decision)\b|\b(?:scratch that|never mind|nevermind|withdraw|changed my mind|rehne do)\b|रहने दो|வேண்டாம் என்று/iu.test(text))return 'REJECT_OR_CORRECT';
   const parts = clauses(text).filter(part=>!negatedAlternative.test(part));
   const scoped = parts.join(', ');
   const requests = new Set(parts.filter(p => firmRefusal.test(p) || requestReturn.test(p) || unwanted.test(p)));
@@ -235,6 +236,8 @@ function paymentEvidence(p) {
   return /^(?:please |pls |yes )?(?:pay (?:online|via upi|in advance)|prepay|online payment|payment online|prepaid|upi|gpay)(?: please| pls| only| now| karna| pannunga)?$/u.test(p) && !/^(upi|gpay)$/u.test(p);
 }
 function codIntent(text) {
+  if (/^(?:my (?:preference|choice) is|i choose) (?:the )?(?:online|prepaid) (?:option|method)[.!]*$/iu.test(text))return 'PREPAID';
+  if (/\b(?:scratch that|never mind|nevermind|withdraw|rehne do|paid already|money went through|payment went through|payment has gone through)\b|रहने दो|வேண்டாம்/iu.test(text))return 'REJECT_OR_CORRECT';
   if(/\b(?:made|submitted|processed|finished) (?:my |the |a )?(?:online |upi )?payment\b/iu.test(text))return 'REJECT_OR_CORRECT';
   // Lack of cash or an unpaid balance doesn't negate a separate link request.
   // Bridge only time adjuncts bounded on both sides, never arbitrary clauses.
@@ -479,7 +482,7 @@ function scopedSchedule(text) {
 
 // Only a complete first-person preference in the scoped request can
 // corroborate these ambiguous provider classifications. Return no fields.
-const onlinePreference = /^i (?:would like|prefer|want|choose) (?:the )?online (?:option|method)(?: instead)?[.!]*$/iu;
+const onlinePreference = /^i (?:would like|prefer|want|(?:would )?favou?r|would go for|would lean towards?) (?:the )?online (?:option|method)(?: instead)?[.!]*$/iu;
 export function corroboratePreference(reason, remaining, candidate) {
   const text = matchingText(remaining);
   if (reason === 'CUSTOMER_REFUSED' && candidate === 'CANCEL_ORDER' && returnPreference.test(text))
@@ -506,6 +509,14 @@ export function interpretLocal({ text = '', reason } = {}) {
     return {handled:true,route:'local',decision:{intent:'SWITCH_LANGUAGE',language:language.target}};
   }
   trimmed=matchingText(language.remaining);
+  if(['CUSTOMER_NOT_REACHABLE','FUTURE_DELIVERY_REQUESTED'].includes(reason)){
+    // An explicit withdrawal revokes partial evidence too. A subsequent
+    // isolated slot must not resurrect the date of the revoked request.
+    if(/\b(?:scratch that|never ?mind|forget it|withdraw|disregard|ignore that|changed my mind|cancel (?:the |my )?(?:request|reschedule|reattempt)|rehne do|chhod do|mat bhej(?:na|o)|don't deliver|do not deliver)\b|रहने दो|छोड़ दो|मत भेज|मत करना|வேண்டாம்|வேணாம்|அனுப்பாத|ரத்து/iu.test(trimmed))
+      return {handled:true,route:'local',decision:{intent:'RESCHEDULE',withdrawn:true}};
+    trimmed=trimmed.replace(/\b(?:naalai|nalai|naalaikku)\b/gu,'tomorrow')
+      .replace(/\b(?:kaalai|kaalaila)\b/gu,'morning').replace(/\b(?:maalai|saayankaalam)\b/gu,'evening');
+  }
   if(['CUSTOMER_NOT_REACHABLE','FUTURE_DELIVERY_REQUESTED'].includes(reason)&&
      /^(?:please )?(?:forget|discard|withdraw|ignore|cancel) (?:(?:that|this|my|the) (?:schedule|slot|date|request|reschedule|reattempt)|that|this|it)(?: please)?[.!]*$/iu.test(afterAffirmative(trimmed)))
     return {handled:true,route:'local',decision:{intent:'RESCHEDULE',dateToken:null,slot:null}};
@@ -516,6 +527,7 @@ export function interpretLocal({ text = '', reason } = {}) {
   }
   if (cancel.test(trimmed) || refuseOrder.test(trimmed)) return local('CANCEL_ORDER');
   if (reason === 'COD_NOT_READY') {
+    if(onlinePreference.test(trimmed))return {handled:false,route:'local',decision:null};
     const intent = codIntent(trimmed);
     if (intent) return local(intent);
   }

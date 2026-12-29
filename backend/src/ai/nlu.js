@@ -51,8 +51,15 @@ export function createNlu({ adapter, usage, now = Date.now } = {}) {
       };
     }
 
-    const res = await adapter.infer(gate.payload, { signal });
-    if (!res.ok) {
+    let res;
+    try {
+      res=await adapter.infer(gate.payload,{signal});
+    } catch {
+      res={ok:false,errorCategory:'provider_error'};
+    }
+    if(signal?.aborted)return {route:'fallback',decision:{intent:'CLARIFY'}};
+    if(res?.ok!==true || !allowedIntents.includes(res.decision?.intent)){
+      if(!res || res.ok!==false)res={ok:false,errorCategory:'invalid_prediction'};
       const meta = usage?.record({
         route: 'fallback',
         model: res.model ?? null,

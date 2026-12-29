@@ -16,6 +16,32 @@ import { assertSafeReply, classifySafetyInput } from '../policies/safety.js';
 
 const scheduling = reason => ['CUSTOMER_NOT_REACHABLE','FUTURE_DELIVERY_REQUESTED'].includes(reason);
 
+// Only a complete local preference is eligible. No free-form addresses,
+// provider-authored fields or model assertions of consent enter this path.
+async function preferenceHint(nlu,state,text,signal,budget){
+  const fallback={intent:'CLARIFY'};
+  const target=state.reason==='CUSTOMER_REFUSED'?'CANCEL_ORDER':'PREPAID';
+  const supported=corroboratePreference(state.reason,text,target);
+  if(supported.intent!==target || !nlu || state.mode==='official' || budget<=0 || signal?.aborted)return fallback;
+  const controller=new AbortController();
+  const abort=()=>controller.abort();
+  signal?.addEventListener('abort',abort,{once:true});
+  const timer=setTimeout(abort,Math.min(3000,budget));
+  try {
+    const result=await Promise.race([
+      new Promise(resolve=>controller.signal.addEventListener('abort',()=>resolve(null),{once:true})),
+      nlu.interpret({text,reason:state.reason,language:state.language,mode:state.mode,
+        allowedIntents:[target,'CLARIFY'],signal:controller.signal}),
+    ]);
+    const d=result?.decision;
+    if(controller.signal.aborted || result?.route!=='gemini' || d?.intent!==target ||
+       Object.keys(d).some(k=>k!=='intent' && k!=='confidence' && d[k]!=null) ||
+       (d.confidence!=null && (!Number.isFinite(d.confidence)||d.confidence<0||d.confidence>1)))return fallback;
+    return supported;
+  }catch{return fallback;}
+  finally{clearTimeout(timer);signal?.removeEventListener('abort',abort);}
+}
+
 // Independent of the dispatch version shared with pre-grounding rows.
 const grounding = 'scoped-local-v1';
 function proposal(state,revision,version,pin=null) {
@@ -175,6 +201,7 @@ export function createOrchestrator({
         stateSeq = await repo.saveState(conversationId,state,stateSeq);
       }
       async function publishProposal(msg) {
+        state.clarifications=0;
         event.draft = state.captured;
         state.proposal = proposal(state,stateSeq+1,version,serviceabilityEvidence);
         await repo.appendMessage(conversationId,{role:'assistant',text:msg,at:now()});
@@ -235,22 +262,13 @@ export function createOrchestrator({
       // 3. NLU interpretation
       const privateAddress = state.reason === 'ADDRESS_ISSUE';
       const request = languageRequest(text);
-      const nluRes = privateAddress ? interpretLocal({text,reason:state.reason}) : await nlu.interpret({
-        text,
-        reason: state.reason,
-        language: state.language,
-        mode: state.mode ?? 'sandbox',
-        allowedIntents: state.reason === 'COD_NOT_READY'
-          ? ['PREPAID','CONFIRM','REJECT_OR_CORRECT','SWITCH_LANGUAGE','CLARIFY']
-          : state.reason === 'CUSTOMER_REFUSED'
-            ? ['CANCEL_ORDER','CONFIRM','REJECT_OR_CORRECT','SWITCH_LANGUAGE','CLARIFY']
-            : ['RESCHEDULE','CONFIRM','REJECT_OR_CORRECT','SWITCH_LANGUAGE','CLARIFY'],
-        signal,
-      });
-      // Provider-only predictions have no locally grounded fields or authority.
-      let decision = request.conflict ? {intent:'CLARIFY'} : nluRes.route==='gemini'
-        ? corroboratePreference(state.reason,request.remaining,nluRes.decision?.intent)
-        : nluRes.decision ?? {intent:'CLARIFY'};
+      const local=interpretLocal({text,reason:state.reason});
+      let decision=local.decision??{intent:'CLARIFY'};
+      if(!local.handled && !privateAddress && !request.conflict && !addressDraft &&
+         (state.reason==='CUSTOMER_REFUSED' && permits('RTO') || state.reason==='COD_NOT_READY' &&
+          prepaidOffer(state.context,permits('PREPAID')))){
+        decision=await preferenceHint(nlu,state,text,signal,end-now());
+      }
       // A method name can renew a validated live offer, never confirm it.
       if (replacing?.operation === 'payment-mode' && /^(?:upi|gpay)[.!]*$/iu.test(text.trim())) {
         decision = {intent:'PREPAID'};
@@ -268,7 +286,9 @@ export function createOrchestrator({
         serviceabilityEvidence = null;
       }
       event.intent = decision.intent;
-      if ((await repo.load(conversationId))?.takeover) return { conversationId, messages: [] };
+      const latest=await repo.load(conversationId);
+      if (!latest || latest.takeover || latest.suppressed || latest.state?.suppressed || latest.state?.takeover ||
+          signal?.aborted || latest.stateSeq!==stateSeq) return { conversationId, messages: [] };
       if (decision.intent !== 'SWITCH_LANGUAGE') {
         const requested = switchLanguage({current:state.language,text,request,allowHint:!privateAddress || state.step===STATES.LANGUAGE_CHOICE});
         const language = brand.allowedLanguages.includes(requested) ? requested : brand.defaultFallbackLanguage;
@@ -506,8 +526,14 @@ export function createOrchestrator({
         return {conversationId,messages:[msg]};
       }
 
-      // Default clarification
-      const msg = safeReply('clarification', state.language);
+      // Persist the clarification bound across restarts. Do not count
+      // targeted questions collecting missing fields as inference failures.
+      const clarifications=(state.clarifications??0)+1;
+      const exit=clarifications>=3;
+      state=exit?transitionState(state,STATES.HANDOFF,{trusted:true,patch:{handoffTriggered:true,clarifications}})
+        : {...state,clarifications};
+      await repo.saveState(conversationId,state,stateSeq);
+      const msg = safeReply(exit?'handoff':'clarification', state.language);
       await repo.appendMessage(conversationId, { role: 'assistant', text: msg, at: now() });
       return { conversationId, messages: [msg] };
     } catch (error) {
