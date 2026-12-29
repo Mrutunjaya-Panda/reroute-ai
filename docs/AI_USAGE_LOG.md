@@ -1,5 +1,7 @@
 # AI Usage Log — ReRoute AI
 
+Batch 1.1 — AI-assisted aggregate diagnosis, multilingual request and payment scope changes, independently authored synthetic cohort and offline verification. [Results](../.gsd/phases/7/acceptance/RESULTS.md) distinguish the three synthetic sets from the official 300-case baseline. Acceptance remains blocked.
+
 Batch 1 closure — AI-assisted scope, language and context fixes; synthetic contrasts and serial backend checks. [Acceptance blocked](../.gsd/phases/7/VERIFICATION.md) at edb2654. Only aggregate holdout evidence was used.
 
 2026-12-29 — Phase 7 Batch 1: AI-assisted deterministic multilingual routing, contrast tests, independent synthetic samples and regression analysis. See [results and remaining opt-out gaps](../.gsd/phases/7/1-RESULTS.md). No pilot data, paid inference, evaluator or deployment changes.
