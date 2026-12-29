@@ -5,7 +5,7 @@ import { resolveBrandConfig } from '../config/brand.js';
 import { safeText } from '../browser/input.js';
 import { languageRequest, selectInitialLanguage, switchLanguage } from './language.js';
 import { renderTemplate } from './templates.js';
-import { STATES, applyCorrection, createInitialState, transitionState } from './state.js';
+import { STATES, applyCorrection, createInitialState, transitionState, reviseAddress, groundedAddress } from './state.js';
 import { mergeSchedule, resolveReattemptChoice } from '../policies/reattempt.js';
 import { addressEdit, normalizeAddressIntent, validateAddressDraft } from '../policies/address.js';
 import { evaluateCodPrepaid, prepaidOffer } from '../policies/cod.js';
@@ -17,6 +17,7 @@ const scheduling = reason => ['CUSTOMER_NOT_REACHABLE','FUTURE_DELIVERY_REQUESTE
 
 function proposal(state,revision,version,pin=null) {
   return {revision,version,stateVersion:state.version,awb:state.context.awb,reason:state.reason,
+    ...(state.addressSources?{sources:structuredClone(state.addressSources)}:{}),
     payload:structuredClone(state.pendingAction),pin:pin ? {pincode:pin.pincode,valid:pin.valid,serviceable:pin.serviceable} : null};
 }
 
@@ -32,7 +33,7 @@ function validProposal(state, seq, version, now, permits) {
     equal(a,evaluateRefusal({firm:state.captured.firm===true,confirmed:true}).intent);
   if (a.action !== 'UPDATE_ADDRESS' || state.reason !== 'ADDRESS_ISSUE' || !permits(a.action)) return false;
   const draftResult = validateAddressDraft({...state.captured,existingCity:state.context.city});
-  return draftResult.valid && equal(state.captured,draftResult.draft) &&
+  return groundedAddress(state,seq) && equal(p.sources,state.addressSources) && draftResult.valid && equal(state.captured,draftResult.draft) &&
     equal(a,normalizeAddressIntent({draftResult,evidence:p.pin,confirmed:true}).intent);
 }
 
@@ -245,10 +246,10 @@ export function createOrchestrator({
       const structuredAddress = !!addressDraft;
       if (privateAddress && !addressDraft && !consent && !request.conflict && decision.intent !== 'SWITCH_LANGUAGE') {
         const addressText = afterAffirmative(request.remaining);
-        addressDraft = addressEdit(addressText,state.captured,state.context.city);
+        addressDraft = addressEdit(addressText,state.captured,state.context.city,state.addressPrompt);
         // A bare number can answer a PIN prompt, but is not a grounded edit
         // to an already complete proposal.
-        if (replacing?.action==='UPDATE_ADDRESS' && addressDraft?.pin && Object.keys(addressDraft).length===1 &&
+        if (state.addressPrompt!=='pin' && addressDraft?.pin && Object.keys(addressDraft).length===1 &&
             !/(?:\bpin|postal code|पिन|பின்|அஞ்சல்)/iu.test(addressText)) addressDraft={pin:''};
         serviceabilityEvidence = null;
       }
@@ -366,14 +367,14 @@ export function createOrchestrator({
       // 5. Reason-specific capture
       if (permits('UPDATE_ADDRESS') && state.reason === 'ADDRESS_ISSUE' && addressDraft) {
         event.intent = 'UPDATE_ADDRESS';
-        const captured = {...state.captured,...addressDraft};
-        // Replacement clears the prior city. Only the validated projection
-        // may acquire a fallback; an explicit empty city stays invalid.
-        if(captured.city===undefined) delete captured.city;
+        state=reviseAddress(state,addressDraft,stateSeq+1,structuredAddress);
+        const {captured}=state;
         const draftRes = validateAddressDraft({ ...captured, existingCity: state.context?.city });
         event.draft = captured;
         async function askAddress(reason) {
-          state = transitionState(state,STATES.CAPTURE,{trusted:true,patch:{captured}});
+          const addressPrompt=({missing_house:'house',missing_landmark:'landmark',missing_address_line:'addressLine'})[reason]
+            ?? (reason.startsWith('city_')?'city':'pin');
+          state = transitionState(state,STATES.CAPTURE,{trusted:true,patch:{captured,addressPrompt}});
           await repo.saveState(conversationId,state,stateSeq);
           const prompt = reason.startsWith('city_') ? 'ask_city' :
             reason==='pin_rejected' ? 'rejected_pin' :
@@ -385,7 +386,7 @@ export function createOrchestrator({
         const pin = typeof captured.pin === 'string' ? captured.pin.trim() : '';
         if (!/^\d{6}$/.test(pin) || (!draftRes.valid && !('pin' in addressDraft))) {
           if ('pin' in addressDraft) event.pin='malformed';
-          return await askAddress('pin' in addressDraft && !/^\d{6}$/.test(pin) ? 'invalid_pin' : draftRes.reason);
+          return await askAddress(draftRes.reason);
         }
         if (!structuredAddress && lookupPin) {
           try { serviceabilityEvidence = await lookupPin(pin,{deadlineMs:end,signal}); }
@@ -405,6 +406,7 @@ export function createOrchestrator({
         });
         event.draft = draftRes.draft;
         if (!intentRes.valid) return await askAddress(intentRes.reason);
+        if(captured.city===undefined)state.addressSources.city={source:'shipment',revision:stateSeq+1};
         // Never echo customer-provided words into the assistant transcript.
         const initial=value=>value.match(/^[\p{L}\d]/u)?.[0]??'';
         const summary = `${initial(house)}***, ${initial(addressLine)}***, ${initial(landmark)}***, ${initial(city)}*** · PIN ****${pin.slice(-2)}`;

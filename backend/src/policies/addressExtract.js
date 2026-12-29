@@ -13,11 +13,12 @@ const suffix=/ +(?:(?:ke|के|க்கு) +)?(?:paas|pas|saamne|samne|peeche
 const road=/(?<![\p{L}\p{M}])(?:road|rd|lane|ln|street|st|avenue|ave|marg|main|cross|path|gali|gully|parkway|highway|expressway)(?![\p{L}\p{M}])|रोड|सड़क|मार्ग|गली|மார்க்கம்|சாலை|தெரு|வீதி/iu;
 const locality=/\b(?:nagar|colony|enclave|society|residency|layout|block|sector|phase|extension|bazaar|chowk|puram|gardens?|apartments?|towers|vihar|park|complex|market)\b|नगर|कॉलोनी|बाजार|सेक्टर|ब्लॉक|நகர்|பகுதி/iu;
 const unrelated=/\b(?:otp|order|phone|mobile|contact|amount|rupees|rs|inr|pay|payment|cod|awb|tracking|ref|password|verification|security|parcel|call|tel|cash|transaction|upi)\b|₹|ओटीपी|मोबाइल|फोन|ऑर्डर|रुपये|தொலைபேசி|மொபைல்|ஆர்டர்|ரூபாய்/iu;
-const disputed=/\b(?:or|ya|wrong|incorrect|galat|nahi|nahin|not|either|maybe|instead|unsure|unknown)\b|(?:^| )(?:या|नहीं|गलत|ग़लत|அல்லது|தவறு|இல்லை)(?: |$)|\?/iu;
+const disputed=/\b(?:or|ya|wrong|incorrect|galat|nahi|nahin|not|either|maybe|instead|unsure|unknown|probably|perhaps|guess|think|possibly|shayad|if|unless)\b|(?:^| )(?:या|नहीं|गलत|ग़लत|शायद|அல்லது|தவறு|இல்லை|ஒருவேளை)(?: |$)|\?/iu;
 const chatter=/^(?:no|yes|ok|okay|thanks?|please|dont|don't|never|cancel|stop|sorry|nahi|nahin|haan|नहीं|हाँ|இல்லை|ஆம்|i|we|you|can|could|will|why|help|confirm|correct|skip|refuse|forget|leave|nothing|same)(?: |$)/iu;
 const number=/^((?:[a-z]{1,3}[-/]|[a-z] ?)?\d{1,5}[a-z]?(?:[-/](?:\d{1,5}[a-z]?|[a-z]))*)(?: +(.+))?$/iu;
 const houseLabel=/^(?:(?:ka|का) +)?(?:number|no|num|नंबर|नं|नम्बर|எண்)[ .:#=-]+/iu;
 const alternative=/(?:^|[ ,;])(?:or|ya|या|அல்லது)(?=[ ,;]|$)/iu;
+const conversation=/\b(?:think|guess|thanks?|thank you|please|but|also|probably|tomorrow|yesterday|later|ignore|forget|wait|what|why|where|should|could|would|might|going|want|need|tell|sorry)\b|धन्यवाद|शायद|நன்றி/iu;
 const digits=s=>s.replace(/[०-९௦-௯]/gu,c=>String(c.charCodeAt(0)-(c>='௦'?0xbe6:0x966)));
 const clean=s=>s.trim().replace(/[.!।]+$/u,'').replace(/ (?:hai|है|हैं|please|होगा|தான்)$/iu,'').trim();
 
@@ -51,9 +52,29 @@ function fragments(input,existingCity) {
 }
 
 // An absent key means retain; an empty value explicitly invalidates a field.
-export function addressEdit(text, previous={}, existingCity) {
+export function addressEdit(text, previous={}, existingCity, prompt=null) {
   if(typeof text!=='string') return null;
   const raw=digits(text.normalize('NFC')).replace(/[^\S\n]+/gu,' ').trim();
+  if(/^(?:please )?(?:ignore|forget|discard|withdraw|cancel|do not use|don't use|do not change|don't change)\b|रहने दो|வேண்டாம்/iu.test(raw))
+    return {house:'',addressLine:'',landmark:'',pin:'',city:undefined};
+  const add=/^(?:please )?(?:add|append|also include|include) (.+)$/iu.exec(clean(raw));
+  if(add){
+    const part=add[1],line=previous.addressLine;
+    if(!line||!locality.test(part)||disputed.test(part)||unrelated.test(part)||marker.test(part)||conversation.test(part)||
+       !/^[\p{L}\p{M}\d -]{2,60}$/u.test(part)||/\b(?:and|but|to|thanks|please|also|then|now)\b|\d{6}/iu.test(part)) return {addressLine:''};
+    const repeated=line.split(', ').some(s=>s.toLowerCase()===part.toLowerCase());
+    const category=/^(block|sector|phase|ब्लॉक|सेक्टर|பகுதி) /iu.exec(part)?.[1];
+    if(!repeated&&category&&line.toLowerCase().includes(category.toLowerCase()+' '))return {addressLine:''};
+    return {addressLine:repeated?line:`${line}, ${part}`};
+  }
+  // A bare reply only fills the slot actually asked for. A named edit wins.
+  const answer=clean(raw);
+  if(prompt&&!marker.test(answer)&&!suffix.test(answer)&&!chatter.test(answer)&&!disputed.test(answer)&&!unrelated.test(answer)&&!conversation.test(answer)){
+    if(prompt==='house'&&number.exec(answer)?.[1]===answer)return {house:answer};
+    if(prompt==='landmark'&&!road.test(answer)&&/^[\p{L}][\p{L}\p{M} .’-]{1,79}$/u.test(answer)&&
+      /\b(?:hospital|school|bank|temple|mall|church|mosque|station|park|market|college|tower|gate|clinic|office)\b|स्कूल|मंदिर|अस्पताल|बैंक|பள்ளி|கோவில்|மருத்துவமனை/iu.test(answer))return {landmark:answer};
+    if(prompt==='addressLine'&&(road.test(answer)||locality.test(answer))&&!/[,;:]/u.test(answer)&&!number.test(answer))return {addressLine:answer};
+  }
   const replacement=/\b(?:new|replace|different|change|update|naya) (?:my |the )?(?:delivery )?(?:address(?! line)|pata)\b|नया पता|புதிய முகவரி/iu.test(raw);
   const input=raw
     .replace(/^(?:(?:no|actually|but|yes|sorry|please|kindly|lekin|नहीं|लेकिन|ஆனால்|இல்லை|correction)[,: ]+)+/iu,'')
@@ -66,7 +87,7 @@ export function addressEdit(text, previous={}, existingCity) {
   }
   const edit={}, conflicts=new Set();
   const put=(key,value)=>{
-    const bad=disputed.test(value)||chatter.test(value)||unrelated.test(value)||/\d{6}/.test(value)&&key!=='pin';
+    const bad=disputed.test(value)||chatter.test(value)||conversation.test(value)||unrelated.test(value)||/\d{6}/.test(value)&&key!=='pin';
     if(edit[key] && edit[key]!==value || disputed.test(value) && /\d|\bor\b|\bya\b|या|அல்லது/iu.test(value)) conflicts.add(key);
     edit[key]=bad || conflicts.has(key) ? '' : value;
   };
@@ -115,10 +136,12 @@ export function addressEdit(text, previous={}, existingCity) {
     if(value.toLowerCase()===existingCity?.toLowerCase() && (evidence||solicited)) put('city',value);
     else if(road.test(value)) put('addressLine',solicited && !edit.house && !replacement ? '' : value);
     else if(locality.test(value)) {
-      const append=edit.addressLine && !conflicts.has('addressLine') && (road.test(line)||/^(?:block|phase|sector) /iu.test(value));
-      if(append && !disputed.test(value)) edit.addressLine=`${line}, ${value}`;
+      const numbered=/^(?:block|phase|sector|ब्लॉक|सेक्टर|பகுதி) [a-z]?\d{1,3}[a-z]?$/iu.test(value);
+      const append=line && !conflicts.has('addressLine') && (edit.addressLine && (road.test(line)||numbered) ||
+        numbered && road.test(line) && !replacement && !edit.house && !/(?:block|phase|sector|ब्लॉक|सेक्टर|பகுதி) /iu.test(line));
+      if(append && !disputed.test(value) && !conversation.test(value)) edit.addressLine=line.split(', ').includes(value)?line:`${line}, ${value}`;
       else put('addressLine',solicited && !edit.house && !replacement ? '' : value);
-    } else if(solicited && previous.pin && !existingCity && !previous.city && parts.length===1 && /^[\p{L}][\p{L}\p{M} .’-]{1,79}$/u.test(value)) {
+    } else if(prompt==='city' && !existingCity && !previous.city && parts.length===1 && /^[\p{L}][\p{L}\p{M} .’-]{1,79}$/u.test(value)) {
       put('city',value);
     } else if(edit.landmark || solicited) {
       // A plausible alternative without a field boundary cannot authorize the old draft.
@@ -127,7 +150,8 @@ export function addressEdit(text, previous={}, existingCity) {
   }
   if(noise && Object.keys(edit).length) edit.pin='';
   if(alternative.test(input) && !Object.values(edit).includes('') && (evidence||solicited)) edit.addressLine='';
-  if(Object.keys(previous).length && (replacement || ('house' in edit && 'addressLine' in edit))) {
+  const targeted=/^(?:change|correct|update|set|replace) (?:the |my )?(?:house|flat|plot|door|unit|address line|street)\b/iu.test(raw);
+  if(Object.keys(previous).length && (replacement || (!targeted && 'house' in edit && 'addressLine' in edit))) {
     for(const key of ['house','addressLine','landmark','pin']) edit[key]??='';
     if(!('city' in edit)) edit.city=undefined;
   }

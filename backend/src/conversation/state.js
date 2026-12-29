@@ -151,3 +151,29 @@ export function applyCorrection(state, fields) {
     captured: { ...state.captured, ...fields },
   };
 }
+
+const addressKeys=['house','addressLine','landmark','city','pin'];
+// Blank edits revoke a field. Never promote a legacy/unproven value into a new review.
+export function reviseAddress(state, edit, revision, structured) {
+  const captured={}, addressSources={};
+  for(const key of addressKeys){
+    if(Object.hasOwn(edit,key)){
+      if(edit[key]===undefined)continue;
+      captured[key]=edit[key];
+      if(edit[key]) addressSources[key]={source:structured?'structured':'customer',revision};
+    }else if(state.addressSources?.[key] && state.captured[key]){
+      captured[key]=state.captured[key];
+      addressSources[key]=state.addressSources[key];
+    }else if(Object.hasOwn(state.captured,key))captured[key]='';
+  }
+  return {...state,captured,addressSources,addressPrompt:null};
+}
+
+export function groundedAddress(state,revision){
+  return state.addressPrompt===null && addressKeys.every(key=>{
+    const evidence=state.addressSources?.[key];
+    return Number.isInteger(evidence?.revision)&&evidence.revision>0&&evidence.revision<=revision&&
+      (['structured','customer'].includes(evidence.source)||
+       key==='city'&&evidence.source==='shipment'&&state.captured.city===state.context.city?.trim());
+  });
+}
