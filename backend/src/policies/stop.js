@@ -82,6 +82,12 @@ function nativeRequest(request) {
 const filler=words('please|pls|plz|kindly|yaar|bhai|ji|कृपया|प्लीज|प्लीज़|जी|தயவு செய்து|தயவுசெய்து|தயவுசெய்து|கொஞ்சம்|dayavu seithu|permanently|for good|altogether|completely|from now on|going forward|in future|hamesha ke liye|हमेशा के लिए|आइंदा|ainda|बिल्कुल|bilkul|बार बार|baar baar|இனிமே(?:லும்)?|இனியும்|இனி மேல்|மீண்டும்|மறுபடியும்|எப்போதும்|எந்த|ஒரு|கூட|எனக்குப்|எனக்கும்|inime+l?a?|ini|meendum|marubadiyum|enaku|enna');
 const forms=[
   [filler,' '],
+  // Resolve compound channels before their inflected heads become English.
+  [words('(?:(?:குரல்|வாய்ஸ்|வாயிச்|தொலைபேசி|voice) ?)(?:அழைப்பு(?:க்கள்|கள்|க்களை|களை|களையும்|களும்|ம்)?|அழைப்பை|கால்(?:ஸ்)?|calls?)'),'calls'],
+  [words('(?:குரல்|வாய்ஸ்|வாயிச்|voice) ?(?:செய்தி(?:கள்|களை|களையும்|களும்|யை|யும்)?|மெசேஜ்(?:கள்|களை)?|நோட்(?:ஸ்)?|notes?|messages?)'),'messages'],
+  [words('அழைப்ப(?:ை|ுக்களையும்|ுகளையும்|ுகளும்|ுக்களை)|கால்களை|காலையும்'),'calls'],
+  [words('அழைப்பதை|கூப்பிடுவதை|அழைக்கிறதை'),'calls'],
+  [words('(?:அனுப்புவதையும்|அனுப்புவதை|பண்ணுவதை|போடுவதை|செய்வதை|அனுப்புறதை|பண்ணுறதை|செய்யறதை|கொள்வதை)? ?நிறுத்த(?:ுங்க(?:ள்)?|வும்|ு|ி விடுங்க(?:ள்)?|ிடுங்க(?:ள்)?)'),'நிறுத்துங்க'],
   [words('बन्द'),'बंद'],[words('दीजिये|दीजियेगा'),'दीजिए'],[words('कीजिये|कीजियेगा'),'कीजिए'],
   [words('भेजियेगा|भेजिएगा'),'भेजिए'],[words('करियेगा|करिएगा'),'करिए'],
   [words('bandh|bund'),'band'],[words('karein|kariye|kijiye|kijie|kro'),'karo'],
@@ -139,7 +145,8 @@ function withdrawal(text, standalone) {
 const independent = words('deliver|reschedule|slot|address|payment|upi|pay|link|cancel|edit|change|missed|talk|busy|available|डिलीवरी|पार्सल|भेजो|डिलीवर|लिंक|यूपीआई|பார்சல்|டெலிவரி|லிங்க்');
 export function isStopCommand(text = '') {
   if(typeof text!=='string') return false;
-  const frames=requestFrames(directText(text));
+  const direct=directText(text);
+  const frames=requestFrames(direct);
   const groups=new Map();
   for(const f of frames) {
     if(!groups.has(f.group)) groups.set(f.group,[]);
@@ -160,7 +167,9 @@ export function isStopCommand(text = '') {
       if(/^(?:only|except|unless|until|for|during|on|if|जब|अगर)(?: |$)/u.test(g.text)) return true;
       if(!g.contact && (g.shipment || independent.test(g.text))) return false;
       if(g.temporary) return true;
-      if(!afterAffirmative(g.text) || words('refund|discount|cashback|coupon|thanks|thank you|धन्यवाद|நன்றி').test(g.text)) return false;
+      // A closing courtesy can stand alone; don't discard an entire
+      // interjection just because it ends in thanks.
+      if(!afterAffirmative(g.text) || words('refund|discount|cashback|coupon').test(g.text) || /^(?:thanks|thank you|धन्यवाद|நன்றி)$/u.test(g.text)) return false;
       if(!g.negative && (g.contrast || (f.contrast && g.start<f.start) || g.before===';' || (f.before===';' && g.start<f.start))) return false;
       return true;
     });
