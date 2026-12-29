@@ -23,6 +23,19 @@ export function directText(value) {
 
 export const words = pattern => new RegExp(`(?<![\\p{L}\\p{M}\\p{N}])(?:${pattern})(?![\\p{L}\\p{M}\\p{N}])`, 'iu');
 
+// Preserve weak links until the caller has resolved lists, modifiers and speech.
+// A question mark belongs to its own request, not the following sentence.
+export function linkedRequests(text) {
+  return directText(text).split(/[.!।]+|(?<=\?) +/u).map(sentence => {
+    const parts = sentence.trim().split(/(\s*[,;:]+\s*| (?:and|but|however|aur|lekin|magar|और|लेकिन|ஆனால்|மற்றும்) )/u);
+    const spans = [];
+    for (let i=0; i<parts.length; i+=2) {
+      if (parts[i].trim()) spans.push({text:parts[i].trim(), link:parts[i-1]?.trim()});
+    }
+    return {sentence:sentence.trim(), spans};
+  }).filter(group=>group.spans.length);
+}
+
 // Keep questions attached. Conditions can span these boundaries; callers must
 // check those on the full turn before inferring authority from one clause.
 export function clauses(text) {
