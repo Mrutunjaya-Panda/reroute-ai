@@ -88,7 +88,25 @@ describe('switch',()=>{
   it('respects fallback',async()=>{const c=await chat(cod,'en','limited');await c.send('Tamil please');expect(c.row.state.language).toBe('en');});
 });
 describe('prepaid',()=>{
+  const question='Could I pay the balance via UPI?';
+  it('renews a pending offer without treating a question as consent',async()=>{
+    const c=await chat();await c.send('I select prepaid');
+    const prior=c.row.state.proposal;
+    expect(prior).toMatchObject({payload:offer});
+    const replies=await c.send(question);
+    expect(replies).toHaveLength(1);expect(replies[0]).toMatch(/\?/u);
+    expect(c.row.state.proposal).toMatchObject({revision:c.row.stateSeq,payload:offer});
+    expect(c.row.stateSeq).toBeGreaterThan(prior.revision);
+    expect(c.writes).toEqual([]);
+    await c.send('yes');await c.send('yes');expect(c.writes.map(w=>w.intent)).toEqual([offer]);
+  });
+  it('does not offer payment outside eligible COD',async()=>{
+    const c=await chat('ADDRESS_ISSUE');await c.send(question);
+    expect(c.row.state.proposal).toBeFalsy();await c.send('yes');expect(c.writes).toEqual([]);
+  });
   it.each(['I select prepaid','I opt for UPI','I would prefer to pay online','Could you please send me the secure payment link?',
+    // Owner: first-person payment questions express interest only; eligible COD still needs a fresh yes.
+    'Can I pay online?',question,
     'No cash, please change this order to prepaid','मैं यूपीआई चुनता हूँ','मुझे भुगतान का लिंक भेज दीजिए',
     'main online hi pay karungi','UPI se payment kar dunga','நான் ஆன்லைனில் பணம் செலுத்துவேன்','payment link enakku anuppunga'])('propose %s',async text=>{
     const c=await chat();expect(local(text,cod)?.intent).toBe('PREPAID');
@@ -96,7 +114,8 @@ describe('prepaid',()=>{
     expect(c.row.state.proposal).toMatchObject({revision:c.row.stateSeq,payload:offer});expect(c.writes).toEqual([]);
     await c.send('yes');await c.send('yes');expect(c.writes.map(w=>w.intent)).toEqual([offer]);
   });
-  it.each(['Can I pay online?','UPI is available','I might choose prepaid','I choose prepaid or COD','I choose prepaid, actually no',
+  it.each(['Is UPI available for balance payments?','I might pay the balance via UPI','I cannot pay the balance via UPI',
+    'UPI is available','I might choose prepaid','I choose prepaid or COD','I choose prepaid, actually no',
     'She said: I opt for UPI','Payment link has expired','I already paid, send a payment link','अगर लिंक मिला तो ऑनलाइन भुगतान करूँगा',
     'UPI se pay nahi karunga','payment link வேண்டாம்','என் பேமெண்ட் தோல்வி'])('reject %s',async text=>{
     const c=await chat();await c.send(text);expect(local(text,cod)?.intent).not.toBe('PREPAID');
