@@ -237,6 +237,10 @@ export function createOrchestrator({
         signal,
       });
       let decision = request.conflict ? {intent:'CLARIFY'} : nluRes.decision ?? {intent:'CLARIFY'};
+      // A method name can renew a validated live offer, never confirm it.
+      if (replacing?.operation === 'payment-mode' && /^(?:upi|gpay)[.!]*$/iu.test(text.trim())) {
+        decision = {intent:'PREPAID'};
+      }
       const structuredAddress = !!addressDraft;
       if (privateAddress && !addressDraft && !consent && !request.conflict && decision.intent !== 'SWITCH_LANGUAGE') {
         // Canonicalize explicit labels only at field boundaries, not inside values.

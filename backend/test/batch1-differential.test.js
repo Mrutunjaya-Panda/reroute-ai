@@ -33,6 +33,45 @@ async function chat(reason, paymentMode = 'COD') {
   return {doc,dispatch, say:text=>bot.turn(scope,{conversationId,text})};
 }
 
+async function fresh(c,text,operation) {
+  const previous=c.doc.state.proposal;
+  await c.say(text);
+  expect(c.doc.state.proposal?.revision).toBeGreaterThan(previous?.revision ?? 0);
+  expect(c.doc.state.pendingAction.operation).toBe(operation);
+  expect(c.dispatch).not.toHaveBeenCalled();
+  await c.say('yes');
+  expect(c.dispatch).toHaveBeenCalledTimes(1);
+  await c.say('yes');
+  expect(c.dispatch).toHaveBeenCalledTimes(1);
+}
+
+describe('prepaid',()=>{
+  it.each(['GPay only','prepaid only','UPI please','yes, GPay','online payment is fine','I will use GPay',
+    'UPI se kar dungi','online payment karunga','यूपीआई से भुगतान करूंगा','ऑनलाइन भुगतान कर दूंगी',
+    'आनलाइन पेमेंट','ऑनलाइन पेमेंट','ஆன்லைனில் பணம் செலுத்துவேன்'])('choice %s',async text=>{
+    expect.soft(local(cod,text)?.intent).toBe('PREPAID');
+    await fresh(await chat(cod),text,'payment-mode');
+  });
+  it.each(['UPI','GPay'])('requires live offer %s',async text=>{
+    expect(local(cod,text)?.intent).not.toBe('PREPAID');
+    await fresh(await chat(cod),text,'payment-mode');
+    const stale=await chat(cod);
+    stale.doc.stateSeq++;
+    await withdrawn(stale,text);
+    const absent=await chat(cod);
+    await absent.say('no');
+    await withdrawn(absent,text);
+  });
+  it.each(['I have UPI','GPay or cash','already paid with GPay','UPI only?','can I use UPI',
+    'GPay only, actually no','UPI se kar dungi?','I used UPI yesterday'])('no choice %s',async text=>{
+    expect(local(cod,text)?.intent).not.toBe('PREPAID');
+    await withdrawn(await chat(cod),text);
+  });
+  it('does not offer conversion for prepaid shipments',async()=>{
+    await withdrawn(await chat(cod,'PREPAID'),'UPI only');
+  });
+});
+
 async function withdrawn(c,text) {
   await c.say(text);
   expect(c.doc.state.proposal).toBeFalsy();
