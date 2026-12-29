@@ -6,6 +6,39 @@ const future='FUTURE_DELIVERY_REQUESTED', cod='COD_NOT_READY', refusal='CUSTOMER
 const schedule={operation:'reattempt',date:'2026-12-30',slot:'morning'};
 const prepaid={operation:'payment-mode',mode:'prepaid'};
 const rto={operation:'rto',reasonCode:refusal};
+for(const edit of ['tomorrow is wrong','cancel that','not tomorrow']){
+  it(`requires a fresh date after ${edit}`,async()=>{
+    const s=await session(future,'RESCHEDULE');
+    await s.turn('tomorrow morning',schedule);
+    await s.turn(edit);
+    expect(s.row.state.captured.date).toBeFalsy();
+    await s.turn('evening');
+    await s.turn('yes');
+    const fresh={...schedule,date:'2026-12-31',slot:'evening'};
+    await s.turn('day after tomorrow evening',fresh);
+    await s.approve(fresh);
+  });
+}
+it('holds an interrupted slot edit for clarification',async()=>{
+  const s=await session(future,'RESCHEDULE');
+  await s.turn('tomorrow morning',schedule);
+  await s.turn('wait, evening instead');
+  expect(s.row.state.captured).toEqual({date:schedule.date});
+  await s.turn('yes');
+});
+for(const edit of ['I already paid online','no']){
+  it(`does not renew prepaid on switch after ${edit}`,async()=>{
+    const s=await session(cod,'PREPAID');
+    await s.turn(edit);
+    await s.turn('Hindi please');
+    await s.turn('yes');
+  });
+}
+it('reviews a live prepaid offer again after switching',async()=>{
+  const s=await session(cod,'PREPAID');
+  await s.turn('Hindi please',prepaid);
+  await s.approve(prepaid);
+});
 const clone=x=>JSON.parse(JSON.stringify(x));
 async function session(reasonCode,intent){
   const row={stateSeq:0}, effects=[], conversationId='test';

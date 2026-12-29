@@ -420,6 +420,15 @@ export function excludesScheduleDate(text) {
 }
 
 function scopedSchedule(text) {
+  // null explicitly clears evidence; undefined would inherit the disputed field.
+  if (words('wait|hold on|wrong|incorrect|not right').test(text)) {
+    const fields = scheduleFields(text);
+    const date = fields?.dateToken !== undefined || words('date|day').test(text);
+    const slot = fields?.slot !== undefined || words('slot|time').test(text);
+    if (date && !slot) return {dateToken:null};
+    if (slot && !date) return {slot:null};
+    return {dateToken:null,slot:null};
+  }
   text=deliveryText(text);
   // A relative edit has a different anchor from a fresh day choice. Strip
   // only the recognized phrase, leaving competing dates visible to the parser.
@@ -498,7 +507,7 @@ export function interpretLocal({ text = '', reason } = {}) {
   }
   trimmed=matchingText(language.remaining);
   if(['CUSTOMER_NOT_REACHABLE','FUTURE_DELIVERY_REQUESTED'].includes(reason)&&
-     /^(?:please )?(?:forget|discard|withdraw|ignore|cancel) (?:that|this|my|the) (?:schedule|slot|date|request|reschedule|reattempt)[.!]*$/iu.test(trimmed))
+     /^(?:please )?(?:forget|discard|withdraw|ignore|cancel) (?:(?:that|this|my|the) (?:schedule|slot|date|request|reschedule|reattempt)|that|this|it)(?: please)?[.!]*$/iu.test(afterAffirmative(trimmed)))
     return {handled:true,route:'local',decision:{intent:'RESCHEDULE',dateToken:null,slot:null}};
   if (reason === 'CUSTOMER_REFUSED') {
     if (returnPreference.test(trimmed)) return {handled:false, route:'local', decision:null};
