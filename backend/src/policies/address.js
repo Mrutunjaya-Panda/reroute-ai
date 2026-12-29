@@ -16,7 +16,13 @@ export function validateAddressDraft({ house, addressLine, landmark, pin, city, 
   const cleanPin = typeof pin === 'string' ? pin.trim() : '';
 
   if (!cleanHouse) return { valid: false, reason: 'missing_house' };
-  if (!cleanLine) return { valid: false, reason: 'missing_address_line' };
+  // The carrier joins house and line. Never send a second copy or silently
+  // discard a potentially meaningful numbered street during normalization.
+  const prefix = cleanLine.slice(0, cleanHouse.length);
+  if (!cleanLine || (prefix.toLowerCase() === cleanHouse.toLowerCase() &&
+      /^(?:$|[ ,])/u.test(cleanLine.slice(prefix.length)))) {
+    return { valid: false, reason: 'missing_address_line' };
+  }
   if (!cleanLandmark) return { valid: false, reason: 'missing_landmark' };
   if (!PIN_PATTERN.test(cleanPin)) return { valid: false, reason: 'invalid_pin' };
 

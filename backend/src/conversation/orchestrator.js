@@ -32,7 +32,8 @@ function validProposal(state, seq, version, now, permits) {
     equal(a,evaluateRefusal({firm:state.captured.firm===true,confirmed:true}).intent);
   if (a.action !== 'UPDATE_ADDRESS' || state.reason !== 'ADDRESS_ISSUE' || !permits(a.action)) return false;
   const draftResult = validateAddressDraft({...state.captured,existingCity:state.context.city});
-  return equal(a,normalizeAddressIntent({draftResult,evidence:p.pin,confirmed:true}).intent);
+  return draftResult.valid && equal(state.captured,draftResult.draft) &&
+    equal(a,normalizeAddressIntent({draftResult,evidence:p.pin,confirmed:true}).intent);
 }
 
 export function createOrchestrator({
@@ -243,11 +244,12 @@ export function createOrchestrator({
       }
       const structuredAddress = !!addressDraft;
       if (privateAddress && !addressDraft && !consent && !request.conflict && decision.intent !== 'SWITCH_LANGUAGE') {
-        // Canonicalize explicit labels only at field boundaries, not inside values.
-        const addressText = afterAffirmative(request.remaining)
-          .replace(/(^|[,;\n])\s*flat +(?:no\.?|number)(?=[ :#=]|$)/giu,'$1Flat')
-          .replace(/(^|[,;\n])\s*address +line *1(?=[ :#=]|$)/giu,'$1Line1');
+        const addressText = afterAffirmative(request.remaining);
         addressDraft = addressEdit(addressText,state.captured,state.context.city);
+        // A bare number can answer a PIN prompt, but is not a grounded edit
+        // to an already complete proposal.
+        if (replacing?.action==='UPDATE_ADDRESS' && addressDraft?.pin && Object.keys(addressDraft).length===1 &&
+            !/(?:\bpin|postal code|पिन|பின்|அஞ்சல்)/iu.test(addressText)) addressDraft={pin:''};
         serviceabilityEvidence = null;
       }
       event.intent = decision.intent;
@@ -365,7 +367,9 @@ export function createOrchestrator({
       if (permits('UPDATE_ADDRESS') && state.reason === 'ADDRESS_ISSUE' && addressDraft) {
         event.intent = 'UPDATE_ADDRESS';
         const captured = {...state.captured,...addressDraft};
-        if(captured.city===undefined && state.context.city) captured.city=state.context.city;
+        // Replacement clears the prior city. Only the validated projection
+        // may acquire a fallback; an explicit empty city stays invalid.
+        if(captured.city===undefined) delete captured.city;
         const draftRes = validateAddressDraft({ ...captured, existingCity: state.context?.city });
         event.draft = captured;
         async function askAddress(reason) {
