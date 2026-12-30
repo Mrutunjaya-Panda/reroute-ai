@@ -192,13 +192,16 @@ function parseEdit(text, previous={}, existingCity, prompt=null) {
     const roles=Object.keys(edit);
     return roles.length===1 ? {[roles[0]]:''} : reset();
   }
-  const targeted=/^(?:change|correct|update|set|replace) (?:the |my )?(?:house|flat|plot|door|unit|address line|street)\b/iu.test(raw);
+  const targeted=/^(?:change|correct|update|set|replace) (?:the |my )?(?:house|flat|plot|door|unit|address line|street)\b/iu.test(raw.replace(/^(?:yes[,: ]+)?(?:please )?/iu,''));
+  // Changing both values is a new property unless each slot was named.
+  const namedPair=targeted && edit.house && edit.addressLine && !unexplained && !noise &&
+    parts.some(p=>marker.exec(p)?.groups.house) && parts.some(p=>marker.exec(p)?.groups.addressLine);
   // Answering the house prompt after an isolated PIN supplies the first
   // property, not a replacement. Never carry over a prior property or dispute.
   const firstProperty=prompt==='house' && previous.pin && Object.keys(previous).length===1 &&
     edit.house && edit.addressLine && edit.landmark && !('pin' in edit) && !unexplained;
   if(Object.keys(previous).length && (replacement || (!firstProperty && 'house' in edit && 'addressLine' in edit &&
-      (!targeted || edit.house!==previous.house && edit.addressLine!==previous.addressLine)))) {
+      (!targeted || !namedPair && edit.house!==previous.house && edit.addressLine!==previous.addressLine)))) {
     for(const key of ['house','addressLine','landmark','pin']) edit[key]??='';
     if(!('city' in edit)) edit.city=previous.city==='' || previous.city && previous.city.toLowerCase()!==existingCity?.toLowerCase() ? '' : undefined;
   }
@@ -218,6 +221,10 @@ export function addressCandidates(text,state,turn){
   const destination=Object.hasOwn(edit,'house') && Object.hasOwn(edit,'addressLine') && Object.hasOwn(edit,'pin') && Object.hasOwn(edit,'landmark') || !state.destination
     ? turn : state.destination;
   const sources={}, used=[];
+  // A repeated supplement requests review, not re-attribution of the whole
+  // line to a turn containing only one component. Merge keeps its evidence.
+  if(destination===state.destination && edit.addressLine && edit.addressLine===state.captured.addressLine &&
+      Object.keys(edit).length===1) delete edit.addressLine;
   // Reserve compound spans before matching shorter repeated tokens (e.g.
   // a city also occurring inside a street and a school name).
   const entries=Object.entries(edit).filter(([,v])=>v).sort((a,b)=>b[1].length-a[1].length);
