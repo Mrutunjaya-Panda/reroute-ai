@@ -28,11 +28,11 @@ function fragments(input,existingCity) {
     part=clean(part);
     if(!part) continue;
     // Split a trailing bare PIN only behind address evidence, never arbitrary prose.
-    const tail=/ +(?:- *)?(\d{6})$/.exec(part);
+    const tail=/ +(?:- *)?(\d{3} ?\d{3})$/.exec(part);
     const prefix=tail && part.slice(0,tail.index);
     const tag=marker.exec(part)?.groups;
     const splitPin=tail && !unrelated.test(part) && !tag?.pin && !disputed.test(part) &&
-        (road.test(prefix)||locality.test(prefix)||suffix.test(prefix)||tag?.landmark||tag?.city||
+        (tail[1].length===6 && (road.test(prefix)||locality.test(prefix)||suffix.test(prefix)||tag?.landmark||tag?.city)||
          prefix.toLowerCase()===existingCity?.toLowerCase());
     if(splitPin) part=prefix;
     // A trailing shipment city before a PIN is its own component, not
@@ -53,7 +53,7 @@ function fragments(input,existingCity) {
       else parts.push(field);
     }
     if(cityTail)parts.push(prefix.slice(-end.length));
-    if(splitPin) parts.push(tail[1]);
+    if(splitPin) parts.push(tail[1].replace(' ',''));
   }
   return parts;
 }
@@ -169,7 +169,11 @@ function parseEdit(text, previous={}, existingCity, prompt=null) {
     return roles.length===1 ? {[roles[0]]:''} : reset();
   }
   const targeted=/^(?:change|correct|update|set|replace) (?:the |my )?(?:house|flat|plot|door|unit|address line|street)\b/iu.test(raw);
-  if(Object.keys(previous).length && (replacement || ('house' in edit && 'addressLine' in edit &&
+  // Answering the house prompt after an isolated PIN supplies the first
+  // property, not a replacement. Never carry over a prior property or dispute.
+  const firstProperty=prompt==='house' && previous.pin && Object.keys(previous).length===1 &&
+    edit.house && edit.addressLine && edit.landmark && !('pin' in edit) && !unexplained;
+  if(Object.keys(previous).length && (replacement || (!firstProperty && 'house' in edit && 'addressLine' in edit &&
       (!targeted || edit.house!==previous.house && edit.addressLine!==previous.addressLine)))) {
     for(const key of ['house','addressLine','landmark','pin']) edit[key]??='';
     if(!('city' in edit)) edit.city=previous.city==='' || previous.city && previous.city.toLowerCase()!==existingCity?.toLowerCase() ? '' : undefined;
