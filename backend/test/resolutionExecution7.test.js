@@ -24,6 +24,7 @@ const fixture = run => withMongo(async (first, second) => {
       const op = url.split('/').pop();
       const body = JSON.parse(options.body);
       posts.push({op,body,key:options.headers['Idempotency-Key']});
+      if (hooks.reject) return Response.json({}, {status:422});
       if (hooks.beforeEffect) await hooks.beforeEffect();
       if (op === 'payment-mode') shipment.payment_mode='PREPAID_PENDING';
       if (op === 'opt-out') shipment.opted_out=true;
@@ -251,3 +252,82 @@ it('receipts: abandoned owner retries original revision, duplicate append fences
   await send(b,id);
   expect([(await row(id)).messageSeq,posts.length]).toEqual([3,1]);
 }));
+
+const faults=['control','lost','late','delayed','mismatch','unavailable','competing','crash','rejected'];
+it.each(['retry','takeover','stop'])('reload: verified before reply then %s',mode=>fixture(async ({boot,start,send,state,row,db,posts,hooks,advance})=>{
+  const a=await boot();
+  const {conversation_id:id}=await start(a);
+  const revision=(await state(id)).proposal.revision;
+  hooks.afterEffect=()=>interrupt(db,'conversations','updateOne',q=>q.stateSeq===revision+1);
+  await expect(send(a,id)).rejects.toThrow('synthetic interruption');
+  delete hooks.afterEffect;
+  expect((await state(id)).step).toBe('DISPATCH');
+  await a.stop(); advance(65000);
+  const b=await boot();
+  if (mode==='takeover') await db.collection('conversations').updateOne({conversationId:id},{$set:{takeover:true}});
+  if (mode==='stop') await send(b,id,'STOP','stop');
+  const before=await row(id);
+  const retry=await send(b,id);
+  expect(retry.messages.length).toBe(mode==='retry'?1:0);
+  expect(await send(b,id)).toEqual(retry);
+  await b.tick(); await b.tick();
+  const after=await row(id);
+  expect(after.messageSeq-before.messageSeq).toBe(mode==='retry'?1:0);
+  expect(posts.filter(p=>p.op==='payment-mode').length).toBe(1);
+  if (mode==='retry') expect((await state(id)).step).toBe('VERIFIED');
+  else expect(after.stateSeq).toBe(before.stateSeq);
+}));
+
+it.each(faults)('reconciliation: %s',fault=>fixture(async ({boot,start,send,state,db,posts,effects,hooks,event,row,advance})=>{
+  event.reason_code='ADDRESS_ISSUE';
+  const a=await boot();
+  const {conversation_id:id}=await start(a);
+  await send(a,id,'Flat 12, Synthetic Road, near Test Park, 123456','draft');
+  const {proposal}=await state(id);
+  const approved=proposal.payload;
+  const expected={line1:`${approved.house}, ${approved.addressLine}`,city:approved.city,landmark:approved.landmark,pincode:approved.pincode};
+  const matches=address=>Object.keys(address).length===4 && Object.entries(expected).every(([k,v])=>address[k]===v);
+  let polls=0;
+  hooks.reject=fault==='rejected';
+  hooks.afterEffect=()=>{
+    if (fault==='lost') throw Error('lost response');
+    if (fault==='crash') interrupt(db,'conversations','updateOne',q=>q.stateSeq===proposal.revision+1);
+  };
+  hooks.read=shipment=>{
+    const result=structuredClone(shipment);
+    if (effects.length) {
+      polls++;
+      if (fault==='late' && polls===1) advance(25500);
+      if (fault==='mismatch') result.address.landmark='Different';
+      if (fault==='unavailable' || fault==='delayed' && polls===1) return Response.json({});
+      if (fault==='competing') result.timeline.push({...result.timeline.at(-1),at:'2026-01-03T00:00:00Z'});
+    }
+    return Response.json(result);
+  };
+  const ok=await send(a,id).then(()=>true,()=>false);
+  const seq=(await row(id)).messageSeq;
+  await a.stop();
+  const b=await boot();
+  for(let i=0;i<7;i++){ advance(120000); await b.tick(); }
+  const action=await db.collection('actions').findOne();
+  const chat=await state(id);
+  const correct=effects.filter(e=>matches(e.address)).length;
+  console.info('schedule',fault,posts.length,effects.length,correct,action.status,chat.step,polls,ok);
+  const review=['mismatch','unavailable','competing'].includes(fault);
+  const rejected=fault==='rejected';
+  expect([ok,posts.length,matches(posts[0].body),effects.length,correct,(await row(id)).messageSeq-seq]).toEqual([
+    ['control','lost'].includes(fault),1,true,+!rejected,+!rejected,0]);
+  expect(action.status).toBe(review?'Requires human intervention':rejected?'Failed':'Verified');
+  expect(chat.step).toBe(review?'UNCERTAIN':rejected?'FAILED':'VERIFIED');
+  expect(polls).toBeLessThanOrEqual(6);
+  const before=(await row(id)).stateSeq;
+  await b.tick(); await b.tick();
+  expect([(await row(id)).stateSeq,posts.length]).toEqual([before,1]);
+  if (review || rejected) await expect(send(b,id)).rejects.toMatchObject({code:'EVAL_WRITE_UNRESOLVED'});
+  else {
+    const replay=await send(b,id);
+    expect(replay.messages.length).toBe(1);
+    expect(await send(b,id)).toEqual(replay);
+  }
+  expect(posts.length).toBe(1);
+}),15000);

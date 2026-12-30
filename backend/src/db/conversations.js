@@ -263,7 +263,10 @@ export async function createConversationStore(connection, crypto, tenantFor, { n
         const result=await connection.transaction(async session=>{
           for (const write of writes) await write(session);
           const execution=await checkpoint?.(session);
-          const changes=response ? {result:crypto.seal({...row,recordType:'receipt'},response)} : {submitted:execution};
+          // A 503 is not a completed reply. Keep the original action checkpoint
+          // so a retry can consult its evidence without interpreting text again.
+          const changes=execution ? {submitted:execution} : response.unresolved ? {unresolved:true}
+            : {result:crypto.seal({...row,recordType:'receipt'},response)};
           const fence=await messages.updateOne({...target,owner,until:{$gt:now()}},{$set:changes},{session});
           if (!fence.matchedCount) throw error('EVAL_UNAVAILABLE');
           return execution;
@@ -290,8 +293,7 @@ export async function createConversationStore(connection, crypto, tenantFor, { n
         releaseTurn(...args) { release=()=>releaseTurn(...args); },
       };
       try {
-        if (row.submitted) throw error('EVAL_WRITE_UNRESOLVED');
-        const response=await run(staged);
+        const response=await run(staged,row.submitted);
         await flush(response);
         return response;
       } finally {

@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { randomUUID } from 'node:crypto';
 import { liveGuard } from './demo/liveGuard.js';
 import { workerRecorder } from './db/operations.js';
 import { AsyncLocalStorage } from 'node:async_hooks';
@@ -25,6 +26,9 @@ import { createUsageRecorder } from './ai/usage.js';
 import { createNlu } from './ai/nlu.js';
 import { createContextLoader } from './conversation/context.js';
 import { createOrchestrator } from './conversation/orchestrator.js';
+import { STATES, transitionState } from './conversation/state.js';
+import { renderTemplate } from './conversation/templates.js';
+import { assertSafeReply } from './policies/safety.js';
 
 // Composition inputs are trusted server dependencies, never request options.
 export async function createRuntime({ config, connection = mongoose.connection, logger, fetchImpl,
@@ -106,6 +110,40 @@ export async function createRuntime({ config, connection = mongoose.connection, 
     const dispatch = service.bind({ ...scopes, registration, actionScope: await grant('actions') });
     const timeline = await grant('timeline', 'read');
     const convScope = await grant('conversation');
+    const source = identity.isDemo ? 'sandbox' : 'official';
+    const terminalStep = new Map([['Verified',STATES.VERIFIED],['Failed',STATES.FAILED],
+      ['Requires human intervention',STATES.UNCERTAIN]]);
+    // Project only the precise confirmation that created this obligation.
+    // Recovery is silent: it never publishes a customer message. An active
+    // caller owns its reply until it releases (or loses) the turn lease.
+    async function reconcile(action) {
+      const step=terminalStep.get(action?.status);
+      if (!step || action.operation==='opt-out' || action.link?.source!==source) return true;
+      const {conversationId,generation,revision}=action.link;
+      const repo=convStore.scoped(convScope,source,generation);
+      const doc=await repo.load(conversationId);
+      const state=doc?.state;
+      if (!state?.confirmed || doc.takeover || doc.suppressed || state.suppressed || state.takeover ||
+          state.execution?.actionId!==action._id || state.execution.confirmationId!==action.confirmationId ||
+          state.execution.revision!==revision || state.context.awb!==action.awb ||
+          state.proposal?.revision!==revision || state.proposal.version!==action.version ||
+          ![STATES.DISPATCH,STATES.PENDING,STATES.UNCERTAIN].includes(state.step) || state.step===step ||
+          doc.stateSeq!==revision+(state.step===STATES.DISPATCH?1:2)) return true;
+      const owner=randomUUID();
+      if (!await repo.acquireTurn(conversationId,owner)) return false;
+      try {
+        const next=transitionState(state,step,{trusted:true});
+        await repo.saveState(conversationId,next,doc.stateSeq,owner);
+        return true;
+      } finally { await repo.releaseTurn(conversationId,owner); }
+    }
+    async function reload(repo,id) {
+      const doc=await repo.load(id);
+      if (!doc?.state.execution || ![STATES.DISPATCH,STATES.PENDING,STATES.UNCERTAIN].includes(doc.state.step)) return doc;
+      const action=await dispatch.inspect(doc.state.execution.actionId);
+      if (!terminalStep.has(action?.status) || !await reconcile(action)) return doc;
+      return repo.load(id);
+    }
     const read = (input, options) => registration.dispatch(credentialScope, identity, { input, ...options });
     async function context(awb, options) {
       const lookup = await read({ operation: 'lookup', awb }, options);
@@ -115,7 +153,8 @@ export async function createRuntime({ config, connection = mongoose.connection, 
       return { event: lookup.data.data[0], shipment: shipment.data };
     }
     function engine(generation = 0, allocation, override) {
-      const repo = override ?? convStore.scoped(convScope, identity.isDemo ? 'sandbox' : 'official', generation);
+      const base=convStore.scoped(convScope,source,generation);
+      const repo = override ?? {...base,load:id=>reload(base,id)};
       const api = createOrchestrator({ conversations: { scoped: () => repo },
         observeTurn: offlineDeterministic && !gemini.enabled ? observeTurn : undefined,
         async lookupPin(pincode,options) {
@@ -132,7 +171,7 @@ export async function createRuntime({ config, connection = mongoose.connection, 
         prepare: ({intent,...args})=>dispatch.prepare({...args,intent:confirmedIntent(intent)}),
         async dispatch({ awb, confirmationId, version, intent, deadlineMs, signal, execution }) {
           const result = await dispatch.dispatch({ awb, confirmationId, version, intent: confirmedIntent(intent), deadlineMs, signal, execution });
-          return { ...result, status: result.ok ? 'verified' : result.status === 'Failed' ? 'failed'
+          return { ...result, status: result.status === 'Verified' ? 'verified' : result.status === 'Failed' ? 'failed'
             : ['Pending', 'Retry scheduled'].includes(result.status) ? 'pending' : 'uncertain' };
         },
       });
@@ -162,7 +201,7 @@ export async function createRuntime({ config, connection = mongoose.connection, 
       runner: createRunner({ jobs, scope: jobScope, limit, now, record: workerRecorder(connection.db, tenantId, now),
       handlers: {
         sync: sync.sync,
-        ...createRecovery(dispatch),
+        ...createRecovery({...dispatch,reconcile}),
         reminder: scheduled('handleReminderJob'), handoff: scheduled('handleHandoffJob'),
       }, eligible: job => job.tenantId === tenantId }) };
   }
@@ -186,10 +225,16 @@ export async function createRuntime({ config, connection = mongoose.connection, 
     const budget = Math.min(deadlineMs ?? Infinity, now() + evalTurnBudgetMs);
     const identity = await registration.evaluator(tmsApiKey, awb, budget);
     const bound = await bind(identity.tenantId);
-    return bound.engine().repo.request({endpoint:'start',resource:awb,key:idempotencyKey,input:awb,signal,deadline:budget}, async repo=>{
+    const store=bound.engine().repo;
+    const result=await store.request({endpoint:'start',resource:awb,key:idempotencyKey,input:awb,signal,deadline:budget}, async repo=>{
       const res = await bound.engine(0,null,repo).api.init(bound.convScope, { awb, mode: 'official', signal });
       return { conversation_id: res.conversationId, messages: res.messages };
     });
+    if (idempotencyKey && result.messages.length) {
+      const doc=await store.load(result.conversation_id);
+      if (!doc || doc.suppressed || doc.takeover) return {...result,messages:[]};
+    }
+    return result;
   }
 
   async function conversationMessage({ conversationId, text, signal, idempotencyKey } = {}) {
@@ -197,16 +242,30 @@ export async function createRuntime({ config, connection = mongoose.connection, 
     const resolved = await convStore.resolve(conversationId);
     if (!resolved || resolved.tenantId === demo?.tenantId) throw Object.assign(new Error('Not found'), { code: 'NOT_FOUND' });
     const bound = await bind(resolved.tenantId);
-    const current = bound && !bound.identity.isDemo && await convStore.scoped(bound.convScope).load(conversationId);
+    const current = bound && !bound.identity.isDemo && await bound.engine().repo.load(conversationId);
     if (current?.state?.mode !== 'official') {
       throw Object.assign(new Error('Not found'), { code: 'NOT_FOUND' });
     }
     const result=await bound.engine().repo.request({endpoint:'turn',resource:conversationId,key:idempotencyKey,input:text,
-      signal,stateSeq:current.stateSeq,deadline:now()+evalTurnBudgetMs}, async repo=>{
-      const res=await bound.engine(0,null,repo).api.turn(bound.convScope,{conversationId,text,signal,requestId:repo.requestId});
+      signal,stateSeq:current.stateSeq,deadline:now()+evalTurnBudgetMs}, async (repo,checkpoint)=>{
+      if (checkpoint) {
+        const doc=await repo.load(conversationId);
+        if (doc.takeover || doc.suppressed) return {messages:[]};
+        const {state}=doc;
+        if (state.step!==STATES.VERIFIED || state.execution?.actionId!==checkpoint.actionId ||
+            state.execution.confirmationId!==checkpoint.confirmationId || state.execution.revision!==checkpoint.revision) {
+          throw Object.assign(Error('Write unresolved'),{code:'EVAL_WRITE_UNRESOLVED'});
+        }
+        const message=assertSafeReply(renderTemplate('status_verified',state.language),state.language);
+        await repo.appendMessage(conversationId,{role:'assistant',text:message,at:now()},{requestId:repo.requestId});
+        return {messages:[message]};
+      }
+      const guarded={...repo,initialSeq:repo.initialSeq??current.stateSeq};
+      const res=await bound.engine(0,null,guarded).api.turn(bound.convScope,{conversationId,text,signal,requestId:repo.requestId});
       return res.dispatch && !res.dispatch.ok ? {unresolved:true} : {messages:res.messages};
     });
     if (result.unresolved) throw Object.assign(Error('Write unresolved'), { code:'EVAL_WRITE_UNRESOLVED' });
+    if (current.takeover || current.suppressed) return {messages:[]};
     return result;
   }
 

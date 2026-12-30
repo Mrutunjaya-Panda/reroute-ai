@@ -35,6 +35,7 @@ export function createDispatch({ connection, tenantFor, actions, eligible, now =
     // Only the evidence and lifecycle metadata omitted by the public action view.
     const inspect = _id => rows.findOne({ tenantId, _id }, { projection: {
       status: 1, dueAt: 1, leaseUntil: 1, baseline: 1, linkPresent: 1, attempts: 1, confirmationId: 1,
+      link: 1, operation: 1, version: 1, awb: 1,
     } });
 
     async function process(actionId, { deadlineMs, signal, guard = () => true, final = false }) {
