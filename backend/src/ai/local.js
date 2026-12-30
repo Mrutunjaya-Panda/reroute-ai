@@ -167,7 +167,10 @@ const reversal = /^(?:(?:actually|sorry|wait) )?(?:no(?: wait| thanks)?|wait|nev
 // method is the complement of the payment verb, not a service inquiry.
 const advanceTarget = 'before (?:the |my )?(?:delivery|(?:order|parcel|package) arrives)';
 const payTarget = `(?:online|in advance|${advanceTarget}|(?:by|with|via|through|using) (?:the )?(?:${method}|app))`;
-const payAct = '(?:pay(?: (?:the |my )?(?:full )?(?:amount|balance|bill))?|make (?:a |the )?payment)';
+// A purchase complement can intervene before the method. Keep it closed:
+// paying for another person or an unrelated service isn't a COD choice.
+const purchase = 'for (?:this|it|(?:this|the|my) (?:order|parcel|shipment|delivery))';
+const payAct = `(?:pay(?: (?:${purchase}|(?:the |my )?(?:full )?(?:amount|balance|bill)))?|make (?:a |the )?payment)`;
 const payPredicate = new RegExp(`^(?:${payAct} (?:now )?${payTarget}|prepay|make an online payment)(?: now| please| instead| ${advanceTarget})?[?.!]*$`,'u');
 const payerModal = /^(?:(?:can|could|may) i|i can) (?:please )?/u;
 const willing = /^(?:(?:yes|ok|okay|please|sure) )?(?:(?:i |i'm )?(?:will|can|want to|would like to|prefer to|ready to|happy to|going to)|i'll|i'd like to|let me) /u;
