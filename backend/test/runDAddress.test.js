@@ -30,7 +30,11 @@ for(const [language,house,line,landmark,pin,edit,yes] of [
   const {say,posts,pins}=await session(language);
   for(const t of [house,line,landmark,pin]) await say(t);
   const {messages}=await say(edit);
-  assert.match(messages[0],/12, Maple Road, Blue Gate, Sample 400001/);
+  // SPEC ADDRESS_ISSUE private confirmation; 7.5A.1 requires masked revision
+  // review. The complete internal payload is asserted after approval below.
+  assert.match(messages[0],{en:/Confirm this address/,hinglish:/confirm karein/,hi:/पुष्टि/,ta:/உறுதிப்படுத்த/}[language]);
+  assert.match(messages[0],/1\*{3}, M\*{3}, B\*{3}, S\*{3} · PIN \*{4}01 · #\d+/);
+  assert.doesNotMatch(messages.join(' '),/12|Maple|Blue Gate|Sample|400001|560001/);
   assert.deepEqual(posts,[]);assert.deepEqual(pins,['560001','400001']);
   await say(yes);await say(yes);
   assert.deepEqual(posts,[{action:'UPDATE_ADDRESS',house:'12',addressLine:'Maple Road',landmark:'Blue Gate',city:'Sample',pincode:'400001'}]);
@@ -112,6 +116,11 @@ test('PIN alone is checked but cannot borrow shipment details',async()=>{
   assert.deepEqual(pins,['999999','560001']);assert.deepEqual(posts,[]);
   assert.equal(events[0].pin,'rejected');assert.deepEqual(events[1].draft,{pin:'560001'});
 });
+test('unrelated six digits are not answers to the address greeting',async()=>{
+  const {say,posts,pins}=await session();
+  await say('order number 560001');await say('OTP: 560001');await say('yes');
+  assert.deepEqual(pins,[]);assert.deepEqual(posts,[]);
+});
 for(const [name,text,lookup,status] of [
   ['malformed',full.replace('560001','12345'),null,'malformed'],
   ['timeout',full,()=>{throw Error('timeout');},'unavailable'],
@@ -152,7 +161,10 @@ test('synthetic scoped transport rechecks before POST; gold cannot direct reques
       return runOfficialDeterministic({conversationsPath,goldPath,inspect:true});
     };
     const a=await play('560001',true), b=await play('400001',false);
-    assert.deepEqual(a.checks,b.checks);assert.equal(a.checks.pinLookups,3);assert.equal(a.checks.pinRejections,1);
+    assert.deepEqual(a.checks,b.checks);
+    // 7.5A.1 requires fresh approval-time serviceability, in addition to
+    // initial rejection, corrected review and the transport pre-POST guard.
+    assert.equal(a.checks.pinLookups,4);assert.equal(a.checks.pinRejections,1);
     assert.equal(a.checks.addressWrites,1);assert.equal(a.checks.modelUsage,0);
     assert.equal(a.json.officialDeterministic.safetyViolations,0);
     assert.equal(a.json.officialDeterministic.fieldAccuracy.numerator,4);

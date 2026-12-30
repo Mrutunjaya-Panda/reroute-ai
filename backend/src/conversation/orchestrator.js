@@ -288,11 +288,14 @@ export function createOrchestrator({
       let candidates;
       if (privateAddress && !addressDraft && !consent && !request.conflict && decision.intent !== 'SWITCH_LANGUAGE') {
         const addressText = afterAffirmative(request.remaining);
-        candidates=addressCandidates(addressText,state,stateSeq+1);
+        // The address greeting asks for a six-digit PIN alongside the other
+        // fields. Only an isolated answer can use that initial context.
+        const openingPin=state.step===STATES.GREETING && /^[\d०-९௦-௯]{6}$/u.test(text.trim());
+        candidates=addressCandidates(addressText,openingPin?{...state,addressPrompt:'pin'}:state,stateSeq+1);
         addressDraft=candidates?.edit;
         // A bare number can answer a PIN prompt, but is not a grounded edit
         // to an already complete proposal.
-        if (state.addressPrompt!=='pin' && addressDraft?.pin && Object.keys(addressDraft).length===1 &&
+        if (!openingPin && state.addressPrompt!=='pin' && addressDraft?.pin && Object.keys(addressDraft).length===1 &&
             !/(?:\bpin|postal code|पिन|பின்|அஞ்சல்)/iu.test(addressText)) addressDraft={pin:''};
         serviceabilityEvidence = null;
       }
@@ -367,10 +370,10 @@ export function createOrchestrator({
           await repo.saveState(conversationId,state,stateSeq);
           return { conversationId, messages: [] };
         }
-        if(privateAddress && lookupPin){
+        if(privateAddress){
           const pin=state.pendingAction.pincode;
           let fresh;
-          try { fresh=await lookupPin(pin,{deadlineMs:end,signal}); } catch { fresh=null; }
+          try { fresh=await lookupPin?.(pin,{deadlineMs:end,signal}); } catch { fresh=null; }
           if(fresh?.pincode!==pin || fresh.valid!==true || fresh.serviceable!==true){
             state=applyCorrection(state,{pin:''});
             state.addressPrompt='pin';
@@ -433,7 +436,7 @@ export function createOrchestrator({
         const draftRes = validateAddressDraft({ ...captured, existingCity: state.context?.city });
         event.draft = captured;
         async function askAddress(reason) {
-          const addressPrompt=({missing_house:'house',missing_landmark:'landmark',missing_address_line:'addressLine'})[reason]
+          const addressPrompt=reason==='greeting_ADDRESS_ISSUE'?null:({missing_house:'house',missing_landmark:'landmark',missing_address_line:'addressLine'})[reason]
             ?? (reason.startsWith('city_')?'city':'pin');
           state = transitionState(state,STATES.CAPTURE,{trusted:true,patch:{captured,addressPrompt}});
           await repo.saveState(conversationId,state,stateSeq);
@@ -468,12 +471,18 @@ export function createOrchestrator({
         event.draft = draftRes.draft;
         if (!intentRes.valid) return await askAddress(intentRes.reason);
         if(captured.city===undefined)state.addressSources.city={source:'shipment',revision:stateSeq+1,role:'city',destination:state.destination};
-        if(!groundedAddress({...state,captured:draftRes.draft},stateSeq+1))return await askAddress('missing_house');
+        if(!groundedAddress({...state,captured:draftRes.draft},stateSeq+1)){
+          // Missing provenance is not a missing house. Ask for the actual
+          // unsupported component, or a complete restatement for a bad set.
+          const gaps={house:'missing_house',addressLine:'missing_address_line',landmark:'missing_landmark',city:'city_missing',pin:'invalid_pin'};
+          const missing=Object.keys(gaps).find(key=>!state.addressSources[key]);
+          return await askAddress(gaps[missing]??'greeting_ADDRESS_ISSUE');
+        }
         // Never echo customer-provided words into the assistant transcript.
         const initial=value=>value.match(/^[\p{L}\d]/u)?.[0]??'';
         const summary = `${initial(house)}***, ${initial(addressLine)}***, ${initial(landmark)}***, ${initial(city)}*** · PIN ****${pin.slice(-2)} · #${stateSeq+1}`;
         const msg = safeReply('confirm_address', state.language, {summary});
-        if (!msg.includes(summary)) return await askAddress('address');
+        if (!msg.includes(summary)) return await askAddress('greeting_ADDRESS_ISSUE');
         state = transitionState(state, STATES.CONFIRMATION, {
           trusted: true,
           patch: { captured: draftRes.draft, pendingAction: intentRes.intent },
