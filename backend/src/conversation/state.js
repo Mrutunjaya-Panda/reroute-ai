@@ -171,13 +171,21 @@ export function reviseAddress(state, edit, revision, structured, candidates) {
 }
 
 export function groundedAddress(state,revision){
+  const occupied=[];
+  function uniqueSpan(span,source){
+    if(!span||![span.turn,span.start,span.end].every(Number.isSafeInteger)||
+       span.turn<state.destination||span.turn>source.revision||span.start<0||span.end<=span.start||
+       occupied.some(s=>s.turn===span.turn&&s.start<span.end&&s.end>span.start))return false;
+    occupied.push(span);
+    return true;
+  }
   return state.addressPrompt===null && addressKeys.every(key=>{
     const evidence=state.addressSources?.[key];
     return Number.isInteger(state.destination)&&evidence?.role===key&&evidence.destination===state.destination&&
       Number.isInteger(evidence.revision)&&evidence.revision>=state.destination&&evidence.revision<=revision&&
       (evidence.source==='structured'||
        evidence.source==='customer'&&Array.isArray(evidence.spans)&&evidence.spans.length>0&&
-         evidence.spans.every(s=>s.turn>=state.destination&&s.turn<=evidence.revision&&s.start>=0&&s.end>s.start)||
+         evidence.spans.every(s=>uniqueSpan(s,evidence))||
        key==='city'&&evidence.source==='shipment'&&state.captured.city===state.context.city?.trim());
   });
 }

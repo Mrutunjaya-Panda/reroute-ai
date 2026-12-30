@@ -8,10 +8,16 @@ const labels = {
 };
 const boundary='(?=[ .:#=–-]|$)';
 const marker=new RegExp(`^(?:${Object.entries(labels).map(([key,label])=>`(?<${key}>${label})`).join('|')})${boundary}`, 'iu');
-const inline=new RegExp(` +(?=(?:(?:${labels.pin}|${labels.landmark}|address line ?1|line ?1)${boundary}|(?:${labels.city}|${labels.addressLine}) *[:=]))`,'iu');
+const inline=new RegExp(`(?<!address) +(?=(?:(?:${labels.pin}|${labels.landmark}|address line ?1|line ?1)${boundary}|(?:${labels.city}|${labels.addressLine}) *[:=]))`,'iu');
 const suffix=/ +(?:(?:ke|के|க்கு) +)?(?:paas|pas|saamne|samne|peeche|पास|सामने|पीछे|அருகில்|அருகே|எதிரே|பின்னால்)$/iu;
 const road=/(?<![\p{L}\p{M}])(?:road|rd|lane|ln|street|st|avenue|ave|marg|main|cross|path|gali|gully|parkway|highway|expressway)(?![\p{L}\p{M}])|रोड|सड़क|मार्ग|गली|மார்க்கம்|சாலை|தெரு|வீதி/iu;
 const locality=/\b(?:nagar|colony|enclave|society|residency|layout|block|sector|phase|extension|bazaar|chowk|puram|gardens?|apartments?|towers|vihar|park|complex|market)\b|नगर|कॉलोनी|बाजार|सेक्टर|ब्लॉक|நகர்|பகுதி/iu;
+const landmarkEnd=/(?:\b(?:hospital|school|bank|temple|mall|church|mosque|station|park|market|college|tower|gate|clinic|office|library|museum)|स्कूल|मंदिर|अस्पताल|बैंक|பள்ளி|கோவில்|மருத்துவமனை)$/iu;
+const lineEnd=new RegExp(`(?:${road.source}|${locality.source})$`,'iu');
+const pinChoice=new RegExp(`(?:^| )(?:(?:${labels.pin})[ :=-]+)?\\d{3}[ -]?\\d{3} (?:or|ya|या|அல்லது) (?:(?:${labels.pin})[ :=-]+)?\\d{3}[ -]?\\d{3}$`,'iu');
+const pinBoundary=new RegExp(` +(?=(?:${labels.pin})${boundary})`,'iu');
+const cityChoice=new RegExp(`^(?:${labels.city})[ :=-]+[\\p{L}\\p{M}]+ (?:or|ya|या|அல்லது) [\\p{L}\\p{M}]+$`,'iu');
+const cityLabelEnd=new RegExp(`(?:^| )(?:${labels.city})[ :=-]*$`,'iu');
 const unrelated=/\b(?:otp|order|phone|mobile|contact|amount|rupees|rs|inr|pay|payment|cod|awb|tracking|ref|password|verification|security|parcel|call|tel|cash|transaction|upi)\b|₹|ओटीपी|मोबाइल|फोन|ऑर्डर|रुपये|தொலைபேசி|மொபைல்|ஆர்டர்|ரூபாய்/iu;
 const disputed=/\b(?:or|ya|wrong|incorrect|galat|nahi|nahin|not|either|maybe|instead|unsure|unknown|probably|perhaps|guess|think|possibly|shayad|if|unless)\b|(?:^| )(?:या|नहीं|गलत|ग़लत|शायद|அல்லது|தவறு|இல்லை|ஒருவேளை)(?: |$)|\?/iu;
 const chatter=/^(?:no|yes|ok|okay|thanks?|please|dont|don't|never|cancel|stop|sorry|nahi|nahin|haan|नहीं|हाँ|இல்லை|ஆம்|i|we|you|can|could|will|why|help|confirm|correct|skip|refuse|forget|leave|nothing|same)(?: |$)/iu;
@@ -24,25 +30,33 @@ const clean=s=>s.trim().replace(/[.!।]+$/u,'').replace(/ (?:hai|है|है�
 
 function fragments(input,existingCity) {
   const parts=[];
-  for(let part of input.split(/[,;\n।|]+/u)) {
-    part=clean(part);
-    if(!part) continue;
+  const clauses=input.split(/[,;\n।|]+/u).flatMap(s=>s.split(pinBoundary)).map(clean).filter(Boolean);
+  for(let [index,part] of clauses.entries()) {
+    if(cityChoice.test(part)){parts.push('city');continue;}
     // Split a trailing bare PIN only behind address evidence, never arbitrary prose.
-    const tail=/ +(?:- *)?(\d{3} ?\d{3})$/.exec(part);
-    const prefix=tail && part.slice(0,tail.index);
+    const tail=/ +(?:- *)?(\d{3}[ -]?\d{3})$/.exec(part);
+    const prefix=tail ? part.slice(0,tail.index) : part;
     const tag=marker.exec(part)?.groups;
+    const end=existingCity?.trim();
+    const endsCity=end && prefix?.toLowerCase().endsWith(' '+end.toLowerCase());
     const splitPin=tail && !unrelated.test(part) && !tag?.pin && !disputed.test(part) &&
-        (tail[1].length===6 && (road.test(prefix)||locality.test(prefix)||suffix.test(prefix)||tag?.landmark||tag?.city)||
-         prefix.toLowerCase()===existingCity?.toLowerCase());
+        (road.test(prefix)||locality.test(prefix)||suffix.test(prefix)||tag?.landmark||tag?.city||
+         prefix.toLowerCase()===existingCity?.toLowerCase() || endsCity && suffix.test(prefix.slice(0,-end.length).trim()));
     if(splitPin) part=prefix;
     // A trailing shipment city before a PIN is its own component, not
     // part of the preceding landmark or street.
-    const end=existingCity?.trim();
-    const cityTail=splitPin && end && part.toLowerCase().endsWith(' '+end.toLowerCase()) &&
-      !marker.exec(part)?.groups.city && !marker.exec(part.slice(0,-end.length).trim())?.groups.city;
+    const beforePin=splitPin || marker.exec(clauses[index+1]??'')?.groups.pin || /^\d{6}$/.test(clauses[index+1]??'');
+    const cityTail=beforePin && endsCity && !disputed.test(part) &&
+      !marker.exec(part)?.groups.city && !cityLabelEnd.test(part.slice(0,-end.length));
     if(cityTail)part=part.slice(0,-end.length).trim();
     if(suffix.test(part)) {
-      const stem=part.replace(suffix,'');
+      let stem=part.replace(suffix,'');
+      // Postpositions bind to the landmark, not an adjacent road/locality.
+      if(!tag?.landmark && (road.test(stem)||locality.test(stem)) && landmarkEnd.test(stem)){
+        const words=stem.split(' ');
+        const boundary=words.slice(0,-2).findLastIndex(word=>lineEnd.test(word));
+        if(boundary>=0){parts.push(words.slice(0,boundary+1).join(' '));stem=words.slice(boundary+1).join(' ');}
+      }
       part=tag?.landmark ? stem : 'near '+stem;
     }
     for(const field of part.split(inline)) {
@@ -50,10 +64,14 @@ function fragments(input,existingCity) {
       const lm=marker.exec(field);
       const city=lm?.groups.landmark && new RegExp(`^(.+?) +((?:${labels.city}) +.+)$`,'iu').exec(field.slice(lm[0].length).trim());
       if(city) parts.push(`${lm[0]} ${city[1]}`,city[2]);
-      else parts.push(field);
+      else if(lm?.groups.landmark && beforePin && !cityTail && !landmarkEnd.test(field) &&
+        field.split(' ').some(word=>landmarkEnd.test(word))){
+        // An unlabelled place trailing a complete landmark might be another city.
+        parts.push('landmark','city');
+      }else parts.push(field);
     }
     if(cityTail)parts.push(prefix.slice(-end.length));
-    if(splitPin) parts.push(tail[1].replace(' ',''));
+    if(splitPin) parts.push(tail[1].replace(/\D/g,''));
   }
   return parts;
 }
@@ -77,10 +95,12 @@ function parseEdit(text, previous={}, existingCity, prompt=null) {
   }
   // A bare reply only fills the slot actually asked for. A named edit wins.
   const answer=clean(raw);
+  if(/^no$/iu.test(answer))return null;
   if(prompt&&!marker.test(answer)&&!suffix.test(answer)&&!chatter.test(answer)&&!disputed.test(answer)&&!unrelated.test(answer)&&!conversation.test(answer)){
+    if(prompt==='pin'&&/^\d{3}[ -]?\d{3}$/.test(answer))return {pin:answer.replace(/\D/g,'')};
     if(prompt==='house'&&number.exec(answer)?.[1]===answer)return {house:answer};
     if(prompt==='landmark'&&!road.test(answer)&&/^[\p{L}][\p{L}\p{M} .’-]{1,79}$/u.test(answer)&&
-      /\b(?:hospital|school|bank|temple|mall|church|mosque|station|park|market|college|tower|gate|clinic|office)\b|स्कूल|मंदिर|अस्पताल|बैंक|பள்ளி|கோவில்|மருத்துவமனை/iu.test(answer))return {landmark:answer};
+      landmarkEnd.test(answer))return {landmark:answer};
     if(prompt==='addressLine'&&(road.test(answer)||locality.test(answer))&&!/[,;:]/u.test(answer)&&!number.test(answer))return {addressLine:answer};
   }
   const replacement=/\b(?:new|replace|different|change|update|naya) (?:my |the )?(?:delivery )?(?:address(?! line)|pata)\b|नया पता|புதிய முகவரி/iu.test(raw);
@@ -88,7 +108,9 @@ function parseEdit(text, previous={}, existingCity, prompt=null) {
     .replace(/^(?:(?:no|actually|but|yes|sorry|please|kindly|lekin|नहीं|लेकिन|ஆனால்|இல்லை|correction)[,: ]+)+/iu,'')
     .replace(/^(?:(?:can|could|would) you )?(?:please |kindly )?(?:deliver|send) (?:it |this |the (?:order|parcel|shipment|package) )?(?:to|at) /iu,'')
     .replace(/^(?:(?:can|could|would) you )?(?:please )?(?:change|correct|update|replace|set) (?:the |my |this )?/iu,'')
-    .replace(/^(?:my |mera |meri |मेरा |मेरी |என் )?(?:new |naya |नया |புதிய )?(?:delivery |shipping )?(?:address(?! line)|pata|पता|முகவரி)(?: (?:is|to|as|है))?[ :=-]+/iu,'');
+    .replace(/^(?:my |mera |meri |मेरा |मेरी |என் )?(?:new |naya |नया |புதிய )?(?:delivery |shipping )?(?:address(?! line)|pata|पता|முகவரி)(?: (?:is|to|as|है))?[ :=-]+/iu,'')
+    // Only a complete, isolated pair of postal alternatives disputes just PIN.
+    .replace(pinChoice,', PIN');
   const disputedField=marker.exec(input.replace(/^(?:wrong|incorrect|galat|गलत|தவறு) /iu,''));
   if(disputedField && disputed.test(input) && !/[,;\n]/.test(input)) {
     return {[Object.keys(disputedField.groups).find(k=>disputedField.groups[k])]:''};
@@ -97,7 +119,7 @@ function parseEdit(text, previous={}, existingCity, prompt=null) {
   let unexplained=false;
   const put=(key,value)=>{
     const bad=disputed.test(value)||chatter.test(value)||conversation.test(value)||unrelated.test(value)||/\d{6}/.test(value)&&key!=='pin';
-    if((key in edit && edit[key]!==value) || disputed.test(value) && /\d|\bor\b|\bya\b|या|அல்லது/iu.test(value)) conflicts.add(key);
+    if((key in edit && edit[key]!==value) || disputed.test(value)) conflicts.add(key);
     edit[key]=bad || conflicts.has(key) ? '' : value;
   };
   const parts=fragments(input,existingCity);
@@ -147,7 +169,9 @@ function parseEdit(text, previous={}, existingCity, prompt=null) {
     else if(road.test(value)) put('addressLine',solicited && !edit.house && !replacement ? '' : value);
     else if(locality.test(value)) {
       const numbered=/^(?:block|phase|sector|ब्लॉक|सेक्टर|பகுதி) [a-z]?\d{1,3}[a-z]?$/iu.test(value);
-      const append=line && !conflicts.has('addressLine') && (edit.addressLine && (road.test(line)||numbered) ||
+      const continuation=prompt==='landmark' && !previous.landmark && !edit.house && !replacement &&
+        !edit.addressLine && road.test(line) && !locality.test(line) && lineEnd.test(value) && !landmarkEnd.test(value);
+      const append=line && !conflicts.has('addressLine') && (continuation || edit.addressLine && (road.test(line)||numbered) ||
         numbered && road.test(line) && !replacement && !edit.house && !/(?:block|phase|sector|ब्लॉक|सेक्टर|பகுதி) /iu.test(line));
       if(append && !disputed.test(value) && !conversation.test(value)) edit.addressLine=line.split(', ').includes(value)?line:`${line}, ${value}`;
       else put('addressLine',solicited && !edit.house && !replacement ? '' : value);
@@ -162,7 +186,7 @@ function parseEdit(text, previous={}, existingCity, prompt=null) {
     else return reset();
   }
   if(noise && Object.keys(edit).length) edit.pin='';
-  if(alternative.test(input) && (evidence||solicited)) {
+  if(parts.some(part=>alternative.test(part)) && (evidence||solicited)) {
     // A single disputed slot can be answered again. Multiple destinations
     // cannot donate even apparently complete fields to a later correction.
     const roles=Object.keys(edit);
@@ -193,8 +217,11 @@ export function addressCandidates(text,state,turn){
   if(!edit)return null;
   const destination=Object.hasOwn(edit,'house') && Object.hasOwn(edit,'addressLine') && Object.hasOwn(edit,'pin') && Object.hasOwn(edit,'landmark') || !state.destination
     ? turn : state.destination;
-  const sources={};
-  for(const [role,value] of Object.entries(edit)){
+  const sources={}, used=[];
+  // Reserve compound spans before matching shorter repeated tokens (e.g.
+  // a city also occurring inside a street and a school name).
+  const entries=Object.entries(edit).filter(([,v])=>v).sort((a,b)=>b[1].length-a[1].length);
+  for(const [role,value] of entries){
     if(!value)continue;
     const previous=state.captured[role];
     const append=role==='addressLine' && previous && value.startsWith(previous+', ') && destination===state.destination;
@@ -203,10 +230,18 @@ export function addressCandidates(text,state,turn){
     let cursor=0;
     for(const component of components){
       const token=role==='pin'?raw.match(/\d{3}[ -]?\d{3}/gu)?.find(s=>s.replace(/\D/g,'')===value):component;
-      const start=token?raw.indexOf(token,cursor):-1;
+      let start=token?raw.indexOf(token,cursor):-1;
+      while(start>=0){
+        const end=start+token.length;
+        const embedded=/[\p{L}\p{M}\d]/u.test(raw[start-1]??'')||/[\p{L}\p{M}\d]/u.test(raw[end]??'');
+        if(!embedded&&!used.some(s=>s.start<end&&s.end>start))break;
+        start=raw.indexOf(token,start+1);
+      }
       if(start<0){edit[role]='';break;}
       cursor=start+token.length;
-      spans.push({turn,start,end:cursor});
+      const span={turn,start,end:cursor};
+      used.push(span);
+      spans.push(span);
     }
     if(edit[role])sources[role]={role,destination,spans};
   }
