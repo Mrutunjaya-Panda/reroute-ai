@@ -1,6 +1,6 @@
 # Phase 7 — Batch gates
 
-Owner scope: independent optimization on `feat/accuracy-v2`. No release, main changes, infrastructure changes or bonus implementation authorized. [Audit](0-SUMMARY.md). Owner moved hybrid routing into Batch 4 with durable execution. [Batch 4 checkpoint](resolution/VERIFICATION.md): 4/6 gates passed. Release blocked; stop before Batch 5.
+Owner scope: independent optimization on `feat/accuracy-v2`. No release, main changes, infrastructure changes or bonus implementation authorized. [Audit](0-SUMMARY.md). [Batch 5A checkpoint](5A/RESULTS.md): offline owner replay pending. Release blocked. Prioritize field retention across competing clauses, incorrect address projections, missed withdrawals and the six unresolved frozen assertions. Stop at 5A.
 
 ## Checkpoint decisions and Batch 5 backlog
 
