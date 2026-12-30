@@ -1,3 +1,4 @@
+import {createHash} from 'node:crypto';
 // Local only. Preserve spelling and order; normalize digits, not place names.
 const labels = {
   house: 'house|flat|plot|door|building|unit|apartment no|ghar|makaan|makan|मकान|घर|फ्लैट|வீட்டு|வீடு|கதவு|பிளாட்',
@@ -14,6 +15,11 @@ const road=/(?<![\p{L}\p{M}])(?:road|rd|lane|ln|street|st|avenue|ave|marg|main|c
 const locality=/\b(?:nagar|colony|enclave|society|residency|layout|block|sector|phase|extension|bazaar|chowk|puram|gardens?|apartments?|towers|vihar|park|complex|market)\b|नगर|कॉलोनी|बाजार|सेक्टर|ब्लॉक|நகர்|பகுதி/iu;
 const landmarkEnd=/(?:\b(?:hospital|school|bank|temple|mall|church|mosque|station|park|market|college|tower|gate|clinic|office|library|museum)|स्कूल|मंदिर|अस्पताल|बैंक|பள்ளி|கோவில்|மருத்துவமனை)$/iu;
 const lineEnd=new RegExp(`(?:${road.source}|${locality.source})$`,'iu');
+const numberedLocality=/^(?:block|phase|sector|ब्लॉक|सेक्टर|பகுதி) [a-z]?\d{1,3}[a-z]?$/iu;
+// A locality keyword somewhere in an answer is not enough to license
+// arbitrary trailing text as part of a street or a supplement.
+const completeLine=value=>lineEnd.test(value)||numberedLocality.test(value)||
+  /(?:^| )(?:road|street|gali|lane|cross|sector|block|phase|गली|सेक्टर|தெரு) (?:no\.? )?[a-z]?\d{1,4}[a-z]?$/iu.test(value);
 const pinChoice=new RegExp(`(?:^| )(?:(?:${labels.pin})[ :=-]+)?\\d{3}[ -]?\\d{3} (?:or|ya|या|அல்லது) (?:(?:${labels.pin})[ :=-]+)?\\d{3}[ -]?\\d{3}$`,'iu');
 const pinBoundary=new RegExp(` +(?=(?:${labels.pin})${boundary})`,'iu');
 const cityChoice=new RegExp(`^(?:${labels.city})[ :=-]+[\\p{L}\\p{M}]+ (?:or|ya|या|அல்லது) [\\p{L}\\p{M}]+$`,'iu');
@@ -28,11 +34,24 @@ const conversation=/\b(?:think|guess|thanks?|thank you|please|but|also|probably|
 const digits=s=>s.replace(/[०-९௦-௯]/gu,c=>String(c.charCodeAt(0)-(c>='௦'?0xbe6:0x966)));
 const clean=s=>s.trim().replace(/[.!।]+$/u,'').replace(/ (?:hai|है|हैं|please|होगा|தான்)$/iu,'').trim();
 
-function fragments(input,existingCity) {
+const embeddedRole=new RegExp(`(?:^| )(?:(?:${labels.house}|${labels.city}|${labels.pin}|${labels.landmark}|address line ?1?|line ?1)${boundary}|(?:${labels.addressLine}) *[:=])`,'iu');
+function fragments(input,existingCity,offset,locations) {
   const parts=[];
+  let cursor=0;
   const clauses=input.split(/[,;\n।|]+/u).flatMap(s=>s.split(pinBoundary)).map(clean).filter(Boolean);
   for(let [index,part] of clauses.entries()) {
-    if(cityChoice.test(part)){parts.push('city');continue;}
+    const begin=input.indexOf(part,cursor);
+    const clause=part;
+    cursor=begin+part.length;
+    let pos=0;
+    function emit(field,original=field){
+      const at=clause.indexOf(original,pos);
+      if(at<0 || begin<0)locations.invalid=true;
+      pos=at+original.length;
+      locations.push(offset+begin+pos);
+      parts.push(field);
+    }
+    if(cityChoice.test(part)){emit('city',part);continue;}
     // Split a trailing bare PIN only behind address evidence, never arbitrary prose.
     const tail=/ +(?:- *)?(\d{3}[ -]?\d{3})$/.exec(part);
     const prefix=tail ? part.slice(0,tail.index) : part;
@@ -47,15 +66,17 @@ function fragments(input,existingCity) {
     // part of the preceding landmark or street.
     const beforePin=splitPin || marker.exec(clauses[index+1]??'')?.groups.pin || /^\d{6}$/.test(clauses[index+1]??'');
     const cityTail=beforePin && endsCity && !disputed.test(part) &&
-      !marker.exec(part)?.groups.city && !cityLabelEnd.test(part.slice(0,-end.length));
+      !marker.exec(part)?.groups.city && !cityLabelEnd.test(part.slice(0,-end.length)) &&
+      marker.exec(part)?.[0]!==part.slice(0,-end.length).trim();
     if(cityTail)part=part.slice(0,-end.length).trim();
+    const postposed=suffix.test(part) && !tag?.landmark;
     if(suffix.test(part)) {
       let stem=part.replace(suffix,'');
       // Postpositions bind to the landmark, not an adjacent road/locality.
       if(!tag?.landmark && (road.test(stem)||locality.test(stem)) && landmarkEnd.test(stem)){
         const words=stem.split(' ');
         const boundary=words.slice(0,-2).findLastIndex(word=>lineEnd.test(word));
-        if(boundary>=0){parts.push(words.slice(0,boundary+1).join(' '));stem=words.slice(boundary+1).join(' ');}
+        if(boundary>=0){emit(words.slice(0,boundary+1).join(' '));stem=words.slice(boundary+1).join(' ');}
       }
       part=tag?.landmark ? stem : 'near '+stem;
     }
@@ -63,56 +84,72 @@ function fragments(input,existingCity) {
       // A city label may follow a landmark value but cannot start its name.
       const lm=marker.exec(field);
       const city=lm?.groups.landmark && new RegExp(`^(.+?) +((?:${labels.city}) +.+)$`,'iu').exec(field.slice(lm[0].length).trim());
-      if(city) parts.push(`${lm[0]} ${city[1]}`,city[2]);
+      const original=postposed ? field.replace(/^near /,'') : field;
+      if(city) {emit(`${lm[0]} ${city[1]}`,original.slice(0,-city[2].length).trim());emit(city[2]);}
       else if(lm?.groups.landmark && beforePin && !cityTail && !landmarkEnd.test(field) &&
         field.split(' ').some(word=>landmarkEnd.test(word))){
         // An unlabelled place trailing a complete landmark might be another city.
-        parts.push('landmark','city');
-      }else parts.push(field);
+        emit('landmark',original);emit('city','');
+      }else emit(field,original);
     }
-    if(cityTail)parts.push(prefix.slice(-end.length));
-    if(splitPin) parts.push(tail[1].replace(/\D/g,''));
+    if(cityTail)emit(prefix.slice(-end.length));
+    if(splitPin) emit(tail[1]);
   }
   return parts;
 }
 
 const reset=()=>({house:'',addressLine:'',landmark:'',pin:'',city:undefined});
 // An absent key means retain; an empty value explicitly invalidates a field.
-function parseEdit(text, previous={}, existingCity, prompt=null) {
+function parseEdit(text, previous={}, existingCity, prompt=null, proof={}) {
   if(typeof text!=='string') return null;
   const raw=digits(text.normalize('NFC')).replace(/[^\S\n]+/gu,' ').trim();
+  const answer=clean(raw);
+  let end=answer.length;
+  function record(key,value,append=false){
+    if(!value)return;
+    const token=key==='pin'?raw.slice(0,end).match(/\d{3}[ -]?\d{3}$/u)?.[0]:value;
+    const start=end-(token?.length??0);
+    const span={start,end,length:raw.length};
+    if(!token || raw.slice(start,end)!==token || (key==='pin' && token.replace(/\D/g,'')!==value) ||
+      /[\p{L}\p{M}\d]/u.test(raw[start-1]??'') || /[\p{L}\p{M}\d]/u.test(raw[end]??''))span.invalid=true;
+    proof[key]=append?[...(proof[key]??[]),span]:[span];
+  }
+  function reply(key,value){record(key,value);return {[key]:value};}
+  const unresolved=()=>({...reset(),city:''});
   if(/\b(?:ignore|forget|discard|withdraw|cancel|scratch that|never mind|nevermind|undo|rehne do|mat badlo|do not use|don't use|do not change|don't change)\b|रहने दो|मत बदल|வேண்டாம்|மாற்றாத/iu.test(raw))
     return reset();
   const add=/^(?:please )?(?:add|append|also include|include) (.+)$/iu.exec(clean(raw));
   if(add){
     const part=add[1],line=previous.addressLine;
+    if(embeddedRole.test(part)||/[,;|।]/u.test(part)||unrelated.test(part)||road.test(part))return unresolved();
+    if(!completeLine(part))return {addressLine:''};
     if(!line||!locality.test(part)||disputed.test(part)||unrelated.test(part)||marker.test(part)||conversation.test(part)||
        !/^[\p{L}\p{M}\d -]{2,60}$/u.test(part)||/\b(?:and|but|to|thanks|please|also|then|now)\b|\d{6}/iu.test(part)) return {addressLine:''};
     const repeated=line.split(', ').some(s=>s.toLowerCase()===part.toLowerCase());
     const category=/^(block|sector|phase|ब्लॉक|सेक्टर|பகுதி) /iu.exec(part)?.[1];
     if(!repeated&&category&&line.toLowerCase().includes(category.toLowerCase()+' '))return {addressLine:''};
+    if(!repeated)record('addressLine',part);
     return {addressLine:repeated?line:`${line}, ${part}`};
   }
   // A bare reply only fills the slot actually asked for. A named edit wins.
-  const answer=clean(raw);
   if(/^no$/iu.test(answer))return null;
-  if(prompt&&!marker.test(answer)&&!suffix.test(answer)&&!chatter.test(answer)&&!disputed.test(answer)&&!unrelated.test(answer)&&!conversation.test(answer)){
-    if(prompt==='pin'&&/^\d{3}[ -]?\d{3}$/.test(answer))return {pin:answer.replace(/\D/g,'')};
-    if(prompt==='house'&&number.exec(answer)?.[1]===answer)return {house:answer};
-    if(prompt==='landmark'&&!road.test(answer)&&/^[\p{L}][\p{L}\p{M} .’-]{1,79}$/u.test(answer)&&
-      landmarkEnd.test(answer))return {landmark:answer};
-    if(prompt==='addressLine'&&(road.test(answer)||locality.test(answer))&&!/[,;:]/u.test(answer)&&!number.test(answer))return {addressLine:answer};
-  }
   const replacement=/\b(?:new|replace|different|change|update|naya) (?:my |the )?(?:delivery )?(?:address(?! line)|pata)\b|नया पता|புதிய முகவரி/iu.test(raw);
+  if(prompt&&!replacement&&!embeddedRole.test(answer)&&!marker.test(answer)&&!suffix.test(answer)&&!chatter.test(answer)&&!disputed.test(answer)&&!unrelated.test(answer)&&!conversation.test(answer)&&!/[\n,;|।:]|\b(?:and|then)\b/iu.test(answer)){
+    if(prompt==='pin'&&/^\d{3}[ -]?\d{3}$/.test(answer))return reply('pin',answer.replace(/\D/g,''));
+    if(prompt==='house'&&number.exec(answer)?.[1]===answer)return reply('house',answer);
+    if(prompt==='landmark'&&!road.test(answer)&&/^[\p{L}][\p{L}\p{M} .’-]{1,79}$/u.test(answer)&&
+      landmarkEnd.test(answer))return reply('landmark',answer);
+  }
   const input=raw
     .replace(/^(?:(?:no|actually|but|yes|sorry|please|kindly|lekin|नहीं|लेकिन|ஆனால்|இல்லை|correction)[,: ]+)+/iu,'')
     .replace(/^(?:(?:can|could|would) you )?(?:please |kindly )?(?:deliver|send) (?:it |this |the (?:order|parcel|shipment|package) )?(?:to|at) /iu,'')
     .replace(/^(?:(?:can|could|would) you )?(?:please )?(?:change|correct|update|replace|set) (?:the |my |this )?/iu,'')
-    .replace(/^(?:my |mera |meri |मेरा |मेरी |என் )?(?:new |naya |नया |புதிய )?(?:delivery |shipping )?(?:address(?! line)|pata|पता|முகவரி)(?: (?:is|to|as|है))?[ :=-]+/iu,'')
-    // Only a complete, isolated pair of postal alternatives disputes just PIN.
-    .replace(pinChoice,', PIN');
+    .replace(/^(?:my |mera |meri |मेरा |मेरी |என் )?(?:new |naya |नया |புதிய )?(?:delivery |shipping )?(?:address(?! line)|pata|पता|முகவரி)(?: (?:is|to|as|है))?[ :=-]+/iu,'');
+  if(replacement && (!input || disputed.test(input)))return unresolved();
+  if(pinChoice.exec(input)?.index===0)return {pin:''};
   const disputedField=marker.exec(input.replace(/^(?:wrong|incorrect|galat|गलत|தவறு) /iu,''));
   if(disputedField && disputed.test(input) && !/[,;\n]/.test(input)) {
+    if(embeddedRole.test(input.slice(disputedField.index+disputedField[0].length).trim()))return unresolved();
     return {[Object.keys(disputedField.groups).find(k=>disputedField.groups[k])]:''};
   }
   const edit={}, conflicts=new Set();
@@ -121,9 +158,12 @@ function parseEdit(text, previous={}, existingCity, prompt=null) {
     const bad=disputed.test(value)||chatter.test(value)||conversation.test(value)||unrelated.test(value)||/\d{6}/.test(value)&&key!=='pin';
     if((key in edit && edit[key]!==value) || disputed.test(value)) conflicts.add(key);
     edit[key]=bad || conflicts.has(key) ? '' : value;
+    record(key,edit[key]);
   };
-  const parts=fragments(input,existingCity);
-  const noise=unrelated.test(raw);
+  const locations=[];
+  const parts=fragments(input,existingCity,raw.length-input.length,locations);
+  const noise=unrelated.test(input);
+  if(locations.invalid || noise)return unresolved();
   const evidence=parts.some(p=>road.test(p)||locality.test(p)||marker.test(p));
   const property=parts.some(p=>road.test(p)||locality.test(p)||marker.exec(p)?.groups.addressLine);
   const solicited=previous.house && previous.addressLine && previous.landmark;
@@ -132,16 +172,21 @@ function parseEdit(text, previous={}, existingCity, prompt=null) {
     const tag=marker.exec(chunk);
     const key=tag && Object.keys(tag.groups).find(k=>tag.groups[k]);
     let value=clean(chunk.slice(tag?.[0].length??0).replace(/^[ .:#=–-]+/u,'').replace(/^(?:is|to|as|hai|है) /iu,''));
-    if(unrelated.test(chunk) || (!key && /^\d+$/.test(value) && unrelated.test(parts[index-1]??''))) {
-      if(key) put(key,'');
-      continue;
-    }
-    if(!key && noise) continue;
-    if(key==='pin'||!key && barePinAllowed && (/^\d{5,}$/.test(value) || /^\d{4}$/.test(value) && (previous.pin||previous.landmark))) {
+    end=locations[index];
+    if(embeddedRole.test(value) || /\b(?:and|then|uncertain)\b/iu.test(value))return unresolved();
+    // A prompted bare line cannot also silently replace a proven landmark.
+    if(prompt==='addressLine' && !key && (road.test(value)||locality.test(value)) &&
+       parts.some(p=>marker.exec(p)?.groups.landmark) && previous.landmark && !replacement && !edit.house)return unresolved();
+    if(key==='landmark' && road.test(value) && !landmarkEnd.test(value))return unresolved();
+    if(key==='city' && road.test(value))return unresolved();
+    if(key!=='landmark' && key!=='city' && (road.test(value)||locality.test(value)) && !completeLine(value) &&
+       value.split(' ').slice(0,-1).some(word=>lineEnd.test(word)) && !/^(?:road|street|gali|गली|தெரு) /iu.test(value))return unresolved();
+    if(key==='pin'||!key && barePinAllowed && (/^\d{3}[ -]?\d{3}$/.test(value)||/^\d{5,}$/.test(value) || /^\d{4}$/.test(value) && (previous.pin||previous.landmark))) {
+      if(key && /\p{L}/u.test(value) && !disputed.test(value))return unresolved();
       put('pin',/^\d{3}[ -]?\d{3}$/.test(value)?value.replace(/\D/g,''):'');
       continue;
     }
-    if(!key && /\d{6}/.test(chunk)) { if(evidence || solicited) { put('pin',''); conflicts.add('pin'); } continue; }
+    if(!key && /\d{6}/.test(chunk))return unresolved();
     if(key==='landmark'||key==='city') { put(key,/\p{L}/u.test(value)?value:''); continue; }
     if(!key && /^(?:india|भारत|இந்தியா|please|thanks|thank you)$/iu.test(value)) continue;
     if(!key && chatter.test(value)){unexplained=true;continue;}
@@ -150,11 +195,12 @@ function parseEdit(text, previous={}, existingCity, prompt=null) {
     if(!key && pair && locality.test(value) && /^(?:block|phase|sector) /iu.test(value)) { put('addressLine',value); continue; }
     if(pair && key!=='addressLine') {
       if(!key && !property) {
-        if(previous.house) put('house','');
-        continue;
+        return unresolved();
       }
       if(disputed.test(value)||pair[2] && !/\p{L}/u.test(pair[2])) { put('house',''); continue; }
+      if(pair[2])end-=pair[2].length+1;
       put('house',pair[1]);
+      end=locations[index];
       if(pair[2]) put('addressLine',road.test(pair[2])||locality.test(pair[2]) ? pair[2] : '');
       continue;
     }
@@ -168,29 +214,29 @@ function parseEdit(text, previous={}, existingCity, prompt=null) {
     if(value.toLowerCase()===existingCity?.toLowerCase() && (evidence||solicited||prompt==='city')) put('city',value);
     else if(road.test(value)) put('addressLine',solicited && !edit.house && !replacement ? '' : value);
     else if(locality.test(value)) {
-      const numbered=/^(?:block|phase|sector|ब्लॉक|सेक्टर|பகுதி) [a-z]?\d{1,3}[a-z]?$/iu.test(value);
+      const numbered=numberedLocality.test(value);
       const continuation=prompt==='landmark' && !previous.landmark && !edit.house && !replacement &&
         !edit.addressLine && road.test(line) && !locality.test(line) && lineEnd.test(value) && !landmarkEnd.test(value);
       const append=line && !conflicts.has('addressLine') && (continuation || edit.addressLine && (road.test(line)||numbered) ||
         numbered && road.test(line) && !replacement && !edit.house && !/(?:block|phase|sector|ब्लॉक|सेक्टर|பகுதி) /iu.test(line));
-      if(append && !disputed.test(value) && !conversation.test(value)) edit.addressLine=line.split(', ').includes(value)?line:`${line}, ${value}`;
+      if(append && !disputed.test(value) && !conversation.test(value) && !chatter.test(value) && !/\d{6}/.test(value)) {
+        const repeated=line.split(', ').includes(value);
+        if(!repeated)record('addressLine',value,true);
+        edit.addressLine=repeated?line:`${line}, ${value}`;
+      }
       else put('addressLine',solicited && !edit.house && !replacement ? '' : value);
     } else if(prompt==='city' && !existingCity && !previous.city && parts.length===1 && /^[\p{L}][\p{L}\p{M} .’-]{1,79}$/u.test(value)) {
       put('city',value);
     } else unexplained=true;
   }
   if(unexplained && (evidence || Object.keys(edit).length || Object.keys(previous).length)) {
-    // A single unknown place adjacent to the PIN may contradict shipment
-    // city. Never silently default it or drop an unassigned fragment.
-    if(parts.length>1 && !('city' in edit) && !alternative.test(input))edit.city='';
-    else return reset();
+    return unresolved();
   }
-  if(noise && Object.keys(edit).length) edit.pin='';
   if(parts.some(part=>alternative.test(part)) && (evidence||solicited)) {
     // A single disputed slot can be answered again. Multiple destinations
     // cannot donate even apparently complete fields to a later correction.
     const roles=Object.keys(edit);
-    return roles.length===1 ? {[roles[0]]:''} : reset();
+    return roles.length===1 ? {[roles[0]]:''} : unresolved();
   }
   const targeted=/^(?:change|correct|update|set|replace) (?:the |my )?(?:house|flat|plot|door|unit|address line|street)\b/iu.test(raw.replace(/^(?:yes[,: ]+)?(?:please )?/iu,''));
   // Changing both values is a new property unless each slot was named.
@@ -203,7 +249,8 @@ function parseEdit(text, previous={}, existingCity, prompt=null) {
   if(Object.keys(previous).length && (replacement || (!firstProperty && 'house' in edit && 'addressLine' in edit &&
       (!targeted || !namedPair && edit.house!==previous.house && edit.addressLine!==previous.addressLine)))) {
     for(const key of ['house','addressLine','landmark','pin']) edit[key]??='';
-    if(!('city' in edit)) edit.city=previous.city==='' || previous.city && previous.city.toLowerCase()!==existingCity?.toLowerCase() ? '' : undefined;
+    const restated=edit.house && edit.addressLine && edit.landmark && edit.pin;
+    if(!('city' in edit)) edit.city=!restated && (previous.city==='' || previous.city && previous.city.toLowerCase()!==existingCity?.toLowerCase()) ? '' : undefined;
   }
   return Object.keys(edit).length?edit:null;
 }
@@ -214,43 +261,35 @@ export function addressEdit(text,previous,city,prompt){
 
 // Offsets are UTF-16 spans in the digit/space-normalized local turn. No
 // duplicate raw text in provenance. Appends retain earlier component spans.
+export function binding(value,{source,role,destination,revision,spans}){
+  return createHash('sha256').update(JSON.stringify([source,role,destination,revision,value,
+    Array.isArray(spans)?spans.map(s=>[s?.turn,s?.start,s?.end,s?.length]):null])).digest('hex');
+}
+
 export function addressCandidates(text,state,turn){
-  const raw=digits(text.normalize('NFC')).replace(/[^\S\n]+/gu,' ').trim();
-  const edit=parseEdit(raw,state.captured,state.context.city,state.addressPrompt);
+  const proof={};
+  const edit=parseEdit(text,state.captured,state.context.city,state.addressPrompt,proof);
   if(!edit)return null;
   const destination=Object.hasOwn(edit,'house') && Object.hasOwn(edit,'addressLine') && Object.hasOwn(edit,'pin') && Object.hasOwn(edit,'landmark') || !state.destination
     ? turn : state.destination;
-  const sources={}, used=[];
+  const sources={};
   // A repeated supplement requests review, not re-attribution of the whole
   // line to a turn containing only one component. Merge keeps its evidence.
   if(destination===state.destination && edit.addressLine && edit.addressLine===state.captured.addressLine &&
       Object.keys(edit).length===1) delete edit.addressLine;
-  // Reserve compound spans before matching shorter repeated tokens (e.g.
-  // a city also occurring inside a street and a school name).
-  const entries=Object.entries(edit).filter(([,v])=>v).sort((a,b)=>b[1].length-a[1].length);
-  for(const [role,value] of entries){
+  for(const [role,value] of Object.entries(edit)){
     if(!value)continue;
     const previous=state.captured[role];
-    const append=role==='addressLine' && previous && value.startsWith(previous+', ') && destination===state.destination;
-    const components=(append?value.slice(previous.length+2):value).split(', ');
-    const spans=append?[...(state.addressSources?.[role]?.spans??[])]:[];
-    let cursor=0;
-    for(const component of components){
-      const token=role==='pin'?raw.match(/\d{3}[ -]?\d{3}/gu)?.find(s=>s.replace(/\D/g,'')===value):component;
-      let start=token?raw.indexOf(token,cursor):-1;
-      while(start>=0){
-        const end=start+token.length;
-        const embedded=/[\p{L}\p{M}\d]/u.test(raw[start-1]??'')||/[\p{L}\p{M}\d]/u.test(raw[end]??'');
-        if(!embedded&&!used.some(s=>s.start<end&&s.end>start))break;
-        start=raw.indexOf(token,start+1);
-      }
-      if(start<0){edit[role]='';break;}
-      cursor=start+token.length;
-      const span={turn,start,end:cursor};
-      used.push(span);
-      spans.push(span);
+    const spans=(proof[role]??[]).map(s=>({...s,turn}));
+    const count=value.split(', ').length;
+    if(role==='addressLine' && previous && value.startsWith(previous+', ') && spans.length<count){
+      const prior=state.addressSources?.addressLine;
+      if(prior?.source==='customer' && prior.role===role && prior.destination===destination &&
+         Array.isArray(prior.spans) && prior.binding===binding(previous,prior))spans.unshift(...prior.spans);
     }
-    if(edit[role])sources[role]={role,destination,spans};
+    if(spans.length!==count || spans.some(s=>!s || s.invalid)){edit[role]='';continue;}
+    const source={source:'customer',role,destination,revision:turn,spans};
+    sources[role]={...source,binding:binding(value,source)};
   }
   return {edit,sources,destination};
 }

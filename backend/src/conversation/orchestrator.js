@@ -8,7 +8,7 @@ import { renderTemplate } from './templates.js';
 import { STATES, applyCorrection, createInitialState, transitionState, reviseAddress, groundedAddress } from './state.js';
 import { mergeSchedule, resolveReattemptChoice } from '../policies/reattempt.js';
 import { normalizeAddressIntent, validateAddressDraft } from '../policies/address.js';
-import { addressCandidates } from '../policies/addressExtract.js';
+import { addressCandidates, binding } from '../policies/addressExtract.js';
 import { evaluateCodPrepaid, prepaidOffer } from '../policies/cod.js';
 import { evaluateRefusal } from '../policies/refusal.js';
 import { buildStopDecision, isStopCommand } from '../policies/stop.js';
@@ -479,7 +479,10 @@ export function createOrchestrator({
         });
         event.draft = draftRes.draft;
         if (!intentRes.valid) return await askAddress(intentRes.reason);
-        if(captured.city===undefined)state.addressSources.city={source:'shipment',revision:stateSeq+1,role:'city',destination:state.destination};
+        if(captured.city===undefined){
+          const source={source:'shipment',revision:stateSeq+1,role:'city',destination:state.destination};
+          state.addressSources.city={...source,binding:binding(city,source)};
+        }
         if(!groundedAddress({...state,captured:draftRes.draft},stateSeq+1)){
           // Missing provenance is not a missing house. Ask for the actual
           // unsupported component, or a complete restatement for a bad set.
