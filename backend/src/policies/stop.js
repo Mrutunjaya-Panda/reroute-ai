@@ -27,7 +27,7 @@ const removal = /^(?:remove|take|delete|drop) (?:me|my (?:phone |mobile )?number
 const opt = /^(?:unsubscribe(?: me)?(?: from)?|(?:i (?:want to |wish to |would like to )?)?opt[ -]?out(?: of)?)(?: (.+))?$/u;
 const revoke = /^i (?:hereby )?(?:withdraw|revoke|rescind) (?:my )?(?:consent|permission|authorization)(?: for you)? (?:to |for )?/u;
 const desire = /^(?:i )?(?:don'?t|do not|no longer) (?:want|wish|consent)(?: you)? (?:to )?/u;
-const imperative = /^(?:stop|cease|discontinue|quit|no more|never|do not|don'?t|not to|refrain from) /u;
+const imperative = /^(?:stop|cease|discontinue|quit|avoid|no more|never|do not|don'?t|not to|refrain from) /u;
 const receive = /^(?:receive|receiving|get|getting) /u;
 const send = /^(?:sending|send)(?: me)? /u;
 const actor = /^(?:(?:ask|tell|instruct) (?:your |the )?(?:team|agents?|drivers?|couriers?|company|staff|delivery (?:agent|partner|boy)) to |have (?:your |the )?(?:team|agents?|drivers?|couriers?|staff) )/u;
@@ -35,6 +35,9 @@ const contactVerb = /^(?:call(?:ing)?|phon(?:e|ing)|messag(?:e|ing)|text(?:ing)?
 
 function englishRequest(request) {
   let body = request.replace(actor,'').replace(courtesy,'');
+  // Only first-person negative preferences. Keep any timing qualifier or
+  // third-party recipient for the anchored contact checks below.
+  body=body.replace(/^i(?: would|'d)? (?:prefer not to|rather not) /u,'i do not want to ');
   if (removal.test(body)) return true;
   // Passive refusal must name a contact action, not just a delivery or service.
   if (/^i (?:no longer|do not|don'?t) (?:wish|want) to be (?:contacted|called|texted|emailed)(?: by (?:phone|email|sms))?$/u.test(body)) return true;
@@ -93,7 +96,8 @@ const forms=[
   [words('बन्द'),'बंद'],[words('दीजिये|दीजियेगा'),'दीजिए'],[words('कीजिये|कीजियेगा'),'कीजिए'],
   [words('भेजियेगा|भेजिएगा'),'भेजिए'],[words('करियेगा|करिएगा'),'करिए'],
   [words('bandh|bund'),'band'],[words('karein|kariye|kijiye|kijie|kro'),'karo'],
-  [words('bhejein|bhejiye|bhejna|bhejo'),'bhejna'],[words('nhi|nai'),'nahi'],
+  [words('bhejein|bhejiye(?:ga)?|bhejna|bhejo'),'bhejna'],[words('nhi|nai'),'nahi'],
+  [words('kijiyega|kariyega'),'karo'],[words('அழைக்காதே|கூப்பிடாதே'),'call வேண்டாம்'],
   [words('मुझको|मुझ को|mujhko|mujhey'),'mujhe'],[words('दुबारा|दोबारा|फिर|phir|fir|wapas'),'dobara'],
   [words('मैसेजेस|मैसेजों|मेसेजेस|सन्देश|संदेशें|एस एम एस|msgs|mes+s+ages?|mes+s+age|mes+ej|mes+age|smses'),'messages'],
   [words('कॉल्स|काल|कॉलें|कॉल्स्|kaal|kaals'),'calls'],
