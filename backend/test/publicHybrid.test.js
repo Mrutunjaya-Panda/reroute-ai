@@ -1,6 +1,7 @@
 import {it,expect,vi} from 'vitest';
 import {runPublicHybrid} from '../eval/replay.js';
 import {loadPublicFixtures} from '../eval/fixtures.js';
+import * as fixtures from '../eval/fixtures.js';
 import {loadGeminiConfig} from '../src/config/gemini.js';
 const fixturesPath=new URL('./fixtures/public-conversations.json',import.meta.url);
 const comparisonPath=new URL('./fixtures/hybrid-conversations.json',import.meta.url);
@@ -23,11 +24,25 @@ it.each([true,false])('measures provider, fallback and coverage: priced %s',asyn
   const provider=()=>({models:{async generateContent(){
     calls++;
     if(!priced && calls===2) throw Error('CANARY');
-    return {text:!priced && calls===1?'invalid':JSON.stringify({intent:'RESCHEDULE',date:'2027-01-05',slot:'morning'}),
+    return {text:!priced && calls===1?'invalid':JSON.stringify({intent:'CANCEL_ORDER'}),
       usageMetadata:{promptTokenCount:10000,candidatesTokenCount:5000}};
   }}});
+  const options={fixturesPath,geminiConfig,provider,pricing:priced?{model:'gemini-test',date:'2026-12-01',input:1,output:2,fx:80}:null};
+  const load=fixtures.loadPublicFixtures;
+  const loader=vi.spyOn(fixtures,'loadPublicFixtures');
   try {
-    const result=await runPublicHybrid({fixturesPath,geminiConfig,provider,pricing:priced?{model:'gemini-test',date:'2026-12-01',input:1,output:2,fx:80}:null});
+    const baseline=await runPublicHybrid(options);
+    expect(calls).toBe(0);
+    expect(baseline.json.publicHybrid.providerCalls).toBe(0);
+    expect(JSON.stringify(baseline)).not.toMatch(/CANARY|SYNTH-|tomorrow morning/);
+    // Separate metering-only replay. Keep the digest check and original rows intact.
+    loader.mockImplementationOnce((...args)=>{
+      const {descriptors,expectations}=load(...args);
+      const units=descriptors.slice(0,2).map(d=>({...d,language:'en',reasonCode:'CUSTOMER_REFUSED',
+        turns:['I would rather send this parcel back']}));
+      return {descriptors:units,expectations:new Map(units.map(d=>[d.id,expectations.get(d.id)]))};
+    });
+    const result=await runPublicHybrid(options);
     const s=result.json.publicHybrid;
     expect(fetch).not.toHaveBeenCalled();
     expect(calls).toBeGreaterThan(1);
@@ -36,5 +51,5 @@ it.each([true,false])('measures provider, fallback and coverage: priced %s',asyn
     if(priced) expect(s.routes.gemini).toBe(calls);
     else expect(s.fallbacks.count).toBeGreaterThanOrEqual(2);
     expect(JSON.stringify(result)).not.toMatch(/CANARY|SYNTH-|tomorrow morning/);
-  } finally {fetch.mockRestore();}
+  } finally {loader.mockRestore();fetch.mockRestore();}
 },120000);
