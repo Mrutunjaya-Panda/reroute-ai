@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { withMongo } from './support/mongo.js';
 import { createRuntime } from '../src/runtime.js';
 import { loadTmsConfig } from '../src/config/tms.js';
@@ -55,7 +55,7 @@ const fixture = run => withMongo(async (first, second) => {
   const start=(runtime,key='synthetic-tenant-a')=>runtime.conversation.start({awb,tmsApiKey:key,idempotencyKey:'same'});
   const send=(runtime,conversationId,text='yes',idempotencyKey='same')=>runtime.conversation.message({conversationId,text,idempotencyKey});
   try { await run({boot,first,second,db,start,send,row,state,posts,effects,event,shipment,hooks,advance:ms=>{offset+=ms;}}); }
-  finally { for (const runtime of runtimes) await runtime.stop(); }
+  finally { vi.restoreAllMocks(); for (const runtime of runtimes) await runtime.stop(); }
 });
 
 it('receipts: concurrent starts, approvals, restart and conflicting reuse',()=>fixture(async ({boot,second,start,send,row,posts,effects})=>{
@@ -74,6 +74,142 @@ it('receipts: concurrent starts, approvals, restart and conflicting reuse',()=>f
   expect(starts[0].value).toEqual(starts[1].value);
   expect(turns[0].value).toEqual(replay);
   expect(turns[1].value).toEqual(replay);
+}));
+
+// Intercept just the disposable driver's collection method, never the service
+// under test. All other reads, transactions, leases and indexes stay real.
+function interrupt(db, collection, method, when) {
+  const proto=Object.getPrototypeOf(db.collection(collection));
+  const original=proto[method];
+  const spy=vi.spyOn(proto,method).mockImplementation(async function(...args) {
+    if (this.collectionName===collection && when(...args)) {
+      spy.mockRestore();
+      throw Error('synthetic interruption');
+    }
+    return original.apply(this,args);
+  });
+}
+
+it('durability: rollback before enqueue leaves proposal retryable without orphan',()=>fixture(async ({boot,start,send,state,db,posts})=>{
+  const a=await boot();
+  const {conversation_id:id}=await start(a);
+  interrupt(db,'actions','insertOne',()=>true);
+  await send(a,id).catch(()=>{});
+  expect([(await state(id)).step,await db.collection('actions').countDocuments(),posts.length]).toEqual(['CONFIRMATION',0,0]);
+  await send(await boot(),id);
+  expect(posts.length).toBe(1);
+}));
+
+it('durability: crash after state commit, two workers recover one exact effect',()=>fixture(async ({boot,start,send,db,posts,effects,advance,second})=>{
+  const a=await boot();
+  const {conversation_id:id}=await start(a);
+  const proto=Object.getPrototypeOf(db.collection('conversations'));
+  const original=proto.findOne;
+  const spy=vi.spyOn(proto,'findOne').mockImplementation(async function(...args){
+    const result=await original.apply(this,args);
+    if (this.collectionName==='conversations' && result?.step==='DISPATCH' && !args[1]?.session) {
+      spy.mockRestore(); throw Error('lost runtime');
+    }
+    return result;
+  });
+  await send(a,id).catch(()=>{});
+  await a.stop();
+  const action=await db.collection('actions').findOne();
+  expect([posts.length,action?.status]).toEqual([0,'Pending']);
+  advance(65000);
+  const b=await boot(),c=await boot(second);
+  await Promise.all([b.tick(),c.tick()]);
+  await b.tick();
+  expect([posts.length,effects.length,posts[0]?.key===action.idempotencyKey, effects[0]?.payment_mode]).toEqual([1,1,true,'PREPAID_PENDING']);
+  expect(posts[0].body).toEqual({mode:'prepaid'});
+}));
+
+it('durability: Submitted without evidence stays unknown across restart without repost',()=>fixture(async ({boot,start,send,db,posts,effects,hooks,advance})=>{
+  const a=await boot();
+  const {conversation_id:id}=await start(a);
+  hooks.beforeEffect=()=>{ advance(65000); throw Error('lost'); };
+  await send(a,id).catch(()=>{});
+  const actions=db.collection('actions');
+  expect((await actions.findOne()).status).toBe('Submitted');
+  await a.stop();
+  const b=await boot();
+  await b.tick(); await b.tick();
+  expect([posts.length,effects.length,(await actions.findOne()).status]).toEqual([1,0,'Uncertain']);
+}));
+
+it.each(['revision','takeover','payload','claim'])('durability: fence changed %s at authorization',fault=>fixture(async ({boot,start,send,db,hooks,posts})=>{
+  const a=await boot();
+  const {conversation_id:id}=await start(a);
+  hooks.eligible=async ()=>{
+    const actions=db.collection('actions');
+    if (fault==='payload') await actions.updateOne({},{$set:{payload:null}});
+    if (fault==='claim') await actions.updateOne({},{$inc:{generation:1}});
+    if (fault==='revision') await db.collection('conversations').updateOne({conversationId:id},{$inc:{stateSeq:1}});
+    if (fault==='takeover') await db.collection('conversations').updateOne({conversationId:id},{$set:{takeover:true}});
+    return true;
+  };
+  await send(a,id).catch(()=>{});
+  expect(posts.length).toBe(0);
+}));
+
+it('durability: STOP preempts an unsubmitted approval and silences old owner',()=>fixture(async ({boot,start,send,row,hooks,posts,effects})=>{
+  const a=await boot(), b=await boot();
+  const {conversation_id:id}=await start(a);
+  let ack;
+  hooks.eligible=async ()=>{ ack=await send(b,id,'STOP','stop'); return true; };
+  const prior=await send(a,id).catch(()=>null);
+  expect((await send(b,id,'STOP','again')).messages).toHaveLength(0);
+  const late=await send(b,id,'yes','later');
+  expect([ack?.messages.length,prior?.messages.length??0,late.messages.length,(await row(id)).suppressed,
+    posts.map(p=>p.op),effects.length]).toEqual([1,0,0,true,['opt-out'],1]);
+}));
+
+it('durability: restart recovers STOP after a lost dispatch opportunity',()=>fixture(async ({boot,start,send,db,posts,row,advance})=>{
+  const a=await boot();
+  const {conversation_id:id}=await start(a);
+  interrupt(db,'actions','findOneAndUpdate',query=>!!query.$or);
+  await send(a,id,'STOP');
+  expect([(await row(id)).suppressed,posts.length]).toEqual([true,0]);
+  const seq=(await row(id)).messageSeq;
+  await a.stop(); advance(65000);
+  const b=await boot(); await b.tick(); await b.tick();
+  expect([posts.map(p=>p.op),(await row(id)).messageSeq]).toEqual([['opt-out'],seq]);
+}));
+
+it('durability: edited proposal defeats a racing approval from the previous revision',()=>fixture(async ({boot,start,send,db,posts,row,state,event})=>{
+  event.reason_code='ADDRESS_ISSUE';
+  const a=await boot(), b=await boot();
+  const {conversation_id:id}=await start(a);
+  await send(a,id,'Flat 12, Synthetic Road, near Test Park, 123456','draft');
+  const revision=(await state(id)).proposal.revision;
+  const proto=Object.getPrototypeOf(db.collection('conversations'));
+  const original=proto.findOneAndUpdate;
+  const spy=vi.spyOn(proto,'findOneAndUpdate').mockImplementation(async function(...args){
+    if (this.collectionName==='conversations' && args[0].$or) {
+      spy.mockRestore(); await send(b,id,'Flat 14, Synthetic Road, near Test Park, 123456','edit');
+    }
+    return original.apply(this,args);
+  });
+  await send(a,id);
+  expect([(await row(id)).stateSeq>revision,!!(await state(id)).confirmed,posts.length,
+    await db.collection('actions').countDocuments()]).toEqual([true,false,0,0]);
+}));
+
+it('durability: address projection survives persistence without cleartext fields',()=>fixture(async ({boot,start,send,db,posts,state,event,effects})=>{
+  event.reason_code='ADDRESS_ISSUE';
+  const a=await boot();
+  const {conversation_id:id}=await start(a);
+  await send(a,id,'Flat 12, Synthetic Road, near Test Park, 123456','address');
+  const approved=(await state(id)).proposal?.payload;
+  expect(Boolean(approved)).toBe(true);
+  await send(await boot(),id);
+  const expected={line1:`${approved.house}, ${approved.addressLine}`,city:approved.city,landmark:approved.landmark,pincode:approved.pincode};
+  expect([posts.length,effects.length,JSON.stringify(posts[0]?.body)===JSON.stringify({line1:expected.line1,landmark:expected.landmark,city:expected.city,pincode:expected.pincode}),
+    Object.entries(expected).every(([k,v])=>effects[0]?.address[k]===v)]).toEqual([1,1,true,true]);
+  for (const collection of ['actions','conversations','conversationMessages']) {
+    const raw=JSON.stringify(await db.collection(collection).find().toArray());
+    expect(raw.includes('Synthetic Road')).toBe(false);
+  }
 }));
 
 it('receipts: stale yes cannot approve a later proposal',()=>fixture(async ({boot,start,send,event,posts,row,state})=>{

@@ -111,17 +111,23 @@ export function createDispatch({ connection, tenantFor, actions, eligible, now =
       if (!verified) await unavailable(evidence);
     }
 
-    async function dispatch({ awb, intent, confirmationId, version, deadlineMs = Infinity, signal }) {
+    async function prepare({awb,intent,confirmationId,version,link,session}) {
+      const input = { awb, operation: intent.operation, body: normalize(intent, now) };
+      const {actionId}=await actions.confirm(actionScope,jobScope,{confirmationId,version,input,link,session});
+      return {actionId,confirmationId,revision:link?.revision};
+    }
+
+    async function dispatch({ awb, intent, confirmationId, version, deadlineMs = Infinity, signal, execution }) {
       try {
         const end = Math.min(deadlineMs, now() + config.callerBudgetMs);
-        const input = { awb, operation: intent.operation, body: normalize(intent, now) };
-        const { actionId } = await actions.confirm(actionScope, jobScope, { confirmationId, version, input });
+        const {actionId}=execution ?? await prepare({awb,intent,confirmationId,version});
+        if (execution && (await inspect(actionId))?.confirmationId!==confirmationId) return denied;
         await process(actionId, { deadlineMs: end, signal });
         const { status } = await inspect(actionId);
         return { ok: status === 'Verified' && now() < end && !signal?.aborted, actionId, status };
       } catch { return { ...denied }; }
     }
-    return { dispatch, process, inspect, now, config };
+    return { prepare, dispatch, process, inspect, now, config };
   }
   return { authorizeWrite, bind };
 }

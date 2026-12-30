@@ -71,6 +71,7 @@ export function createOrchestrator({
   contextLoader,
   lookupPin,
   nlu,
+  prepare,
   dispatch,
   jobs = null,
   jobScope,
@@ -161,8 +162,9 @@ export function createOrchestrator({
         const saved = await base.appendMessage(id, msg, { owner, ...opts });
         if (saved === false) throw Error('Publication fenced');
       } };
-    const acquired = await repo.acquireTurn(conversationId, owner, deadlineMs);
+    const acquired = await repo.acquireTurn(conversationId, owner, deadlineMs, stop);
     if (!acquired) {
+      if (stop && (await repo.load(conversationId))?.suppressed) return {conversationId,messages:[]};
       throw new Error('Conversation turn busy');
     }
 
@@ -181,6 +183,13 @@ export function createOrchestrator({
       const brand = resolveBrandConfig(state.context?.brand);
       const permits = action => brand.allowedActions.includes(action);
       let stateSeq = loaded.stateSeq;
+      async function commitApproval(confirmationId,intent) {
+        if (prepare) return repo.approve(conversationId,state,stateSeq,owner,(link,session)=>
+          prepare({awb:state.context.awb,confirmationId,version,intent,link,session}),repo.flush);
+        const seq=await repo.saveState(conversationId,state,stateSeq);
+        if (stop) await repo.markSuppressed(conversationId,true);
+        return seq;
+      }
       if (observeTurn) {
         event.revision = stateSeq;
         event.stopped = !!(loaded.suppressed || state.suppressed);
@@ -220,14 +229,13 @@ export function createOrchestrator({
         event.intent = 'OPT_OUT';
         const stopDecision = buildStopDecision({ alreadySuppressed: state.suppressed });
         state = transitionState(state, STATES.OPT_OUT, { trusted: true, patch:{pendingAction:null,proposal:null} });
-        stateSeq = await repo.saveState(conversationId, state, stateSeq);
-        await repo.markSuppressed(conversationId, true);
-        await repo.flush?.();
+        const confirmationId = `optout:${conversationId}:${version}`;
+        stateSeq = await commitApproval(confirmationId,stopDecision.intent);
         event.suppressed = true;
 
-        const confirmationId = `optout:${conversationId}:${version}`;
         if (dispatch) {
           const result = await dispatch({
+            execution:state.execution,
             scope,
             conversationId,
             confirmationId,
@@ -377,13 +385,13 @@ export function createOrchestrator({
         if (state.pendingAction.operation==='payment-mode') event.intent='PREPAID';
         event.approved = stateSeq;
         state = transitionState(state, STATES.DISPATCH, { trusted: true, patch: { confirmed: true } });
-        stateSeq = await repo.saveState(conversationId, state, stateSeq);
-        await repo.flush?.();
+        stateSeq = await commitApproval(confirmationId,state.pendingAction);
 
         const current = await repo.load(conversationId);
         if (current?.stateSeq !== stateSeq || current.takeover || current.suppressed || !equal(current.state,state))
           return {conversationId,messages:[]};
         const dispatchRes = await dispatch({
+          execution:state.execution,
           scope,
           conversationId,
           confirmationId,

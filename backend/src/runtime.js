@@ -129,8 +129,9 @@ export async function createRuntime({ config, connection = mongoose.connection, 
             { shipment: { ...shipment, preferred_language: event.customer.preferred_language, city: shipment.address.city } })
             .load({ awb, ndrId });
         } }, nlu: inventory ? sandboxNlu(nlu) : nlu, jobs, jobScope, conversationConfig, version: identity.version, now, deadlineMs: evalTurnBudgetMs,
-        async dispatch({ awb, confirmationId, version, intent, deadlineMs, signal }) {
-          const result = await dispatch.dispatch({ awb, confirmationId, version, intent: confirmedIntent(intent), deadlineMs, signal });
+        prepare: ({intent,...args})=>dispatch.prepare({...args,intent:confirmedIntent(intent)}),
+        async dispatch({ awb, confirmationId, version, intent, deadlineMs, signal, execution }) {
+          const result = await dispatch.dispatch({ awb, confirmationId, version, intent: confirmedIntent(intent), deadlineMs, signal, execution });
           return { ...result, status: result.ok ? 'verified' : result.status === 'Failed' ? 'failed'
             : ['Pending', 'Retry scheduled'].includes(result.status) ? 'pending' : 'uncertain' };
         },

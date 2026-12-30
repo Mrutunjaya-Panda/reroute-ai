@@ -1,8 +1,10 @@
 import { randomUUID } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
 import { Types } from 'mongoose';
 import { z } from 'zod';
 import { createVault } from '../security/vault.js';
-import { encodeRequest } from '../tms/contracts.js';
+import { encodeRequest, reattemptNote, refusalReason } from '../tms/contracts.js';
+import { createConversationCrypto } from '../security/conversationCrypto.js';
 import { createTimeline } from './timeline.js';
 import { linkAcknowledged, matchEvidence, snapshot } from '../actions/evidence.js';
 
@@ -28,6 +30,16 @@ function canonical(input) {
   return { operation: input.operation, awb: input.awb, body: wire.body };
 }
 
+// Project the encrypted approval independently of the adapter. A missing field
+// is not a wildcard and protocol constants are not customer-provided fields.
+function approvedBody(a) {
+  if (a?.action==='UPDATE_ADDRESS') return {line1:`${a.house}, ${a.addressLine}`,landmark:a.landmark,city:a.city,pincode:a.pincode};
+  if (a?.operation==='reattempt') return {date:a.date,slot:a.slot,note:reattemptNote};
+  if (a?.operation==='rto') return {reason:refusalReason};
+  if (a?.operation==='payment-mode') return {mode:'prepaid'};
+  deny();
+}
+
 export async function createActions({ connection, tenantFor, jobs, keys, now = Date.now, leaseMs = 30000 }) {
   const timeline = await createTimeline({ connection, tenantFor, now });
   const rows = connection.db.collection('actions');
@@ -39,16 +51,17 @@ export async function createActions({ connection, tenantFor, jobs, keys, now = D
   const tenant = scope => tenantFor(scope, 'actions', 'write');
   const permits = new WeakMap();
   const vault = createVault(keys, data => JSON.parse(Buffer.from(data, 'base64').toString()));
+  const crypto = createConversationCrypto(keys.encryptionKey);
   const binding = row => ({ tenantId: row.tenantId, credentialId: row._id, version: row.version });
   const digest = (row, input) => vault.fingerprint(pack(['action', row._id, row.tenantId, row.confirmationId,
-    row.version, row.idempotencyKey, row.awb, row.operation, row.baseline, input]));
+    row.version, row.idempotencyKey, row.awb, row.operation, row.baseline, input, ...(row.link ? [row.link] : [])]));
   function open(row) {
     const input = vault.dispatch(binding(row), row.payload);
     if (digest(row, input) !== row.digest) deny();
     return input;
   }
 
-  async function confirm(scope, jobScope, { confirmationId, version, input, baseline }) {
+  async function confirm(scope, jobScope, { confirmationId, version, input, baseline, link, session }) {
     const tenantId = tenant(scope);
     if (tenantFor(jobScope, 'jobs', 'write') !== tenantId) deny();
     ref.parse(confirmationId);
@@ -58,15 +71,15 @@ export async function createActions({ connection, tenantFor, jobs, keys, now = D
     const stop = operation === 'opt-out';
     const target = { tenantId, awb };
     const key = { tenantId, confirmationId };
-    const create = () => connection.transaction(async tx => {
+    const persist = async tx => {
       const options = { session: tx };
       const previous = await rows.findOne(key, options);
       if (previous) {
-        if (previous.version !== version || previous.digest !== digest(previous, request)) deny();
+        if (previous.version !== version || previous.digest !== digest(previous, request) || !isDeepStrictEqual(link,previous.link)) deny();
         open(previous);
         return view(previous);
       }
-      const row = { ...key, _id: new Types.ObjectId().toHexString(), operation, awb, version,
+      const row = { ...key, _id: new Types.ObjectId().toHexString(), operation, awb, version, ...(link && {link}),
         idempotencyKey: randomUUID(), status: 'Pending', attempts: 0, generation: 0,
         createdAt: new Date(now()), leaseUntil: null, baseline: snapshot(awb, baseline) };
       row.digest = digest(row, request);
@@ -89,7 +102,9 @@ export async function createActions({ connection, tenantFor, jobs, keys, now = D
       if (!await jobs.enqueue(jobScope, { jobType: stop ? 'optOut' : 'reconcile', deduplicationKey: row._id,
         payload: { ref: row._id }, dueAt: row.createdAt }, options)) deny();
       return view(row);
-    });
+    };
+    if (session) return persist(session);
+    const create = () => connection.transaction(persist);
     try { return await create(); } catch (error) {
       // A concurrent first insert can win the unique index before our snapshot sees it.
       if (error.code !== 11000) throw error;
@@ -124,6 +139,31 @@ export async function createActions({ connection, tenantFor, jobs, keys, now = D
     if (!(await rows.updateOne(filter, { $set: changes })).matchedCount) deny();
   }
 
+  async function checkApproval(row, input, session) {
+    const {conversationId,source,generation,revision}=row.link;
+    const stop=row.operation==='opt-out';
+    const target={tenantId:row.tenantId,conversationId,source,generation,suppressed:stop,
+      ...(!stop && {takeover:false,stopping:{$ne:true}})};
+    // Write the conversation fence so STOP, takeover and edits conflict with
+    // the same transaction that crosses the Submitted boundary.
+    const doc=await connection.db.collection('conversations').findOneAndUpdate(target,
+      {$inc:{dispatchFence:1}},{session,returnDocument:'after'});
+    if (!doc) deny();
+    const state=crypto.open({...doc,recordType:'state',seq:doc.stateSeq},doc.envelope);
+    if (state.context.awb!==row.awb || state.execution?.actionId!==row._id ||
+        state.execution.confirmationId!==row.confirmationId || state.execution.revision!==revision) deny();
+    if (stop) {
+      if (doc.stateSeq!==revision+1 || !state.suppressed || row.confirmationId!==`optout:${conversationId}:${row.version}`) deny();
+      return;
+    }
+    const a=state.pendingAction;
+    if (!state.confirmed || state.proposal?.revision!==revision || state.proposal.version!==row.version ||
+        state.step!==doc.step || !['DISPATCH','PENDING'].includes(state.step) ||
+        doc.stateSeq!==revision+(state.step==='DISPATCH'?1:2) || !isDeepStrictEqual(a,state.proposal.payload) ||
+        row.confirmationId!==`confirm:${conversationId}:${a.operation??'action'}:${revision}` ||
+        row.operation!==(a.action==='UPDATE_ADDRESS'?'address':a.operation) || !isDeepStrictEqual(input.body,approvedBody(a))) deny();
+  }
+
   async function authorizeWrite({ permit, input, fingerprint }) {
     const fence = permits.get(permit);
     if (!fence || typeof fingerprint !== 'string') deny();
@@ -135,6 +175,8 @@ export async function createActions({ connection, tenantFor, jobs, keys, now = D
       const active = await credentials.findOne({ tenantId: new Types.ObjectId(row.tenantId), version: row.version,
         status: 'active', keyFingerprint: fingerprint }, { session, projection: { _id: 1 } });
       if (!active) deny();
+      if (row.link) await checkApproval(row,input,session);
+      else if (/^(confirm|optout):/.test(row.confirmationId)) deny();
       const guard = row.operation === 'opt-out' ? { stopId: row._id, suppressed: true }
         : { activeId: row._id, suppressed: { $ne: true } };
       if (!(await heads.updateOne({ tenantId: row.tenantId, awb: row.awb, ...guard },

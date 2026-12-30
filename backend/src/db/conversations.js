@@ -100,7 +100,7 @@ export async function createConversationStore(connection, crypto, tenantFor, { n
         state
       );
       const res = await conversations.updateOne(
-        { ...partition, conversationId, stateSeq: expectedStateSeq, ...(!state.suppressed && { takeover: false }),
+        { ...partition, conversationId, stateSeq: expectedStateSeq, ...(!state.suppressed && { takeover: false, suppressed:false, stopping:{$ne:true} }),
           ...(owner && { leaseOwner: owner, leaseExpiresAt: { $gt: now() } }) },
         { $inc: { revision: 1 }, $set: { stateSeq: nextSeq, envelope, updatedAt: now(), decisionAt: now(), step: state.step } }, { session }
       );
@@ -117,7 +117,7 @@ export async function createConversationStore(connection, crypto, tenantFor, { n
       const updated = await conversations.findOneAndUpdate(
         { ...partition, conversationId, ...(token && { submissions: { $ne: token } }),
           ...(owner && { leaseOwner: owner, leaseExpiresAt: { $gt: now() } }),
-          ...(role === 'assistant' && { takeover: false, suppressed: !!ack }),
+          ...(role === 'assistant' && { takeover: false, suppressed: !!ack, ...(!ack && {stopping:{$ne:true}}) }),
           ...(reminder && { reminderSent: { $ne: true }, customerAt: { $exists: false } }),
           ...(role === 'operator' && { operatorId, takeover: true, suppressed: false }) },
         { $inc: { messageSeq: 1, revision: 1 }, ...(token && { $addToSet: { submissions: token } }),
@@ -157,20 +157,22 @@ export async function createConversationStore(connection, crypto, tenantFor, { n
       }));
     }
 
-    async function acquireTurn(conversationId, owner, leaseMs = 30000) {
+    async function acquireTurn(conversationId, owner, leaseMs = 30000, stop = false) {
       const current = now();
       const expiresAt = new Date(current.getTime() + leaseMs);
       const doc = await conversations.findOneAndUpdate(
         {
           ...partition,
           conversationId,
+          ...(stop ? {suppressed:false} : {stopping:{$ne:true}}),
           $or: [
+            ...(stop ? [{stopping:{$ne:true},suppressed:false}] : []),
             { leaseOwner: null },
             { leaseExpiresAt: { $lte: current } },
             { leaseOwner: owner },
           ],
         },
-        { $set: { leaseOwner: owner, leaseExpiresAt: expiresAt, updatedAt: current } },
+        { $set: { leaseOwner: owner, leaseExpiresAt: expiresAt, updatedAt: current, ...(stop && {stopping:true}) } },
         { returnDocument: 'after' }
       );
       return Boolean(doc);
@@ -187,7 +189,7 @@ export async function createConversationStore(connection, crypto, tenantFor, { n
     async function markSuppressed(conversationId, suppressed = true, session) {
       const res = await conversations.updateOne(
         { ...partition, conversationId },
-        { $inc: { revision: 1 }, $set: { suppressed, active: !suppressed, updatedAt: now() } }, { session }
+        { $inc: { revision: 1 }, $set: { suppressed, stopping:false, active: !suppressed, updatedAt: now() } }, { session }
       );
       return res.matchedCount === 1;
     }
@@ -206,6 +208,21 @@ export async function createConversationStore(connection, crypto, tenantFor, { n
           status: { $in: ['Pending', 'Retry scheduled'] } }, { $inc: { generation: 1 }, $set: { leaseUntil: null } }, { session });
         return true;
       });
+    }
+
+    // The same transaction owns the guarded state transition, action, job,
+    // and (when keyed) the request's checkpoint. Carrier I/O follows commit.
+    async function approve(id,state,seq,owner,prepare,flush) {
+      const write=async session=>{
+        const link={conversationId:id,source,generation,revision:seq};
+        const execution=await prepare(link,session);
+        const next={...state,execution};
+        await saveState(id,next,seq,owner,session);
+        if (next.suppressed) await markSuppressed(id,true,session);
+        return execution;
+      };
+      state.execution=flush ? await flush(null,write) : await connection.transaction(write);
+      return seq+1;
     }
 
     // Receipts occupy a separate source and sequence zero in the encrypted
@@ -242,14 +259,17 @@ export async function createConversationStore(connection, crypto, tenantFor, { n
       // checkpoint before carrier I/O; never hold a transaction over inference.
       const writes=[];
       let release;
-      async function flush(response) {
-        const changes=response ? {result:crypto.seal({...row,recordType:'receipt'},response)} : {submitted:true};
-        await connection.transaction(async session=>{
+      async function flush(response,checkpoint) {
+        const result=await connection.transaction(async session=>{
+          for (const write of writes) await write(session);
+          const execution=await checkpoint?.(session);
+          const changes=response ? {result:crypto.seal({...row,recordType:'receipt'},response)} : {submitted:execution};
           const fence=await messages.updateOne({...target,owner,until:{$gt:now()}},{$set:changes},{session});
           if (!fence.matchedCount) throw error('EVAL_UNAVAILABLE');
-          for (const write of writes) await write(session);
+          return execution;
         });
         writes.length=0;
+        return result;
       }
       const staged={...api, flush, requestId:_id, initialSeq:row.stateSeq,
         stage(write) { writes.push(write); },
@@ -281,6 +301,7 @@ export async function createConversationStore(connection, crypto, tenantFor, { n
     }
 
     const api = Object.freeze({
+      approve,
       request,
       create,
       findActive,
