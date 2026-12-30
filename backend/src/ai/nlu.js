@@ -2,6 +2,20 @@ import { interpretLocal } from './local.js';
 import { prepareInference } from './privacy.js';
 import { reattemptDateOptions, toIstDateString } from '../policies/reattempt.js';
 
+// Only the scoped preference route consumes an intent-only adapter hint.
+// Leave unknown fields visible to the orchestrator's strict rejection gate.
+function preferenceDecision(decision, allowedIntents) {
+  const {intent, dateToken, slot, confirmation, ...rest} = decision;
+  if (!['CANCEL_ORDER', 'PREPAID'].includes(intent) || allowedIntents.length !== 2 ||
+      !allowedIntents.includes('CLARIFY')) return decision;
+  if ((confirmation != null && typeof confirmation !== 'boolean') ||
+      (slot != null && !['morning', 'afternoon', 'evening'].includes(slot)) ||
+      (dateToken != null && !['today', 'tomorrow', 'day_after_tomorrow'].includes(dateToken))) {
+    return {intent: 'CLARIFY'};
+  }
+  return {intent, ...rest};
+}
+
 export function createNlu({ adapter, usage, now = Date.now } = {}) {
   async function interpret({
     text = '',
@@ -89,7 +103,7 @@ export function createNlu({ adapter, usage, now = Date.now } = {}) {
 
     return {
       route: 'gemini',
-      decision: res.decision,
+      decision: preferenceDecision(res.decision, allowedIntents),
       usage: meta,
     };
   }

@@ -1,5 +1,6 @@
 import {test,expect} from 'vitest';
 import {addressChat,scoreAddress} from './support/addressHarness7.js';
+import {createNlu} from '../src/ai/nlu.js';
 
 const full='Flat 12, Maple Road, near Star School, Pune 411001';
 for(const [name,parts,house='12'] of [
@@ -41,3 +42,48 @@ for(const parts of [
   expect(chat.proposals).toEqual(parts[0]===full?[1]:[]);
   expect(chat.writes).toEqual([]);
 });
+
+for(const [reasonCode,intent,text,payload] of [
+  ['CUSTOMER_REFUSED','CANCEL_ORDER','I would rather send this parcel back',{operation:'rto',reasonCode:'CUSTOMER_REFUSED'}],
+  ['COD_NOT_READY','PREPAID','I would like the online option instead',{operation:'payment-mode',mode:'prepaid'}],
+]){
+  async function start(extra={}){
+    const calls=[];
+    const adapter={infer:request=>{
+      calls.push(request.allowedIntents);
+      return {ok:true,decision:{intent,slot:'morning',dateToken:'tomorrow',confirmation:true,...extra}};
+    }};
+    const chat=await addressChat('en',{
+      contextLoader:{load:()=>({awb:'demo',reasonCode,paymentMode:'COD',preferredLanguage:'en'})},
+      nlu:createNlu({adapter,now:()=>Date.parse('2026-12-29T06:00Z')}),
+    });
+    return {...chat,calls};
+  }
+  test(`${intent} hint only authorizes review`,async()=>{
+    const chat=await start();
+    await chat.send(text);
+    expect(chat.row.state.proposal.payload).toEqual(payload);
+    expect(JSON.stringify(chat.row.state)).not.toMatch(/tomorrow|morning|"confirmation":true/);
+    expect(chat.writes).toEqual([]);
+    await chat.send('yes');
+    await chat.send('yes');
+    expect(chat.writes.map(w=>w.intent)).toEqual([payload]);
+    expect(chat.calls).toEqual([[intent,'CLARIFY']]);
+  });
+  for(const [name,input,extra,calls] of [
+    ['conflict',text,{intent:'CONFIRM'},1],['invalid metadata',text,{confirmation:'yes'},1],
+    ['negated',text.replace('would','would not'),{},0],['invented','interesting idea',{},0],
+    ['sensitive',text+' OTP 123456',{},0],['withdrawn',text,{},1],
+  ])test(`${intent} rejects ${name}`,async()=>{
+    const chat=await start(extra);
+    await chat.send(input);
+    if(name==='withdrawn'){
+      expect(chat.row.state.pendingAction).toEqual(payload);
+      await chat.send('no');
+    }
+    expect(chat.row.state.pendingAction).toBeFalsy();
+    await chat.send('yes');
+    expect(chat.writes).toEqual([]);
+    expect(chat.calls).toHaveLength(calls);
+  });
+}
