@@ -9,7 +9,7 @@ const labels = {
 };
 const boundary='(?=[ .:#=–-]|$)';
 const marker=new RegExp(`^(?:${Object.entries(labels).map(([key,label])=>`(?<${key}>${label})`).join('|')})${boundary}`, 'iu');
-const inline=new RegExp(`(?<!address) +(?=(?:(?:${labels.pin}|${labels.landmark}|address line ?1|line ?1)${boundary}|(?:${labels.city}|${labels.addressLine}) *[:=]))`,'iu');
+const inline=new RegExp(`(?<!address)(?<! ke)(?<! के) +(?=(?:(?:${labels.pin}|${labels.landmark}|address line ?1|line ?1)${boundary}|(?:${labels.city}|${labels.addressLine}) *[:=](?! *(?:${labels.landmark})${boundary})))`,'iu');
 const suffix=/ +(?:(?:ke|के|க்கு) +)?(?:paas|pas|saamne|samne|peeche|पास|सामने|पीछे|அருகில்|அருகே|எதிரே|பின்னால்)$/iu;
 const road=/(?<![\p{L}\p{M}])(?:road|rd|lane|ln|street|st|avenue|ave|marg|main|cross|path|gali|gully|parkway|highway|expressway)(?![\p{L}\p{M}])|रोड|सड़क|मार्ग|गली|மார்க்கம்|சாலை|தெரு|வீதி/iu;
 const locality=/\b(?:nagar|colony|enclave|society|residency|layout|block|sector|phase|extension|bazaar|chowk|puram|gardens?|apartments?|towers|vihar|park|complex|market)\b|नगर|कॉलोनी|बाजार|सेक्टर|ब्लॉक|நகர்|பகுதி/iu;
@@ -49,7 +49,7 @@ function fragments(input,existingCity,offset,locations) {
       const at=clause.indexOf(original,pos);
       if(at<0 || begin<0)locations.invalid=true;
       pos=at+original.length;
-      locations.push(offset+begin+pos);
+      locations.push({start:offset+begin+at,end:offset+begin+pos});
       parts.push(field);
     }
     // Consume the entire choice, including both labels, as one blank role.
@@ -84,7 +84,10 @@ function fragments(input,existingCity,offset,locations) {
       }
       part=tag?.landmark ? stem : 'near '+stem;
     }
-    for(const field of part.split(inline)) {
+    for(const token of part.split(inline)) {
+      // Trim the actual fragment before locating its end, not just the value
+      // later passed to record. A colon between inline roles is a separator.
+      const field=clean(token.replace(/:$/u,''));
       // A city label may follow a landmark value but cannot start its name.
       const lm=marker.exec(field);
       const city=lm?.groups.landmark && new RegExp(`^(.+?) +((?:${labels.city}) +.+)$`,'iu').exec(field.slice(lm[0].length).trim());
@@ -104,17 +107,17 @@ function fragments(input,existingCity,offset,locations) {
 
 const reset=()=>({house:'',addressLine:'',landmark:'',pin:'',city:undefined});
 // An absent key means retain; an empty value explicitly invalidates a field.
-function parseEdit(text, previous={}, existingCity, prompt=null, proof={}) {
+function parseEdit(text, previous={}, existingCity, prompt=null, proof={}, flags={}) {
   if(typeof text!=='string') return null;
   const raw=digits(text.normalize('NFC')).replace(/[^\S\n]+/gu,' ').trim();
   const answer=clean(raw);
-  let end=answer.length;
+  let begin=0,end=answer.length;
   function record(key,value,append=false){
     if(!value)return;
     const token=key==='pin'?raw.slice(0,end).match(/\d{3}[ -]?\d{3}$/u)?.[0]:value;
     const start=end-(token?.length??0);
     const span={start,end,length:raw.length};
-    if(!token || raw.slice(start,end)!==token || (key==='pin' && token.replace(/\D/g,'')!==value) ||
+    if(!token || start<begin || raw.slice(start,end)!==token || (key==='pin' && token.replace(/\D/g,'')!==value) ||
       /[\p{L}\p{M}\d]/u.test(raw[start-1]??'') || /[\p{L}\p{M}\d]/u.test(raw[end]??''))span.invalid=true;
     proof[key]=append?[...(proof[key]??[]),span]:[span];
   }
@@ -179,7 +182,7 @@ function parseEdit(text, previous={}, existingCity, prompt=null, proof={}) {
     const tag=marker.exec(chunk);
     const key=tag && Object.keys(tag.groups).find(k=>tag.groups[k]);
     let value=clean(chunk.slice(tag?.[0].length??0).replace(/^[ .:#=–-]+/u,'').replace(/^(?:is|to|as|hai|है) /iu,''));
-    end=locations[index];
+    ({start:begin,end}=locations[index]);
     if(embeddedRole.test(value) || /\b(?:and|then|uncertain)\b/iu.test(value))return unresolved();
     // A prompted bare line cannot also silently replace a proven landmark.
     if(prompt==='addressLine' && !key && (road.test(value)||locality.test(value)) &&
@@ -205,9 +208,9 @@ function parseEdit(text, previous={}, existingCity, prompt=null, proof={}) {
         return unresolved();
       }
       if(disputed.test(value)||pair[2] && !/\p{L}/u.test(pair[2])) { put('house',''); continue; }
-      if(pair[2])end-=pair[2].length+1;
+      if(pair[2])end=end-value.length+pair[1].length;
       put('house',pair[1]);
-      end=locations[index];
+      end=locations[index].end;
       if(pair[2]) put('addressLine',road.test(pair[2])||locality.test(pair[2]) ? pair[2] : '');
       continue;
     }
@@ -234,14 +237,25 @@ function parseEdit(text, previous={}, existingCity, prompt=null, proof={}) {
       else put('addressLine',solicited && !edit.house && !replacement ? '' : value);
     } else if(prompt==='city' && !existingCity && !previous.city && parts.length===1 && /^[\p{L}][\p{L}\p{M} .’-]{1,79}$/u.test(value)) {
       put('city',value);
-    } else unexplained=true;
+    } else {
+      // An unlabelled name may be an annex or another locality. Preserve
+      // evidence, but require a complete restatement before any review.
+      if(!/^[\p{L}\p{M} -]+$/u.test(value)||disputed.test(value)||conversation.test(value))return unresolved();
+      unexplained=true;
+    }
   }
   if(unexplained && (evidence || Object.keys(edit).length || Object.keys(previous).length)) {
-    return unresolved();
+    if(!Object.values(edit).some(Boolean)||parts.some(p=>chatter.test(p)))return unresolved();
+    flags.residue=true;
   }
   // Bounded PIN/city alternatives were consumed as blank roles in fragments.
   // Any remaining alternative in a mixed turn may cross destinations.
-  if(parts.some(part=>alternative.test(part)) && (evidence||solicited))return unresolved();
+  for(const part of parts.filter(p=>alternative.test(p))){
+    const label=marker.exec(part);
+    const choices=part.slice(label?.[0].length??0).trim().split(alternative);
+    if(!label?.groups.landmark || choices.length!==2 || !choices.every(s=>
+      /^[\p{L}\p{M} -]+$/u.test(s)&&landmarkEnd.test(s)&&!road.test(s)&&!embeddedRole.test(s)))return unresolved();
+  }
   const targeted=/^(?:change|correct|update|set|replace) (?:the |my )?(?:house|flat|plot|door|unit|address line|street)\b/iu.test(raw.replace(/^(?:yes[,: ]+)?(?:please )?/iu,''));
   // Changing both values is a new property unless each slot was named.
   const namedPair=targeted && edit.house && edit.addressLine && !unexplained && !noise &&
@@ -250,12 +264,15 @@ function parseEdit(text, previous={}, existingCity, prompt=null, proof={}) {
   // property, not a replacement. Never carry over a prior property or dispute.
   const firstProperty=prompt==='house' && previous.pin && Object.keys(previous).length===1 &&
     edit.house && edit.addressLine && edit.landmark && !('pin' in edit) && !unexplained;
-  if(Object.keys(previous).length && (replacement || (!firstProperty && 'house' in edit && 'addressLine' in edit &&
+  const propertyEdit='house' in edit && 'addressLine' in edit && (edit.house || edit.addressLine);
+  if(Object.keys(previous).length && (replacement || (!firstProperty && propertyEdit &&
       (!targeted || !namedPair && edit.house!==previous.house && edit.addressLine!==previous.addressLine)))) {
+    flags.newProperty=true;
     for(const key of ['house','addressLine','landmark','pin']) edit[key]??='';
     const restated=edit.house && edit.addressLine && edit.landmark && edit.pin;
     if(!('city' in edit)) edit.city=!restated && (previous.city==='' || previous.city && previous.city.toLowerCase()!==existingCity?.toLowerCase()) ? '' : undefined;
   }
+  if(flags.residue && previous.house && edit.house && edit.house!==previous.house && !edit.addressLine)return unresolved();
   return Object.keys(edit).length?edit:null;
 }
 
@@ -271,10 +288,10 @@ export function binding(value,{source,role,destination,revision,spans}){
 }
 
 export function addressCandidates(text,state,turn){
-  const proof={};
-  const edit=parseEdit(text,state.captured,state.context.city,state.addressPrompt,proof);
+  const proof={},flags={};
+  const edit=parseEdit(text,state.captured,state.context.city,state.addressPrompt,proof,flags);
   if(!edit)return null;
-  const destination=Object.hasOwn(edit,'house') && Object.hasOwn(edit,'addressLine') && Object.hasOwn(edit,'pin') && Object.hasOwn(edit,'landmark') || !state.destination
+  const destination=flags.newProperty || !state.destination
     ? turn : state.destination;
   const sources={};
   // A repeated supplement requests review, not re-attribution of the whole
@@ -295,5 +312,8 @@ export function addressCandidates(text,state,turn){
     const source={source:'customer',role,destination,revision:turn,spans};
     sources[role]={...source,binding:binding(value,source)};
   }
-  return {edit,sources,destination};
+  const restated=edit.house && edit.addressLine && edit.landmark && edit.pin;
+  const withdrawn=Object.hasOwn(edit,'city') && edit.city===undefined && !Object.values(edit).some(Boolean);
+  const residue=!!flags.residue || (!!state.addressResidue && !restated && !withdrawn);
+  return {edit,sources,destination,residue};
 }

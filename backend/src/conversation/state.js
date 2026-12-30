@@ -174,7 +174,11 @@ export function reviseAddress(state, edit, revision, structured, candidates) {
       addressSources[key]=state.addressSources[key];
     }else if(Object.hasOwn(state.captured,key))captured[key]='';
   }
-  return {...state,captured,addressSources,destination,addressPrompt:null,pendingAction:null,proposal:null,confirmed:false};
+  const addressResidue=!structured && (candidates?.residue??state.addressResidue??false);
+  // Unassigned place text may itself be a city. Don't synthesize shipment
+  // evidence while the customer still needs to restate the destination.
+  if(addressResidue && captured.city===undefined)captured.city='';
+  return {...state,captured,addressSources,destination,addressResidue,addressPrompt:null,pendingAction:null,proposal:null,confirmed:false};
 }
 
 export function groundedAddress(state,revision){
@@ -186,7 +190,7 @@ export function groundedAddress(state,revision){
     occupied.push(span);
     return true;
   }
-  return state.addressPrompt===null && addressKeys.every(key=>{
+  return !state.addressResidue && state.addressPrompt===null && addressKeys.every(key=>{
     const evidence=state.addressSources?.[key];
     const value=state.captured[key];
     if(typeof value!=='string'||!value||!evidence||evidence.binding!==binding(value,evidence))return false;
