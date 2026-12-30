@@ -72,8 +72,8 @@ for(const [reason,intent,payload,captured] of [
   it(`ignores invented ${intent}`,async()=>{
     const s=await session(reason,intent);
     await s.turn('interesting idea');
-    expect(s.infer).toHaveBeenCalledTimes(1);
     await s.turn('yes');
+    expect(s.infer).not.toHaveBeenCalled();
   });
   for(const edit of ['yes','Hindi please',...(reason===future?['evening','tomorrow']:[])]){
     it(`rejects legacy ${intent} on ${edit}`,async()=>{
@@ -99,8 +99,27 @@ for(const [reason,intent,text,offer] of [
   it(`rejects conflicting or negated ${intent}`,async()=>{
     const conflict=await session(reason,'CONFIRM');
     await conflict.turn(text);
+    await conflict.turn('yes');
+    expect(conflict.infer).toHaveBeenCalledTimes(1);
     const negative=await session(reason,intent);
     await negative.turn(text.replace('would','would not'));
     await negative.turn('yes');
+    expect(negative.infer).not.toHaveBeenCalled();
   });
+  it(`keeps private ${intent} requests local`,async()=>{
+    const s=await session(reason,intent);
+    await s.turn(`${text} test@example.org`);
+    await s.turn('yes');
+    expect(s.infer).not.toHaveBeenCalled();
+  });
+  for(const invalid of ['RESCHEDULE',reason===cod?'CANCEL_ORDER':'PREPAID','failure']){
+    it(`does not review ${intent} after provider ${invalid}`,async()=>{
+      const s=await session(reason,invalid);
+      if(invalid==='failure')s.infer.mockRejectedValueOnce(new Error('offline'));
+      await s.turn(text);
+      await s.turn('yes');
+      expect(s.infer).toHaveBeenCalledTimes(1);
+      expect(s.infer.mock.calls[0][0].allowedIntents).toEqual([intent,'CLARIFY']);
+    });
+  }
 }

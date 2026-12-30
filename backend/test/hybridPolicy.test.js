@@ -42,7 +42,7 @@ describe('hybrid policy handoff', () => {
     expect(infer.mock.calls[0][0]).toMatchObject({
       currentDate: '2027-01-04',
       timezone: 'Asia/Kolkata',
-      allowedIntents: ['CANCEL_ORDER', 'CONFIRM', 'REJECT_OR_CORRECT', 'SWITCH_LANGUAGE', 'CLARIFY'],
+      allowedIntents: ['CANCEL_ORDER', 'CLARIFY'],
     });
     expect(row.state.pendingAction).toEqual({ operation: 'rto', reasonCode: 'CUSTOMER_REFUSED' });
     expect(posts).toEqual([]);
@@ -57,7 +57,7 @@ describe('hybrid policy handoff', () => {
     const { row, posts, infer } = await session('COD_NOT_READY', { intent: 'PREPAID' },
       ['I would like the online option instead']);
     expect(infer).toHaveBeenCalledTimes(1);
-    expect(infer.mock.calls[0][0].allowedIntents).toContain('PREPAID');
+    expect(infer.mock.calls[0][0]).toMatchObject({currentDate:'2027-01-04',timezone:'Asia/Kolkata',allowedIntents:['PREPAID','CLARIFY']});
     expect(row.state.pendingAction).toEqual({ operation: 'payment-mode', mode: 'prepaid' });
     expect(row.state.step).toBe('CONFIRMATION');
     expect(posts).toEqual([]);
