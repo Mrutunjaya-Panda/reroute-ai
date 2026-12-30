@@ -34,7 +34,8 @@ const actor = /^(?:(?:ask|tell|instruct) (?:your |the )?(?:team|agents?|drivers?
 const contactVerb = /^(?:call(?:ing)?|phon(?:e|ing)|messag(?:e|ing)|text(?:ing)?|contact(?:ing)?|email(?:ing)?|ping(?:ing)?|whatsapp(?:ing)?|reach(?:ing)? out to|get(?:ting)? in touch with|ring(?:ing)?)(?: me| us| this number| my number)?$/u;
 
 function englishRequest(request) {
-  let body = request.replace(actor,'').replace(courtesy,'');
+  let body = request.replace(actor,'').replace(courtesy,'')
+    .replace(/^(do not|don'?t) ever /u,'$1 ');
   // Only first-person negative preferences. Keep any timing qualifier or
   // third-party recipient for the anchored contact checks below.
   body=body.replace(/^i(?: would|'d)? (?:prefer not to|rather not) /u,'i do not want to ');
@@ -68,7 +69,10 @@ const taRemoval = new RegExp(`^(?:${taList} ${taSelf}|${taSelf} ${taList}) (?:�
 function nativeRequest(request) {
   if (hiRemoval.test(request) || taRemoval.test(request)) return true;
   const compact = text=>text.replace(/ +/gu,' ').trim();
-  const body = compact(request.replace(particles,' ')).replace(/^aur |^और /u,'');
+  // Only a first-person mobile recipient can be elided. The remainder
+  // still needs both a contact object and a withdrawal predicate.
+  const addressed=request.replace(/^(?:mere mobile (?:par|pe)|मेरे मोबाइल पर|என் மொபைலுக்கு) /u,'');
+  const body = compact(addressed.replace(particles,' ')).replace(/^aur |^और /u,'');
   if (/^அழைக்க(?:ாதீ(?:ர்கள்|ங்க)| வேண்டாம்| வேணாம்)$/u.test(body)) return true;
   const out=/^(.+) (?:se|से) opt[ -]?out (?:karna hai|करना है)$/u.exec(body);
   if (out) return channelList(out[1]);
