@@ -1,5 +1,7 @@
 # AI Usage Log — ReRoute AI
 
+Batch 4 — AI-assisted local grounding, restricted hybrid routing, encrypted retry receipts, transaction and restart tests with disposable MongoDB and synthetic carrier. [Independent assessment](../.gsd/phases/7/resolution/VERIFICATION.md) found poorer address field recovery, one incorrect simulated write on earlier data and four routing assertion failures. No live model or carrier measurements.
+
 Batch 3 — AI-assisted synthetic conversation scoring, field provenance, correction and consent checks. [Focused review](../.gsd/phases/7/context/VERIFICATION.md) passed after repairs; simulated address errors remain a release blocker. No pilot replay or live writes.
 
 Batch 2 — AI-assisted COD policy reconciliation, local multilingual address extraction, masked confirmation and synthetic carrier read-back checks. [Independent results](../.gsd/phases/7/address/VERIFICATION.md) include four incorrect simulated address writes. Release remains blocked.

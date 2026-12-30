@@ -1,0 +1,24 @@
+# Phase 7 Batch 4 — resolution safety
+
+Static review at supplied `32b1563`. Paths below relative to `backend/src/` unless qualified. **Keep release blocked.** Batch 3 passed 24 focused checks, not live recovery or the outstanding withdrawal/address gates (`.gsd/phases/7/context/VERIFICATION.md:14–20`).
+
+## P0 — establish what was authorized before verifying delivery
+
+Four of six simulated writes were wrong **already at proposal**. All 18 proposal turns passed completeness, serviceability and masking (`.gsd/phases/7/address/VERIFICATION.md:63–75`). The extractor splits and joins fragments, sometimes silently skips text, and infers replacement scope; the reducer carries previous fields and checks source category and revision, not whether spans denote the same destination (`policies/addressExtract.js:88–115,135–158`; `conversation/state.js:160–178`). Initials and two PIN digits cannot distinguish all drafts (`conversation/orchestrator.js:421–426`).
+
+Require one coherent destination before proposing. Keep local field candidates with turn, span, role and destination revision. Explicit targeted edits may inherit unaffected slots; replacement, alternatives or unassigned address-like fragments must invalidate disputed fields and old approval. Ask one localized disambiguation question; never reveal raw values. Permit shipment city only when absent, not disputed. Revalidate PIN and bind approval to the exact canonical projection. Test zero unsafe writes **and** positive exact payload recovery; report proposal mismatch, joint, wrong and missing separately. Empty expected values are absence assertions, not wildcards (`backend/test/support/addressHarness7.js:35–51`).
+
+## P0 — close restart and replay gaps
+
+1. Eval forwards idempotency keys but runtime drops both; message deduplication alone is insufficient because the turn ignores a false append (`routes/eval.js:55–59,79–83`; `runtime.js:183–201`; `db/conversations.js:110–127`; `conversation/orchestrator.js:163–165`). Persist tenant/endpoint/resource-scoped request receipts with input fingerprint, in-progress ownership and encrypted response; reject changed input under the same key. Replay completed results without reinterpreting against newer proposals.
+2. Confirmed state or suppression is saved **before** dispatch; subsequent ordinary turns are blocked. A crash here can leave no action to recover (`conversation/orchestrator.js:165,189–208,336–353`). Atomically commit the guarded state change and durable dispatch obligation, including STOP. Reuse unique confirmation, transactional job creation and persisted carrier key (`db/actions.js:36–37,60–90,142–145`; `tms/adapter.js:70–72`). Test interruption before enqueue, after Submitted and before reply across restarts. Require one effect, suppression precedence and no automatic repost of unknown submissions.
+
+## P0 — converge on carrier evidence, not caller timing
+
+Dispatch can persist Verified yet return `ok:false` after budget expiry. Runtime maps that to uncertain; eval throws on unresolved dispatch. Recovery completes terminal jobs without projecting the result back to chat (`actions/dispatch.js:114–122`; `runtime.js:132–135,161–165,200–202`; `actions/recover.js:13–21`; `conversation/orchestrator.js:355–370`). Persist an exact conversation/confirmation/action link and reconcile on recovery and reload, fenced against newer revisions, takeover and suppression. Separate response timeout from durable outcome. Preserve fresh eligibility checks and strict GET timeline/payload verification; POST acknowledgement alone is not success (`actions/dispatch.js:62–111`; `actions/evidence.js:26–40`). Test late match, mismatch, unavailable GET and competing timeline changes; no success without evidence, no unsolicited reply after STOP.
+
+## P1 — keep grounding local and explicit
+
+Local handling short-circuits inference; official and sensitive inputs are gated, and address bypasses NLU. The orchestrator treats only the literal Gemini route as advisory; other routes consume decisions directly (`ai/nlu.js:16–35,74–87`; `ai/privacy.js:45–54`; `conversation/orchestrator.js:234–252`). This is a contract risk, not evidence of a current provider bypass. Separate local evidence from model hints by construction. Unknown routes should clarify; provider preference may corroborate intent only, never supply slots, withdrawal or consent. Preserve deterministic STOP priority and test disabled, adversarial and conflicting predictions against the same authority rules (`conversation/orchestrator.js:188–199`; `.gsd/phases/7/context/VERIFICATION.md:16–18`).
+
+**Limits:** No live carrier, database, crash injection or benchmark run. Failure frequency and production convergence remain unknown. Frozen independent synthetic appendix validated for JSON structure and counts only; verifier-only aggregate scoring next, not implementation input.
