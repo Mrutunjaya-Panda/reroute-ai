@@ -104,6 +104,9 @@ it.each([
   ['db/identity.js', 'credentials.find({})'], ['db/ndr.js', 'events.aggregate([])'],
   ['a.js', 'db.collection(name)'], ['a.js', 'POST /v1/tenants'], ['a.js', 'createTmsAdapter(db)'],
   ['db/jobs.js', 'rows.updateMany({}, {})'],
+  ['db/conversations.js', 'messages.findOneAndUpdate({_id,owner}, update)'],
+  ['db/conversations.js', 'messages.findOne({_id})'],
+  ['db/conversations.js', 'messages.updateOne({...target,owner}, update)'],
   ['runtime.js', `${runtimeShell} connection.db.collection('unreviewed').findOne({ awb }); }`],
   ['runtime.js', `${runtimeShell} client.model(name); }`],
 ])('detects forbidden sample in %s: %s', (file, source) => expect(violations(file, source)).not.toHaveLength(0));

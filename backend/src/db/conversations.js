@@ -232,21 +232,20 @@ export async function createConversationStore(connection, crypto, tenantFor, { n
       if (!key) return run(api);
       const _id = crypto.lookupDigest('receipt', JSON.stringify([tenantId,source,generation,endpoint,resource,key]));
       const fingerprint = crypto.lookupDigest('input',JSON.stringify([_id,input]));
-      const target = { _id, tenantId, source:'receipt' };
       const owner = randomUUID();
       const error = code => Object.assign(Error('Request unavailable'),{code});
       let row;
       while (!signal?.aborted && clock()<deadline) {
         try {
-          row = await messages.findOneAndUpdate({...target, result:{$exists:false}, until:{$lte:now()}},
+          row = await messages.findOneAndUpdate({tenantId,_id,source:'receipt', result:{$exists:false}, until:{$lte:now()}},
             {$setOnInsert:{conversationId:randomUUID(),seq:0,fingerprint,stateSeq:stateSeq??null},
               $set:{owner,until:new Date(clock()+30000)}}, {upsert:true,returnDocument:'after'});
         } catch (e) {
           if (e.code!==11000) throw e;
-          row=await messages.findOne(target);
+          row=await messages.findOne({tenantId,_id,source:'receipt'});
         }
         if (row?.fingerprint!==fingerprint) {
-          await messages.updateOne({...target,owner},{$set:{until:now()}});
+          await messages.updateOne({tenantId,_id,source:'receipt',owner},{$set:{until:now()}});
           throw error('INVALID_REQUEST');
         }
         if (row.result) return crypto.open({...row,recordType:'receipt'},row.result);
@@ -267,7 +266,7 @@ export async function createConversationStore(connection, crypto, tenantFor, { n
           // so a retry can consult its evidence without interpreting text again.
           const changes=execution ? {submitted:execution} : response.unresolved ? {unresolved:true}
             : {result:crypto.seal({...row,recordType:'receipt'},response)};
-          const fence=await messages.updateOne({...target,owner,until:{$gt:now()}},{$set:changes},{session});
+          const fence=await messages.updateOne({tenantId,_id,source:'receipt',owner,until:{$gt:now()}},{$set:changes},{session});
           if (!fence.matchedCount) throw error('EVAL_UNAVAILABLE');
           return execution;
         });
@@ -298,7 +297,7 @@ export async function createConversationStore(connection, crypto, tenantFor, { n
         return response;
       } finally {
         await release?.();
-        await messages.updateOne({...target,owner,result:{$exists:false}},{$set:{until:now()}});
+        await messages.updateOne({tenantId,_id,source:'receipt',owner,result:{$exists:false}},{$set:{until:now()}});
       }
     }
 
