@@ -38,7 +38,8 @@ const embeddedRole=new RegExp(`(?:^| )(?:(?:${labels.house}|${labels.city}|${lab
 function fragments(input,existingCity,offset,locations) {
   const parts=[];
   let cursor=0;
-  const clauses=input.split(/[,;\n।|]+/u).flatMap(s=>s.split(pinBoundary)).map(clean).filter(Boolean);
+  const clauses=input.split(/[,;\n।|]+/u).flatMap(s=>
+    pinChoice.exec(clean(s))?.index===0 ? [s] : s.split(pinBoundary)).map(clean).filter(Boolean);
   for(let [index,part] of clauses.entries()) {
     const begin=input.indexOf(part,cursor);
     const clause=part;
@@ -51,6 +52,9 @@ function fragments(input,existingCity,offset,locations) {
       locations.push(offset+begin+pos);
       parts.push(field);
     }
+    // Consume the entire choice, including both labels, as one blank role.
+    // Other clauses keep their original offsets and still need their own proof.
+    if(pinChoice.exec(part)?.index===0){emit('PIN',part);continue;}
     if(cityChoice.test(part)){emit('city',part);continue;}
     // Split a trailing bare PIN only behind address evidence, never arbitrary prose.
     const tail=/ +(?:- *)?(\d{3}[ -]?\d{3})$/.exec(part);
@@ -163,6 +167,9 @@ function parseEdit(text, previous={}, existingCity, prompt=null, proof={}) {
   const locations=[];
   const parts=fragments(input,existingCity,raw.length-input.length,locations);
   const noise=unrelated.test(input);
+  // An isolated verification code is not a replacement destination. Never
+  // use its digits as postal evidence or let it preserve a pending review.
+  if(!replacement && /^(?:otp|ओटीपी|ஓடிபி)[ :=-]+\d{4,8}$/iu.test(answer))return {pin:''};
   if(locations.invalid || noise)return unresolved();
   const evidence=parts.some(p=>road.test(p)||locality.test(p)||marker.test(p));
   const property=parts.some(p=>road.test(p)||locality.test(p)||marker.exec(p)?.groups.addressLine);
@@ -232,12 +239,9 @@ function parseEdit(text, previous={}, existingCity, prompt=null, proof={}) {
   if(unexplained && (evidence || Object.keys(edit).length || Object.keys(previous).length)) {
     return unresolved();
   }
-  if(parts.some(part=>alternative.test(part)) && (evidence||solicited)) {
-    // A single disputed slot can be answered again. Multiple destinations
-    // cannot donate even apparently complete fields to a later correction.
-    const roles=Object.keys(edit);
-    return roles.length===1 ? {[roles[0]]:''} : unresolved();
-  }
+  // Bounded PIN/city alternatives were consumed as blank roles in fragments.
+  // Any remaining alternative in a mixed turn may cross destinations.
+  if(parts.some(part=>alternative.test(part)) && (evidence||solicited))return unresolved();
   const targeted=/^(?:change|correct|update|set|replace) (?:the |my )?(?:house|flat|plot|door|unit|address line|street)\b/iu.test(raw.replace(/^(?:yes[,: ]+)?(?:please )?/iu,''));
   // Changing both values is a new property unless each slot was named.
   const namedPair=targeted && edit.house && edit.addressLine && !unexplained && !noise &&
