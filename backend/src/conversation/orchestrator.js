@@ -181,6 +181,7 @@ export function createOrchestrator({
         state = {...state,captured:{},scheduleEvidence:null};
       }
       const brand = resolveBrandConfig(state.context?.brand);
+      if (!brand.allowedLanguages.includes(state.language)) state = {...state,language:brand.defaultFallbackLanguage};
       const permits = action => brand.allowedActions.includes(action);
       let stateSeq = loaded.stateSeq;
       async function commitApproval(confirmationId,intent) {
@@ -275,10 +276,18 @@ export function createOrchestrator({
       const request = languageRequest(text);
       const local=interpretLocal({text,reason:state.reason});
       let decision=local.decision??{intent:'CLARIFY'};
-      if(!local.handled && !privateAddress && !request.conflict && !addressDraft &&
+      // Accept short codes as corrections to a language choice, not greetings.
+      if (state.languageChoiceFollowup && /^(?:en|hi|ta)$/i.test(text.trim())) {
+        decision = {intent:'SWITCH_LANGUAGE',language:text.trim().toLowerCase()};
+      } else if(!local.handled && !privateAddress && !request.conflict && !addressDraft &&
          (state.reason==='CUSTOMER_REFUSED' && permits('RTO') || state.reason==='COD_NOT_READY' &&
           prepaidOffer(state.context,permits('PREPAID')))){
         decision=await preferenceHint(nlu,state,text,signal,end-now());
+      }
+      if (state.languageChoiceFollowup) state = {...state,languageChoiceFollowup:false};
+      // A standalone negative rejects the proposal, not a specific date or slot.
+      if (replacing?.operation === 'reattempt' && decision.withdrawn && /^வேண்டாம்[.!]*$/u.test(request.remaining.trim())) {
+        decision = {intent:'REJECT_OR_CORRECT'};
       }
       // A method name can renew a validated live offer, never confirm it.
       if (replacing?.operation === 'payment-mode' && /^(?:upi|gpay)[.!]*$/iu.test(text.trim())) {
@@ -342,7 +351,7 @@ export function createOrchestrator({
         } else if (replacing?.operation==='rto' && state.captured.firm===true) {
           decision={intent:'CANCEL_ORDER'};
         } else {
-          await repo.saveState(conversationId, state, stateSeq);
+          await repo.saveState(conversationId, {...state,languageChoiceFollowup:true}, stateSeq);
           const msg = safeReply(`greeting_${state.reason}`, nextLang);
           await repo.appendMessage(conversationId, { role: 'assistant', text: msg, at: now() });
           return { conversationId, messages: [msg] };

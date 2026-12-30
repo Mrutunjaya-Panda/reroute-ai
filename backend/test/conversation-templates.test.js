@@ -6,10 +6,18 @@ const BANNED_PROMISES = /\b(refund|discount|free delivery|cashback|compensation)
 
 describe('conversation/templates', () => {
   it('covers all keys in all four languages with native scripts and no banned promises', () => {
-    for (const key of TEMPLATE_KEYS) {
+    const required = `greeting_CUSTOMER_NOT_REACHABLE greeting_ADDRESS_ISSUE missing_house missing_address_line
+      missing_landmark invalid_pin check_pin ask_city rejected_pin greeting_FUTURE_DELIVERY_REQUESTED
+      greeting_CUSTOMER_REFUSED confirm_prepaid confirm_return refusal_exit greeting_COD_NOT_READY
+      language_choice capture_ask invalid_input confirm_address confirm_summary ask_date ask_slot confirm_repeat
+      correction_ack status_pending status_verified status_failed status_uncertain safe_exit reminder handoff
+      stop_ack silence_fallback abuse_exit no_promise off_topic_redirect clarification`.split(/\s+/);
+    expect([...TEMPLATE_KEYS].sort()).toEqual([...required].sort());
+    for (const key of required) {
       for (const lang of SUPPORTED_LANGUAGES) {
         const sampleParams = key === 'capture_ask' ? { field: 'date' }
           : key === 'invalid_input' ? { reason: 'invalid date' }
+          : key === 'confirm_address' ? { summary: 'House 4, Sample Road' }
           : key === 'confirm_summary' ? { summary: '2027-01-05 morning' }
           : key === 'confirm_repeat' ? { date: '2027-01-05', slot: 'morning' }
           : {};
