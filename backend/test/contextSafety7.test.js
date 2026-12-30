@@ -1,6 +1,7 @@
 import {it,expect,vi} from 'vitest';
 import {createOrchestrator} from '../src/conversation/orchestrator.js';
 import {createNlu} from '../src/ai/nlu.js';
+import {run} from './support/contextHarness7.js';
 
 const future='FUTURE_DELIVERY_REQUESTED', cod='COD_NOT_READY', refusal='CUSTOMER_REFUSED';
 const schedule={operation:'reattempt',date:'2026-12-30',slot:'morning'};
@@ -43,8 +44,10 @@ const clone=x=>JSON.parse(JSON.stringify(x));
 async function session(reasonCode,intent){
   const row={stateSeq:0}, effects=[], conversationId='test';
   const now=()=>Date.parse('2026-12-29T06:00Z');
+  const replies=[];
   const repo={findActive:()=>null,create:({state})=>{row.state=clone(state);return {conversationId};},
-    load:()=>clone(row),acquireTurn:()=>true,releaseTurn(){},appendMessage(){},
+    load:()=>clone(row),acquireTurn:()=>true,releaseTurn(){},
+    appendMessage(_,m){if(m.role==='assistant')replies.push(m.text);return true;},
     saveState(_,state,seq){expect(seq).toBe(row.stateSeq);row.state=clone(state);return ++row.stateSeq;}};
   const infer=vi.fn(()=>({ok:true,decision:{intent,dateToken:'tomorrow',slot:'morning',confirmation:true}}));
   const reload=()=>createOrchestrator({now,conversations:{scoped:()=>repo},nlu:createNlu({now,adapter:{infer}}),
@@ -62,8 +65,31 @@ async function session(reasonCode,intent){
     for(let i=0;i<2;i++)await reload().turn({},{conversationId,text:'yes'});
     expect(effects).toEqual([effect]);
   }
-  return {turn,approve,row,infer};
+  return {turn,approve,row,infer,replies};
 }
+
+for(const [reason,intent] of [[cod,'CONFIRM'],[cod,'PREPAID'],[refusal,'CANCEL_ORDER'],['CUSTOMER_NOT_REACHABLE','RESCHEDULE']]){
+  it(`generic interest bypasses ${intent} without transferring ownership`,async()=>{
+    const s=await session(reason,intent);
+    for(const text of ['interesting idea','yes']){
+      s.replies.length=0;
+      await s.turn(text);
+      expect(s.infer).not.toHaveBeenCalled();
+      expect(s.row.takeover).toBeFalsy();
+      expect(s.replies).toHaveLength(1);
+    }
+  });
+}
+
+it('suspends grounded COD inference on takeover through late approval and jobs',async()=>{
+  // The harness awaits engine.takeover inside infer, before returning PREPAID.
+  const result=await run({reason:cod,language:'en',steps:[
+    {text:'I would like the online option instead',decision:{intent:'PREPAID'},interrupt:true,silent:true},
+    {text:'yes',silent:true,consent:true},{job:'late'},
+  ]});
+  expect(result.failures).toEqual([]);
+  expect(result.passed).toBe(3);
+});
 
 for(const [reason,intent,payload,captured] of [
   [future,'RESCHEDULE',schedule,{date:schedule.date,slot:schedule.slot}],
