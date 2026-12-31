@@ -273,6 +273,19 @@ export function createOrchestrator({
 
       // 3. NLU interpretation
       const privateAddress = state.reason === 'ADDRESS_ISSUE';
+      const stages=observeTurn && privateAddress ? (event.addressStages={}) : null;
+      async function checkAddressPin(pin){
+        if(!lookupPin)return null;
+        if(stages)stages.attempt=true;
+        let result;
+        try { result=await lookupPin(pin,{deadlineMs:end,signal}); } catch { result=null; }
+        if(stages){
+          stages.failed=!result || result.pincode!==pin || !(result.valid===false ||
+            result.valid===true && typeof result.serviceable==='boolean');
+          stages.rejected=!stages.failed && (result.valid===false || result.serviceable===false);
+        }
+        return result;
+      }
       const request = languageRequest(text);
       const local=interpretLocal({text,reason:state.reason});
       let decision=local.decision??{intent:'CLARIFY'};
@@ -300,7 +313,8 @@ export function createOrchestrator({
         // The address greeting asks for a six-digit PIN alongside the other
         // fields. Only an isolated answer can use that initial context.
         const openingPin=state.step===STATES.GREETING && /^[\d०-९௦-௯]{6}$/u.test(text.trim());
-        candidates=addressCandidates(addressText,openingPin?{...state,addressPrompt:'pin'}:state,stateSeq+1);
+        candidates=addressCandidates(addressText,openingPin?{...state,addressPrompt:'pin'}:state,stateSeq+1,
+          stages ? (stages.extracted={}) : undefined);
         addressDraft=candidates?.edit;
         // A bare number can answer a PIN prompt, but is not a grounded edit
         // to an already complete proposal.
@@ -381,14 +395,14 @@ export function createOrchestrator({
         }
         if(privateAddress){
           const pin=state.pendingAction.pincode;
-          let fresh;
-          try { fresh=await lookupPin?.(pin,{deadlineMs:end,signal}); } catch { fresh=null; }
+          const fresh=await checkAddressPin(pin);
           if(fresh?.pincode!==pin || fresh.valid!==true || fresh.serviceable!==true){
             state=applyCorrection(state,{pin:''});
             state.addressPrompt='pin';
             delete state.addressSources.pin;
             await repo.saveState(conversationId,state,stateSeq);
             const msg=safeReply('check_pin',state.language);
+            if(stages)stages.clarified=true;
             await repo.appendMessage(conversationId,{role:'assistant',text:msg,at:now()});
             return {conversationId,messages:[msg]};
           }
@@ -396,6 +410,7 @@ export function createOrchestrator({
         const confirmationId = `confirm:${conversationId}:${state.pendingAction?.operation ?? 'action'}:${stateSeq}`;
         if (state.pendingAction.operation==='payment-mode') event.intent='PREPAID';
         event.approved = stateSeq;
+        if(stages)stages.confirmed=true;
         state = transitionState(state, STATES.DISPATCH, { trusted: true, patch: { confirmed: true } });
         stateSeq = await commitApproval(confirmationId,state.pendingAction);
 
@@ -442,9 +457,18 @@ export function createOrchestrator({
         event.intent = 'UPDATE_ADDRESS';
         state=reviseAddress(state,addressDraft,stateSeq+1,structuredAddress,candidates);
         const {captured}=state;
+        if(stages){
+          stages.residue=!!state.addressResidue;
+          if(candidates){
+            stages.retained={};
+            for(const role of Object.keys(stages.extracted))
+              stages.retained[role]=state.addressSources[role]?.revision===stateSeq+1;
+          }
+        }
         const draftRes = validateAddressDraft({ ...captured, existingCity: state.context?.city });
         event.draft = captured;
         async function askAddress(reason) {
+          if(stages)stages.clarified=true;
           const addressPrompt=reason==='greeting_ADDRESS_ISSUE'?null:({missing_house:'house',missing_landmark:'landmark',missing_address_line:'addressLine'})[reason]
             ?? (reason.startsWith('city_')?'city':'pin');
           state = transitionState(state,STATES.CAPTURE,{trusted:true,patch:{captured,addressPrompt}});
@@ -462,8 +486,7 @@ export function createOrchestrator({
           return await askAddress(draftRes.reason);
         }
         if (!structuredAddress && lookupPin) {
-          try { serviceabilityEvidence = await lookupPin(pin,{deadlineMs:end,signal}); }
-          catch { serviceabilityEvidence = null; }
+          serviceabilityEvidence = await checkAddressPin(pin);
         }
         event.pin = !serviceabilityEvidence ? 'unavailable' :
           serviceabilityEvidence.pincode !== pin || serviceabilityEvidence.valid !== true ? 'unknown' :

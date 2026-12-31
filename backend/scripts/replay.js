@@ -38,6 +38,7 @@ function aggregateShape(example) {
 const diagnosticsSchema=aggregateShape({...computeScores({diagnostics:true}).diagnostics,
   counts:{conversations:0,zeroTurns:0,turns:0,modelUsage:0,addressWrites:0,otherWrites:0,pinRejections:0,pinLookups:0,optOutWrites:0}});
 
+import {addressStageSummary} from '../eval/addressStages.js';
 // Single-cohort files have no public aliases. Reuse all nested validators from the served report.
 const single=key=>z.strictObject({...schema.shape,cohort:key==='officialDeterministic'?
   z.literal('OFFLINE_ENGINE_REPLAY'):z.literal('PUBLIC_SYNTHETIC_V1'),
@@ -75,6 +76,7 @@ async function execute(args,tokens,summary) {
     const result=await runOfficialDeterministic({conversationsPath:args.conversations,goldPath:args.gold,inspect:true});
     const {conversations,zeroTurns,turns,modelUsage,pinRejections}=result.checks;
     Object.assign(summary,{conversations,zeroTurns,turns,modelUsage,pinRejections});
+    summary.addressStages=addressStageSummary(result.checks.addressStages);
     // Local diagnostics are not part of the served report or merge contract.
     return single('officialDeterministic').parse(result.json);
   }

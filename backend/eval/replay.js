@@ -18,6 +18,7 @@ import {resolve} from 'node:path';
 import {realpathSync} from 'node:fs';
 import { computeScores } from './scorer.js';
 import { buildReport } from './report.js';
+import {newAddressStages,countAddressTurn} from './addressStages.js';
 
 const generatedAt = '2027-01-04T04:30:00.000Z';
 
@@ -67,7 +68,7 @@ export function officialPrediction(events,{initialized=false}={}) {
   return {outcome,fields,observedIntent,intent:intentLabels[observedIntent] ?? 'unknown'};
 }
 
-async function officialRow(connection, {reasonCode,language,turns}, n, tmsConfig) {
+async function officialRow(connection, {reasonCode,language,turns}, n, tmsConfig, stages) {
   const awb = `SYNTH-OFF-AWB-${n}`, tmsApiKey = `SYNTH-OFF-KEY-${n}`;
   const tms = seed({awb,ndrId:`SYNTH-OFF-NDR-${n}`,city:'Synthetic City',reasonCode,language});
   const events=[], writes=[];
@@ -100,7 +101,9 @@ async function officialRow(connection, {reasonCode,language,turns}, n, tmsConfig
       if (event.effect==='opt-out' && state.suppressed) optOutWrites++;
       else if (event.effect==='opt-out') event.violations++;
       for (const post of posts) if (post.operation!=='opt-out' && ++mutations>1) event.violations++;
+      if(stages)countAddressTurn(stages,event,posts);
       delete event.before;
+      delete event.addressStages;
     }
     const prediction=officialPrediction(events,{initialized:true});
     const {outcome}=prediction;
@@ -130,8 +133,9 @@ export async function runOfficialDeterministic({conversationsPath,goldPath,inspe
     const {tms} = loadConfig({MONGODB_URI:'mongodb://localhost/test',TMS_ENABLED:'true',TMS_DEMO_ENABLED:'false',
       TMS_ENCRYPTION_KEY:randomBytes(32).toString('base64'),TMS_FINGERPRINT_KEY:randomBytes(32).toString('base64')});
     const runtimeSummaries = [], checks = {conversations:rows.length,zeroTurns:0,turns:0,modelUsage:0,addressWrites:0,otherWrites:0,pinRejections:0,pinLookups:0,optOutWrites:0};
+    const stages=inspect ? newAddressStages() : null;
     for (const [i,input] of inputs.entries()) {
-      const {summary,...counts} = await withMongo(c=>officialRow(c,input,i+1,tms));
+      const {summary,...counts} = await withMongo(c=>officialRow(c,input,i+1,tms,stages));
       runtimeSummaries.push(summary);
       checks.turns+=summary.turns;
       if (!summary.turns) checks.zeroTurns++;
@@ -144,7 +148,7 @@ export async function runOfficialDeterministic({conversationsPath,goldPath,inspe
     const report = buildReport({officialDeterministic:scores,metadata:{
       cohort:'OFFLINE_ENGINE_REPLAY',provenance:'OFFLINE_ENGINE_REPLAY',limitations:['NO_MODEL','LOCAL_TMS','OFFICIAL_DETERMINISTIC_ONLY']}});
     const aggregate={...report,json:{...report.json,diagnostics:{...diagnostics,counts:checks}}};
-    return inspect ? {...aggregate,checks} : aggregate;
+    return inspect ? {...aggregate,checks:{...checks,addressStages:stages}} : aggregate;
   } catch { throw Error('Official replay failed'); }
 }
 const operations = { reattempt: 'reattempt', address: 'address', 'payment-mode': 'prepaid', rto: 'rto', 'opt-out': 'opt_out' };
