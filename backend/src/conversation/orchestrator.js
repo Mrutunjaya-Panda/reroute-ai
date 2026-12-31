@@ -154,8 +154,7 @@ export function createOrchestrator({
     const received = now();
     const end = received + deadlineMs;
     const stop = isStopCommand(afterAffirmative(text));
-    const consent = explicitConsent(text) && !addressDraft;
-    const event = {consent};
+    const event = {consent:false};
     const repo = { ...base,
       saveState: (id, state, seq) => base.saveState(id, state, seq, owner),
       appendMessage: async (id, msg, opts) => {
@@ -184,6 +183,11 @@ export function createOrchestrator({
       if (!brand.allowedLanguages.includes(state.language)) state = {...state,language:brand.defaultFallbackLanguage};
       const permits = action => brand.allowedActions.includes(action);
       let stateSeq = loaded.stateSeq;
+      const pendingRto = state.step === STATES.CONFIRMATION && state.pendingAction?.operation === 'rto' &&
+        !loaded.suppressed && !state.suppressed && !loaded.takeover && !state.takeover && !state.confirmed &&
+        validProposal(state,stateSeq,version,now,permits);
+      const consent = !addressDraft && explicitConsent(text,pendingRto);
+      event.consent = consent;
       async function commitApproval(confirmationId,intent) {
         if (prepare) return repo.approve(conversationId,state,stateSeq,owner,(link,session)=>
           prepare({awb:state.context.awb,confirmationId,version,intent,link,session}),repo.flush);
@@ -287,7 +291,7 @@ export function createOrchestrator({
         return result;
       }
       const request = languageRequest(text);
-      const local=interpretLocal({text,reason:state.reason});
+      const local=interpretLocal({text,reason:state.reason,pendingRto});
       let decision=local.decision??{intent:'CLARIFY'};
       // Accept short codes as corrections to a language choice, not greetings.
       if (state.languageChoiceFollowup && /^(?:en|hi|ta)$/i.test(text.trim())) {

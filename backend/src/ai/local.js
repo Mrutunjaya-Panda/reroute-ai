@@ -29,9 +29,17 @@ const courtesy = ['please', 'thanks', 'thank you', 'ji', 'shukriya', 'जी', '
 const agreementPieces = [...agreementStrong, ...courtesy].sort((a, b) => b.length - a.length);
 const agreementRe = new RegExp(`^(?:${agreementPieces.join('|')})(?=$|[\\s,])`, 'u');
 
-function isExplicitConsent(value) {
+// An assent marker plus a complete return instruction, never a substring.
+const returnAssent = new RegExp('^(?:' + [
+  String.raw`(?:yes|ok(?:ay)?|i confirm|confirmed|haan(?: ji)?|ji haan)[, ]+(?:please )?(?:return (?:it|(?:the |this |my )?(?:parcel|order|package))(?: to sender)?|send (?:it|the parcel) back|(?:confirm |proceed with )?(?:the )?(?:return|rto)|return (?:kar do|karo|kar dijiye)|[wv]apas bhej (?:do|dijiye))`,
+  String.raw`(?:जी )?हा[ँं][, ]+(?:इसे |पार्सल )?वापस (?:भेज|कर) (?:दें|दो|दीजिए)`,
+  String.raw`(?:ஆம்|ஆமாம்|சரி)[, ]+(?:இதை )?திருப்பி அனுப்ப(?:ுங்கள்|வும்)`,
+].join('|') + ')$', 'iu');
+
+function isExplicitConsent(value, pendingRto = false) {
   if (typeof value !== 'string') return false;
   let rest = matchingText(value).replace(/[.!।]+$/u, '').trim();
+  if (pendingRto === true && returnAssent.test(rest)) return true;
   if (!rest || agreementForbidden.test(rest)) return false;
   let strong = false;
   for (let guard = 0; guard < 12; guard++) {
@@ -499,14 +507,14 @@ export function corroboratePreference(reason, remaining, candidate) {
   return {intent:'CLARIFY'};
 }
 
-export function interpretLocal({ text = '', reason } = {}) {
+export function interpretLocal({ text = '', reason, pendingRto = false } = {}) {
   let trimmed = matchingText(text);
   if (!trimmed) return { handled: false, route: 'local', decision: null };
 
   if (isStopCommand(trimmed)) {
     return { handled: true, route: 'local', decision: { intent: 'OPT_OUT' } };
   }
-  if (isExplicitConsent(trimmed)) {
+  if (isExplicitConsent(trimmed, reason === 'CUSTOMER_REFUSED' && pendingRto)) {
     return { handled: true, route: 'local', decision: { intent: 'CONFIRM', confirmation: true } };
   }
   const local = intent => ({handled:true, route:'local', decision:{intent}});
