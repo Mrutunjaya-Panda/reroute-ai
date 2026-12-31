@@ -1,5 +1,7 @@
 # AI Usage Log — ReRoute AI
 
+Batch 5C.1 — AI-assisted bounded address recovery, offline numeric counters and paired synthetic verification. [Evidence and limitations](../.gsd/phases/7/5C/IMPLEMENTATION.md): independent recovery unchanged.
+
 Batch 5B — AI-assisted synthetic address lifecycle tracing and field preservation. [Focused evidence](../.gsd/phases/7/5B/1-SUMMARY.md); candidate official replay remains owner-only.
 
 Batch 5A — AI-assisted address parsing, evidence validation, withdrawal and routing checks. [Offline results](../.gsd/phases/7/5A/RESULTS.md) include independent address regression. No official inputs or gold inspected; owner replay pending.

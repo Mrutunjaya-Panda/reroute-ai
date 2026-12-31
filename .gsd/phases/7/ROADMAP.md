@@ -1,6 +1,6 @@
 # Phase 7 — Batch gates
 
-Owner scope: independent optimization on `feat/accuracy-v2`. No release, main changes, infrastructure changes or bonus implementation authorized. [Audit](0-SUMMARY.md). [Batch 5B checkpoint](5B/1-SUMMARY.md): address recovery passed focused synthetic checks. Stop for owner replay. Prior incorrect address effects, missed withdrawals and six unresolved assertions remain release blockers.
+Owner scope: independent optimization on `feat/accuracy-v2`. No release, main changes, infrastructure changes or bonus implementation authorized. [Audit](0-SUMMARY.md). [Batch 5C.1 checkpoint](5C/IMPLEMENTATION.md): 85/85 focused checks, frozen recovery unchanged, zero incorrect simulated writes. Stop for owner replay. Prior incorrect address effects, missed withdrawals and six unresolved assertions remain release blockers.
 
 ## Checkpoint decisions and Batch 5 backlog
 
