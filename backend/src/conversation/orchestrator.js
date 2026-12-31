@@ -472,7 +472,7 @@ export function createOrchestrator({
         if (event.pin !== 'accepted') return await askAddress(`pin_${event.pin}`);
         // A supported PIN can be checked independently, but unassigned place
         // text requires a restatement, not just confirmation of the city.
-        if (state.addressResidue) return await askAddress('greeting_ADDRESS_ISSUE');
+        if (state.addressResidue) return await askAddress(state.pendingProperty?'missing_house':'greeting_ADDRESS_ISSUE');
         if (!draftRes.valid) return await askAddress(draftRes.reason);
         const {house,addressLine,landmark,city}=draftRes.draft;
         const intentRes = normalizeAddressIntent({

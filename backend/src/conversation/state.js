@@ -177,8 +177,9 @@ export function reviseAddress(state, edit, revision, structured, candidates) {
   const addressResidue=!structured && (candidates?.residue??state.addressResidue??false);
   // Unassigned place text may itself be a city. Don't synthesize shipment
   // evidence while the customer still needs to restate the destination.
-  if(addressResidue && captured.city===undefined)captured.city='';
-  return {...state,captured,addressSources,destination,addressResidue,addressPrompt:null,pendingAction:null,proposal:null,confirmed:false};
+  const pendingProperty=candidates?.pendingProperty??null;
+  if(addressResidue && !pendingProperty && captured.city===undefined)captured.city='';
+  return {...state,captured,addressSources,destination,addressResidue,pendingProperty,addressPrompt:null,pendingAction:null,proposal:null,confirmed:false};
 }
 
 export function groundedAddress(state,revision){

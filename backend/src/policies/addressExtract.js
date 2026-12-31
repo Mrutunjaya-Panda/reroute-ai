@@ -84,7 +84,12 @@ function fragments(input,existingCity,offset,locations) {
       }
       part=tag?.landmark ? stem : 'near '+stem;
     }
-    for(const token of part.split(inline)) {
+    // At clause start there is no leading space for inline's lookbehind.
+    // Keep two-word landmark labels intact, including Hindi के पास.
+    const prefixLabel=/^(?:के|ke) /iu.test(part)&&tag?.landmark ? part.indexOf(' ')+1 : 0;
+    const tokens=part.slice(prefixLabel).split(inline);
+    tokens[0]=part.slice(0,prefixLabel)+tokens[0];
+    for(const token of tokens) {
       // Trim the actual fragment before locating its end, not just the value
       // later passed to record. A colon between inline roles is a separator.
       const field=clean(token.replace(/:$/u,''));
@@ -106,6 +111,21 @@ function fragments(input,existingCity,offset,locations) {
 }
 
 const reset=()=>({house:'',addressLine:'',landmark:'',pin:'',city:undefined});
+// A match can establish continuity, never supply a field. Keep no copy of
+// the unresolved customer text. Both values need fresh labelled spans.
+const propertyKey=(house,line)=>createHash('sha256').update(JSON.stringify([house,line])).digest('hex');
+function boundedProperty(parts){
+  const free=parts.filter(p=>!marker.test(p));
+  const roles=parts.filter(p=>marker.test(p)).map(p=>marker.exec(p).groups);
+  if(!roles.length || roles.some(r=>!r.pin&&!r.landmark&&!r.city) ||
+     ['pin','landmark','city'].some(k=>roles.filter(r=>r[k]).length>1))return;
+  const pair=number.exec(free[0]??'');
+  if(!pair || free.length!==(pair[2]?1:2))return;
+  const line=pair[2]??free[1];
+  if(!/^[\p{L}][\p{L}\p{M} .’-]{1,99}$/u.test(line)||chatter.test(line)||conversation.test(line)||
+     parts.some(p=>disputed.test(p)||alternative.test(p)||/\b(?:and|then|uncertain)\b/iu.test(p)))return;
+  return propertyKey(pair[1],line);
+}
 // An absent key means retain; an empty value explicitly invalidates a field.
 function parseEdit(text, previous={}, existingCity, prompt=null, proof={}, flags={}) {
   if(typeof text!=='string') return null;
@@ -176,6 +196,7 @@ function parseEdit(text, previous={}, existingCity, prompt=null, proof={}, flags
   if(locations.invalid || noise)return unresolved();
   const evidence=parts.some(p=>road.test(p)||locality.test(p)||marker.test(p));
   const property=parts.some(p=>road.test(p)||locality.test(p)||marker.exec(p)?.groups.addressLine);
+  const pending=!property && boundedProperty(parts);
   const solicited=previous.house && previous.addressLine && previous.landmark;
   const barePinAllowed=property || !!solicited && (parts.length===1 || parts.some(p=>marker.exec(p)?.groups.pin));
   for(const [index,chunk] of parts.entries()) {
@@ -184,6 +205,7 @@ function parseEdit(text, previous={}, existingCity, prompt=null, proof={}, flags
     let value=clean(chunk.slice(tag?.[0].length??0).replace(/^[ .:#=–-]+/u,'').replace(/^(?:is|to|as|hai|है) /iu,''));
     ({start:begin,end}=locations[index]);
     if(embeddedRole.test(value) || /\b(?:and|then|uncertain)\b/iu.test(value))return unresolved();
+    if(pending && !key)continue;
     // A prompted bare line cannot also silently replace a proven landmark.
     if(prompt==='addressLine' && !key && (road.test(value)||locality.test(value)) &&
        parts.some(p=>marker.exec(p)?.groups.landmark) && previous.landmark && !replacement && !edit.house)return unresolved();
@@ -244,6 +266,13 @@ function parseEdit(text, previous={}, existingCity, prompt=null, proof={}, flags
       unexplained=true;
     }
   }
+  if(pending){
+    if(!edit.landmark&&!edit.pin)return unresolved();
+    flags.pending=pending;
+    flags.newProperty=true;
+    flags.residue=true;
+    return {house:'',addressLine:'',...edit};
+  }
   if(unexplained && (evidence || Object.keys(edit).length || Object.keys(previous).length)) {
     if(!Object.values(edit).some(Boolean)||parts.some(p=>chatter.test(p)))return unresolved();
     flags.residue=true;
@@ -265,6 +294,12 @@ function parseEdit(text, previous={}, existingCity, prompt=null, proof={}, flags
   const firstProperty=prompt==='house' && previous.pin && Object.keys(previous).length===1 &&
     edit.house && edit.addressLine && edit.landmark && !('pin' in edit) && !unexplained;
   const propertyEdit='house' in edit && 'addressLine' in edit && (edit.house || edit.addressLine);
+  if(flags.repair && !replacement && !unexplained && parts.length===2 && edit.house && edit.addressLine &&
+     parts.some(p=>marker.exec(p)?.groups.house) && parts.some(p=>marker.exec(p)?.groups.addressLine) &&
+     propertyKey(edit.house,edit.addressLine)===flags.repair){
+    flags.matched=true;
+    return edit;
+  }
   if(Object.keys(previous).length && (replacement || (!firstProperty && propertyEdit &&
       (!targeted || !namedPair && edit.house!==previous.house && edit.addressLine!==previous.addressLine)))) {
     flags.newProperty=true;
@@ -287,8 +322,8 @@ export function binding(value,{source,role,destination,revision,spans}){
     Array.isArray(spans)?spans.map(s=>[s?.turn,s?.start,s?.end,s?.length]):null])).digest('hex');
 }
 
-export function addressCandidates(text,state,turn){
-  const proof={},flags={};
+export function addressCandidates(text,state,turn,extracted){
+  const proof={},flags={repair:state.addressResidue && state.pendingProperty};
   const edit=parseEdit(text,state.captured,state.context.city,state.addressPrompt,proof,flags);
   if(!edit)return null;
   const destination=flags.newProperty || !state.destination
@@ -300,6 +335,7 @@ export function addressCandidates(text,state,turn){
       Object.keys(edit).length===1) delete edit.addressLine;
   for(const [role,value] of Object.entries(edit)){
     if(!value)continue;
+    if(extracted)extracted[role]=true;
     const previous=state.captured[role];
     const spans=(proof[role]??[]).map(s=>({...s,turn}));
     const count=value.split(', ').length;
@@ -314,6 +350,7 @@ export function addressCandidates(text,state,turn){
   }
   const restated=edit.house && edit.addressLine && edit.landmark && edit.pin;
   const withdrawn=Object.hasOwn(edit,'city') && edit.city===undefined && !Object.values(edit).some(Boolean);
-  const residue=!!flags.residue || (!!state.addressResidue && !restated && !withdrawn);
-  return {edit,sources,destination,residue};
+  const repaired=flags.matched && sources.house && sources.addressLine;
+  const residue=!!flags.residue || (!!state.addressResidue && !restated && !withdrawn && !repaired);
+  return {edit,sources,destination,residue,pendingProperty:flags.pending};
 }
