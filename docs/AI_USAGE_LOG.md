@@ -1,5 +1,7 @@
 # AI Usage Log — ReRoute AI
 
+Batch 5E — AI-assisted refusal scope and contextual return assent. [Evidence](../.gsd/phases/7/5E/1-SUMMARY.md): review gains, unresolved dispatch gap.
+
 Batch 5D — AI-assisted component extraction redesign and isolated synthetic runtime checks. [Independent evidence](../.gsd/phases/7/5D/VERIFICATION.md): improved field recall, unchanged resolutions and an outstanding incorrect write.
 
 Batch 5C.1 — AI-assisted bounded address recovery, offline numeric counters and paired synthetic verification. [Evidence and limitations](../.gsd/phases/7/5C/IMPLEMENTATION.md): independent recovery unchanged.
