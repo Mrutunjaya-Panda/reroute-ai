@@ -1,4 +1,16 @@
-# 7/5D.1 — synthetic development freeze
+# Batch 5D — address extraction checkpoint
+
+**Release blocked.** Candidate `715aff27999034909807683eccc764d83874eb96` includes application change `174b4d4` and persisted runtime verification. Owner 5C.1 evidence: 62 empty edits in 66 intent turns, four rejected PIN attempts, no proposals. Independent component collection before property gating reduced empty edits, but collecting a labelled component does not resolve an unsupported property or prove the composed destination is correct. The aggregate cannot identify individual parser exits or distinguish unknown from unserviceable PINs. Both remained blocked in runtime tests.
+
+[Independent comparison](VERIFICATION.md) per mode: previous set field recall 23→25/40, empty edits 6→5, exact resolutions 5/12; new multilingual set 24→28/63, empty 13→12, exact resolutions 3/20. Correct/wrong simulated writes unchanged at 3/0 and 0/1 respectively. The wrong dispatch remains a safety blocker. Stop without tuning against either set.
+
+Owner only: use [isolated setup and cleanup](../5A/RESULTS.md#owner-only-deterministic-replay) with `git diff --quiet 715aff2 -- backend package-lock.json package.json` for the revision check. Replace the replay line with the following and retain the console `addressStages` counters:
+
+```powershell
+node backend/scripts/replay.js --mode official-deterministic --conversations local-evaluation/run-d/inputs.jsonl --gold local-evaluation/run-d/gold.jsonl --out local-evaluation/run-d/aggregate-p7-5d-715aff2.json
+```
+
+## Development and persisted checks
 
 Baseline `f79a0b2`, controls `63d64c5`, application `174b4d4`. Bounded normalized role inventory precedes property interpretation. Unresolved bare property can preserve labelled siblings but blocks publication. Overlap, stale provenance and unsupported standalone PIN evidence fail closed. Mixed noise and global conflicts remain conservative.
 
