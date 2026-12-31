@@ -10,4 +10,12 @@
 
 Across 44 prefixes, projected correct line1 25→39/39, landmark 30→35/35, pincode 33→39/39; missing 25→0, wrong 0→0, expected absent 19 unchanged. Lookups 26→35/35, targeted prompts 10→13/13, proposals 11→16/16, exact verified simulated writes 6→11/11, missed 5→0, incorrect and unsafe 0 throughout. No writes on 33 negative turns. Both original and corrected reattempt passed before and after.
 
-Limits: synthetic controls only, including a small language sample. Raw observer outcome remains unresolved (verified is not effect); projected fields may outlive revoked evidence, so source, state and dispatch were checked independently. More complex alternatives remain conservative. No independent score, release verdict, replay or push. Parent handles independent comparison.
+Limits: synthetic controls only. Raw observer outcome remains unresolved (verified is not effect); projected fields may outlive revoked evidence, so source, state and dispatch were checked independently. More complex alternatives remain conservative.
+
+Owner's 5A replay: 190/300 outcomes, 202/461 fields, 117 proxies, 0 recorded safety violations, reattempt 97/97. Only four PIN lookups for 55 address intents. [Differential diagnosis](RESEARCH.md) reproduced pre-lookup loss; private-case prevalence is unknown. [Independent synthetic comparison](VERIFICATION.md): outcomes 19→20/20, positive fields 39→40/40 (one missing recovered, zero wrong), simulated writes 7→8/8, zero wrong or duplicate. Prior safety and regression gaps remain open.
+
+Owner only: use the [isolated setup](../5A/RESULTS.md#owner-only-deterministic-replay) with `git diff --quiet f6d1842 -- backend package-lock.json package.json` for the revision check. Replace its replay command with:
+
+```powershell
+node backend/scripts/replay.js --mode official-deterministic --conversations local-evaluation/run-d/inputs.jsonl --gold local-evaluation/run-d/gold.jsonl --out local-evaluation/run-d/aggregate-p7-5b-f6d1842.json
+```

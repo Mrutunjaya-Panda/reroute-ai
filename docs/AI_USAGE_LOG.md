@@ -1,5 +1,7 @@
 # AI Usage Log — ReRoute AI
 
+Batch 5B — AI-assisted synthetic address lifecycle tracing and field preservation. [Focused evidence](../.gsd/phases/7/5B/1-SUMMARY.md); candidate official replay remains owner-only.
+
 Batch 5A — AI-assisted address parsing, evidence validation, withdrawal and routing checks. [Offline results](../.gsd/phases/7/5A/RESULTS.md) include independent address regression. No official inputs or gold inspected; owner replay pending.
 
 Batch 4 — AI-assisted local grounding, restricted hybrid routing, encrypted retry receipts, transaction and restart tests with disposable MongoDB and synthetic carrier. [Independent assessment](../.gsd/phases/7/resolution/VERIFICATION.md) found poorer address field recovery, one incorrect simulated write on earlier data and four routing assertion failures. No live model or carrier measurements.

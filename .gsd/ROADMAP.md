@@ -24,7 +24,7 @@ Baseline: `release-pre-accuracy`. [6.1](phases/6/1-PLAN.md) freeze independent c
 
 ## Phase 7 — Independent accuracy and reliability work
 
-Post-submission, `feat/accuracy-v2` only. [Batch 0 evidence](phases/7/0-SUMMARY.md) supersedes interim accuracy numbers. [Batches 0–8 and gates](phases/7/ROADMAP.md). [Batch 5A checkpoint ce1e32f](phases/7/5A/RESULTS.md): owner replay pending; release blocked by address errors, missed withdrawals and regressions. The submission schedule below is historical.
+Post-submission, `feat/accuracy-v2` only. [Batch 0 evidence](phases/7/0-SUMMARY.md) supersedes interim accuracy numbers. [Batches 0–8 and gates](phases/7/ROADMAP.md). [Batch 5B checkpoint f6d1842](phases/7/5B/1-SUMMARY.md): focused checks passed; owner replay pending. The submission schedule below is historical.
 
 ## Must-Haves (from SPEC)
 
