@@ -169,7 +169,9 @@ export function reviseAddress(state, edit, revision, structured, candidates) {
            source.source===(structured?'structured':'customer') && source.binding===binding(edit[key],source))addressSources[key]=source;
         else captured[key]='';
       }
-    }else if(state.addressSources?.[key]?.destination===destination && state.captured[key]){
+    }else if(state.addressSources?.[key]?.destination===destination && state.captured[key] &&
+      state.addressSources[key].revision<revision && state.addressSources[key].role===key &&
+      state.addressSources[key].binding===binding(state.captured[key],state.addressSources[key])){
       captured[key]=state.captured[key];
       addressSources[key]=state.addressSources[key];
     }else if(Object.hasOwn(state.captured,key))captured[key]='';

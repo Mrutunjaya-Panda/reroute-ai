@@ -3,15 +3,15 @@ import {createHash} from 'node:crypto';
 const labels = {
   house: 'house|flat|plot|door|building|unit|apartment no|ghar|makaan|makan|मकान|घर|फ्लैट|வீட்டு|வீடு|கதவு|பிளாட்',
   addressLine: 'address line ?1?|line ?1|street|road|gali|address|pata|पता|गली|தெரு|முகவரி',
-  landmark: 'land ?mark|near(?: to)?|opp\\.?|opposite|behind|beside|next to|in front of|across from|close to|adjacent to|paas|ke paas|ke saamne|ke samne|ke peeche|लैंडमार्क|लैंड मार्क|के पास|के सामने|के पीछे|पास|अगल|அடையாளம்|அருகில்|அருகே|எதிரே|பின்னால்',
+  landmark: 'land ?mark|near(?: to)?|opp\\.?|opposite|behind|beside|next to|in front of|across from|close to|adjacent to|paas|ke paas|ke saamne|ke samne|ke peeche|लैंडमार्क|लैंड मार्क|के पास|के सामने|के पीछे|पास|अगल|जवळ|समोर|मागे|அடையாளம்|அருகில்|அருகே|எதிரே|பின்னால்',
   city: 'city|shehar|shahar|शहर|நகரம்|ஊர்',
   pin: 'pin(?: ?code)?|postal code|पिन(?: ?कोड)?|பின்(?: ?கோடு)?|பின்கோடு|அஞ்சல் குறியீடு|அஞ்சல் எண்',
 };
 const boundary='(?=[ .:#=–-]|$)';
 const marker=new RegExp(`^(?:${Object.entries(labels).map(([key,label])=>`(?<${key}>${label})`).join('|')})${boundary}`, 'iu');
-const inline=new RegExp(`(?<!address)(?<! ke)(?<! के) +(?=(?:(?:${labels.pin}|${labels.landmark}|address line ?1|line ?1)${boundary}|(?:${labels.city}|${labels.addressLine}) *[:=](?! *(?:${labels.landmark})${boundary})))`,'iu');
+const inline=new RegExp(`(?<!address)(?<! ke)(?<! के) +(?=(?:(?:${labels.pin}|${labels.landmark}|address line ?1|line ?1)${boundary}|(?:${labels.city}|${labels.addressLine}) *[:=](?! *(?:${labels.landmark})${boundary})|(?:${labels.house})[ .:#=-]+(?:(?:no|number|नंबर)[ .:#=-]+)?(?:[a-z]{1,3}[-/ ]?)?\\d))`,'iu');
 const suffix=/ +(?:(?:ke|के|க்கு) +)?(?:paas|pas|saamne|samne|peeche|पास|सामने|पीछे|அருகில்|அருகே|எதிரே|பின்னால்)$/iu;
-const road=/(?<![\p{L}\p{M}])(?:road|rd|lane|ln|street|st|avenue|ave|marg|main|cross|path|gali|gully|parkway|highway|expressway)(?![\p{L}\p{M}])|रोड|सड़क|मार्ग|गली|மார்க்கம்|சாலை|தெரு|வீதி/iu;
+const road=/(?<![\p{L}\p{M}])(?:road|rd|lane|ln|street|st|avenue|ave|marg|main|cross|path|gali|gully|parkway|highway|expressway)(?![\p{L}\p{M}])|रोड|सड़क|मार्ग|गली|रस्ता|மார்க்கம்|சாலை|தெரு|வீதி/iu;
 const locality=/\b(?:nagar|colony|enclave|society|residency|layout|block|sector|phase|extension|bazaar|chowk|puram|gardens?|apartments?|towers|vihar|park|complex|market)\b|नगर|कॉलोनी|बाजार|सेक्टर|ब्लॉक|நகர்|பகுதி/iu;
 const landmarkEnd=/(?:\b(?:hospital|school|bank|temple|mall|church|mosque|station|park|market|college|tower|gate|clinic|office|library|museum)|स्कूल|मंदिर|अस्पताल|बैंक|பள்ளி|கோவில்|மருத்துவமனை)$/iu;
 const lineEnd=new RegExp(`(?:${road.source}|${locality.source})$`,'iu');
@@ -110,6 +110,25 @@ function fragments(input,existingCity,offset,locations) {
   return parts;
 }
 
+// Build a bounded inventory before interpreting any unlabelled property.
+// Preserve exact offsets even for postpositions represented by a synthetic tag.
+function collect(input,city,offset){
+  const locations=[];
+  const parts=fragments(input,city,offset,locations);
+  if(locations.invalid || parts.length>48)return;
+  const spans=parts.map((chunk,index)=>{
+    const tag=marker.exec(chunk);
+    const key=tag && Object.keys(tag.groups).find(k=>tag.groups[k]);
+    const value=clean(chunk.slice(tag?.[0].length??0).replace(/^[ .:#=–-]+/u,'').replace(/^(?:is|to|as|hai|है) /iu,''));
+    return {chunk,index,tag,key,value,...locations[index]};
+  });
+  if(spans.some(({value})=>embeddedRole.test(value)||/\b(?:and|then|uncertain)\b/iu.test(value)))return;
+  // Distinct numbered properties must never borrow each other's siblings.
+  const properties=spans.filter(({key,value})=>key==='house'||!key&&number.test(value)&&!/^\d{3}[ -]?\d{3}$/.test(value));
+  if(properties.length>1 && properties.some(p=>p.key!=='house'||road.test(p.value)||locality.test(p.value)))return;
+  return {parts,spans};
+}
+
 const reset=()=>({house:'',addressLine:'',landmark:'',pin:'',city:undefined});
 // A match can establish continuity, never supply a field. Keep no copy of
 // the unresolved customer text. Both values need fresh labelled spans.
@@ -129,6 +148,7 @@ function boundedProperty(parts){
 // An absent key means retain; an empty value explicitly invalidates a field.
 function parseEdit(text, previous={}, existingCity, prompt=null, proof={}, flags={}) {
   if(typeof text!=='string') return null;
+  if(text.length>2048)return reset();
   const raw=digits(text.normalize('NFC')).replace(/[^\S\n]+/gu,' ').trim();
   const answer=clean(raw);
   let begin=0,end=answer.length;
@@ -187,24 +207,23 @@ function parseEdit(text, previous={}, existingCity, prompt=null, proof={}, flags
     edit[key]=bad || conflicts.has(key) ? '' : value;
     record(key,edit[key]);
   };
-  const locations=[];
-  const parts=fragments(input,existingCity,raw.length-input.length,locations);
+  const inventory=collect(input,existingCity,raw.length-input.length);
   const noise=unrelated.test(input);
   // An isolated verification code is not a replacement destination. Never
   // use its digits as postal evidence or let it preserve a pending review.
   if(!replacement && /^(?:otp|ओटीपी|ஓடிபி)[ :=-]+\d{4,8}$/iu.test(answer))return {pin:''};
-  if(locations.invalid || noise)return unresolved();
+  if(!inventory || noise)return unresolved();
+  const {parts,spans}=inventory;
   const evidence=parts.some(p=>road.test(p)||locality.test(p)||marker.test(p));
   const property=parts.some(p=>road.test(p)||locality.test(p)||marker.exec(p)?.groups.addressLine);
   const pending=!property && boundedProperty(parts);
   const solicited=previous.house && previous.addressLine && previous.landmark;
   const barePinAllowed=property || !!solicited && (parts.length===1 || parts.some(p=>marker.exec(p)?.groups.pin));
-  for(const [index,chunk] of parts.entries()) {
-    const tag=marker.exec(chunk);
-    const key=tag && Object.keys(tag.groups).find(k=>tag.groups[k]);
-    let value=clean(chunk.slice(tag?.[0].length??0).replace(/^[ .:#=–-]+/u,'').replace(/^(?:is|to|as|hai|है) /iu,''));
-    ({start:begin,end}=locations[index]);
-    if(embeddedRole.test(value) || /\b(?:and|then|uncertain)\b/iu.test(value))return unresolved();
+  let uncertainProperty=false;
+  for(const span of spans) {
+    const {tag,key,chunk}=span;
+    let {value}=span;
+    ({start:begin,end}=span);
     if(pending && !key)continue;
     // A prompted bare line cannot also silently replace a proven landmark.
     if(prompt==='addressLine' && !key && (road.test(value)||locality.test(value)) &&
@@ -227,12 +246,14 @@ function parseEdit(text, previous={}, existingCity, prompt=null, proof={}, flags
     if(!key && pair && locality.test(value) && /^(?:block|phase|sector) /iu.test(value)) { put('addressLine',value); continue; }
     if(pair && key!=='addressLine') {
       if(!key && !property) {
-        return unresolved();
+        if(disputed.test(value)||conversation.test(value)||pair[2]&&!/^[\p{L}\p{M} .’-]{2,100}$/u.test(pair[2]))return unresolved();
+        uncertainProperty=true;
+        continue;
       }
       if(disputed.test(value)||pair[2] && !/\p{L}/u.test(pair[2])) { put('house',''); continue; }
       if(pair[2])end=end-value.length+pair[1].length;
       put('house',pair[1]);
-      end=locations[index].end;
+      end=span.end;
       if(pair[2]) put('addressLine',road.test(pair[2])||locality.test(pair[2]) ? pair[2] : '');
       continue;
     }
@@ -266,8 +287,9 @@ function parseEdit(text, previous={}, existingCity, prompt=null, proof={}, flags
       unexplained=true;
     }
   }
-  if(pending){
-    if(!edit.landmark&&!edit.pin)return unresolved();
+  if(pending || uncertainProperty){
+    if(!edit.landmark&&!edit.pin&&!edit.city || 'house' in edit || 'addressLine' in edit || conflicts.size ||
+      parts.some(p=>alternative.test(p)||disputed.test(p)))return unresolved();
     flags.pending=pending;
     flags.newProperty=true;
     flags.residue=true;
@@ -347,6 +369,16 @@ export function addressCandidates(text,state,turn,extracted){
     if(spans.length!==count || spans.some(s=>!s || s.invalid)){edit[role]='';continue;}
     const source={source:'customer',role,destination,revision:turn,spans};
     sources[role]={...source,binding:binding(value,source)};
+  }
+  // Reject both owners of overlapping evidence. Do not let iteration order
+  // select a winner, even in a partial draft that cannot reach review yet.
+  const occupied=Object.values(sources).flatMap(s=>s.spans.map(span=>({...span,role:s.role})));
+  for(const a of occupied){
+    if(a.turn<destination || a.turn>turn || occupied.some(b=>a!==b && a.turn===b.turn && a.start<b.end && b.start<a.end)){
+      delete sources[a.role];
+      edit[a.role]='';
+      flags.residue=true;
+    }
   }
   const restated=edit.house && edit.addressLine && edit.landmark && edit.pin;
   const withdrawn=Object.hasOwn(edit,'city') && edit.city===undefined && !Object.values(edit).some(Boolean);

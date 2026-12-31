@@ -319,7 +319,10 @@ export function createOrchestrator({
         // A bare number can answer a PIN prompt, but is not a grounded edit
         // to an already complete proposal.
         if (!openingPin && state.addressPrompt!=='pin' && addressDraft?.pin && Object.keys(addressDraft).length===1 &&
-            !/(?:\bpin|postal code|पिन|பின்|அஞ்சல்)/iu.test(addressText)) addressDraft={pin:''};
+            !/(?:\bpin|postal code|पिन|பின்|அஞ்சல்)/iu.test(addressText)) {
+          addressDraft={pin:''};
+          candidates={...candidates,edit:addressDraft,sources:{}};
+        }
         serviceabilityEvidence = null;
       }
       event.intent = decision.intent;
