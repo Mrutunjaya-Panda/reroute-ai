@@ -63,22 +63,20 @@ const unwantedItemPrefix = new RegExp('^(?:' + [
   String.raw`(?:எனக்கு |எங்களுக்கு )?(?:இந்த )?(?:பார்சல் |ஆர்டர் |இது |இதை |பொருள் )?வேண்டாம்`,
 ].join('|') + String.raw`)(?:\s*[,;.!।]\s*|\s+)`, 'iu');
 const firmRefusal = new RegExp([
-  String.raw`\b(?:send|take|ship|give|bring)\b[^.!?]{0,30}\bback\b`,
-  String.raw`\b(?:return|returning)\b[^.!?]{0,30}\b(?:order|parcel|shipment|delivery|package|item|it|this|that)\b`,
-  String.raw`\b(?:refuse|decline|reject)\b[^.!?]{0,30}\b(?:order|parcel|shipment|delivery|package|item|it|this|that)\b`,
-  String.raw`\b(?:don['’]?t|do not|dont|won['’]?t|will not|cannot|can['’]?t)\s+(?:accept|take|want|receive)\b[^.!?]{0,30}\b(?:order|parcel|shipment|delivery|package|item|it|this|that)\b`,
-  String.raw`\b(?:don['’]?t|do not|dont|won['’]?t|will not)\s+(?:want|need)\s+(?:this|that|the|my)?\s*(?:order|parcel|shipment|delivery|package|item|it)\b`,
+  String.raw`\b(?:send|take|ship|give|bring) (?:back|(?:(?:the|my|this|that) )?(?:it|this|that|parcel|package|order|shipment|item) back)\b`,
+  String.raw`\b(?:cancel|return|refuse|decline|reject|refuse to (?:accept|take|receive)) (?:(?:this|that|the|my) )?(?:order|parcel|shipment|delivery|package|item|it|this|that)\b`,
+  String.raw`\b(?:i )?(?:don['’]?t|do not|dont|no longer|won['’]?t|wont|will not|will never) (?:accept|take|want|receive|need) (?:(?:this|that|the|my) )?(?:order|parcel|shipment|delivery|package|item|it)\b`,
+  String.raw`(?:रद्द|कैंसिल|कैंसल) कर (?:दें|दीजिये)(?=$|\s)`,
   String.raw`\breturn\s+to\s+sender\b`,
   String.raw`\b(?:wapas|wapis|vapas)\s+(?:bhej\s*(?:do|dena|den|na|o|dunga)?|bhejo|bhejna|karna|kar\s*(?:do|dena|o)|do|dena|chahiye)\b`,
-  String.raw`\b(?:mujhe|hume|humein|ye|yeh|is|parcel|order|delivery|shipment|saman|saaman)?\s*(?:nahi+n?|mat)\s+(?:chahiye|chaiye|lunga|lungi|lena)\b`,
-  String.raw`\b(?:order|parcel|delivery|shipment|saman|saaman)\s+(?:nahi+n?|mat)\s+(?:chahiye|chaiye|lunga|lena)\b`,
+  String.raw`\b(?:mujhe|hume|humein|ye|yeh|ise|parcel|order|delivery|shipment|saman|saaman) (?:bilkul )?(?:nahi+n?|nhi) (?:chahiye|chaiye|lunga|lungi|lena)\b`,
   String.raw`\breturn\s+(?:karna|kar\s+(?:do|dena|o|dunga)|karo)\b`,
   String.raw`(?:वापस\s*(?:भेज\s*(?:दें|दो|दीजिए|ना|ना है)?|भेजो|भेजें|भेजिए|कर\s*(?:दो|दें|दीजिए|ना|ना है)?|दें|दीजिए|चाहिए))`,
-  String.raw`(?:ऑर्डर|पार्सल|डिलीवरी|सामान|यह|ये|इसे|मुझे|हमें)?\s*(?:नहीं|मत)\s+(?:चाहिए|लूंगा|लूँगा|लेना|स्वीकार)`,
-  String.raw`(?:स्वीकार\s+नहीं|इनकार|मना\s+करता)`,
+  String.raw`(?:ऑर्डर|पार्सल|डिलीवरी|सामान|यह|ये|इसे|मुझे|हमें) (?:बिल्कुल )?नहीं (?:चाहिए|लूंगा|लूँगा|लूँगी|लेना)`,
+  String.raw`(?:स्वीकार नहीं करूँ?गा|लेने से इनकार|मना करता हूँ)`,
   String.raw`திருப்பி\s*(?:அனுப்ப(?:ுங்கள்|வும்|ு|ி)?|கொடு(?:ங்கள்)?|தா(?:ருங்கள்)?)`,
   String.raw`திரும்ப\s*(?:அனுப்ப(?:ுங்கள்|வும்|ு|ி)?|கொடு(?:ங்கள்)?|தா(?:ருங்கள்)?)`,
-  String.raw`(?:ஆர்டர்|பார்சல்|டெலிவரி|பொருள்|இதை|இது)\s*(?:வேண்டாம்|வேண்டாங்க|வேண்டியதில்லை)`,
+  String.raw`(?:ஆர்டர்|பார்சல்|டெலிவரி|பொருள்|இதை|இது|எனக்கு)\s*(?:வேண்டவே )?(?:வேண்டாம்|வேண்டாங்க|வேண்டியதில்லை)`,
   String.raw`(?:ஏற்க|ஒப்புக்கொள்ள|வாங்க)\s*(?:மாட்டேன்|மாட்டோம்)`,
 ].join('|'), 'iu');
 const unpaid = /\b(?:maybe|perhaps|might|later)\b|(?:शायद|बाद में)|(?:ஒருவேளை|பிறகு)/iu;
@@ -121,10 +119,16 @@ const negatedAlternative = /^(?:please )?(?:do not|don't|dont|no|never) (?:resch
 const thirdParty = words('he|she|they|the courier|the driver|usne|उसने|उन्होंने|அவர்|அவர்கள்|(?:my|our|the) (?:sister|brother|friend|mother|father|wife|husband|partner|customer|seller|agent|recipient) (?:wants?|needs?|would like|prefers?|plans?|will|can|is|has|asked|said|told|requested)');
 const directTransport = /^(?:please )?(?:return (?:it|the (?:parcel|package|order))|send (?:it|the (?:parcel|package|order)) back) (?:to|with) the (?:driver|courier)(?: please)?[.!]*$/u;
 
+const disputedOrder = /\b(?:not mine|not my|wrong (?:order|parcel|person)|never ordered|did(?: not|n't) order|mera nahi|maine nahi|not for me)\b|मेरा नहीं|मैंने नहीं|என்னுடையது இல்லை|என் ஆர்டர் இல்லை/iu;
+const unrelatedChoice = /\b(?:slot|window|appointment|time|date|attempt|reattempt|retry|pickup|rescheduling|during|while|tonight|for now|at the moment)\b|समय|स्लॉट|இன்று|நேரம்/iu;
+const conflictingDelivery = /\b(?:try again|send again|i (?:still )?want (?:the|my|this) (?:parcel|order|delivery)|phir se|dobara)\b|दोबारा|फिर से|மீண்டும்/iu;
+
 function refusalIntent(text) {
   if (/\b(?:their|his|her|your|our) (?:choice|preference|wish|decision)\b|\b(?:scratch that|never mind|nevermind|withdraw|changed my mind|rehne do)\b|रहने दो|வேண்டாம் என்று/iu.test(text))return 'REJECT_OR_CORRECT';
   const parts = clauses(text).filter(part=>!negatedAlternative.test(part));
   const scoped = parts.join(', ');
+  if (disputedOrder.test(text) || conflictingDelivery.test(scoped) || unrelatedChoice.test(scoped) ||
+      /\b(?:did you|will you|should we|can we|do you|was told|according to|suggests|wants me to)\b|कहते|बोली|சொன்ன|என்று/iu.test(text)) return 'REJECT_OR_CORRECT';
   const requests = new Set(parts.filter(p => firmRefusal.test(p) || requestReturn.test(p) || unwanted.test(p)));
   if (!requests.size && !refusalTopic.test(text)) return null;
   if (!requests.size || attributed.test(directText(text)) || (thirdParty.test(text) && !directTransport.test(text)) || reportedInstruction.test(text) || conditionalRefusal.test(text) || condition.test(text) || competing.test(scoped) ||
@@ -136,7 +140,7 @@ function refusalIntent(text) {
       if (negativeQualifier.test(action) || actionNegated.test(action) || negation.test(action)) return 'REJECT_OR_CORRECT';
     } else if (requests.has(part)) {
       // Temporary unavailability is not a refusal of the order itself.
-      if (scheduleFields(text) || temporaryWindow.test(text)) return 'REJECT_OR_CORRECT';
+      if (scheduleFields(text) || temporaryWindow.test(text) || /\b(?:cannot|unable|can['’]?t|cant|sakta|paunga)\b|सकता|सकती|முடிய/iu.test(part)) return 'REJECT_OR_CORRECT';
     } else if ((negation.test(part) || negativeQualifier.test(part)) && !scheduleFields(part) &&
         !/^no (?:more |further )?(?:delays?|attempts?|waiting)\b/iu.test(part)) {
       return 'REJECT_OR_CORRECT';
