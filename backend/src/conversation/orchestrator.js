@@ -183,10 +183,11 @@ export function createOrchestrator({
       if (!brand.allowedLanguages.includes(state.language)) state = {...state,language:brand.defaultFallbackLanguage};
       const permits = action => brand.allowedActions.includes(action);
       let stateSeq = loaded.stateSeq;
-      const pendingRto = state.step === STATES.CONFIRMATION && state.pendingAction?.operation === 'rto' &&
+      const currentReview = state.step === STATES.CONFIRMATION &&
         !loaded.suppressed && !state.suppressed && !loaded.takeover && !state.takeover && !state.confirmed &&
         validProposal(state,stateSeq,version,now,permits);
-      const consent = !addressDraft && explicitConsent(text,pendingRto);
+      const pendingOperation = currentReview ? (state.pendingAction.action === 'UPDATE_ADDRESS' ? 'address' : state.pendingAction.operation) : null;
+      const consent = !addressDraft && explicitConsent(text,pendingOperation);
       event.consent = consent;
       async function commitApproval(confirmationId,intent) {
         if (prepare) return repo.approve(conversationId,state,stateSeq,owner,(link,session)=>
@@ -199,8 +200,7 @@ export function createOrchestrator({
         event.revision = stateSeq;
         event.stopped = !!(loaded.suppressed || state.suppressed);
         event.before = structuredClone(state.proposal);
-        event.permitted = !loaded.takeover && !state.takeover && !state.confirmed && state.step === STATES.CONFIRMATION &&
-          validProposal(state,stateSeq,version,now,permits);
+        event.permitted = currentReview;
       }
 
       await repo.appendMessage(conversationId, { role: 'customer', text, at: now() }, { requestId });
@@ -291,7 +291,7 @@ export function createOrchestrator({
         return result;
       }
       const request = languageRequest(text);
-      const local=interpretLocal({text,reason:state.reason,pendingRto});
+      const local=interpretLocal({text,reason:state.reason,pendingOperation});
       let decision=local.decision??{intent:'CLARIFY'};
       // Accept short codes as corrections to a language choice, not greetings.
       if (state.languageChoiceFollowup && /^(?:en|hi|ta)$/i.test(text.trim())) {

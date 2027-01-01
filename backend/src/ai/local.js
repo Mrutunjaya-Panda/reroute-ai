@@ -29,17 +29,31 @@ const courtesy = ['please', 'thanks', 'thank you', 'ji', 'shukriya', 'जी', '
 const agreementPieces = [...agreementStrong, ...courtesy].sort((a, b) => b.length - a.length);
 const agreementRe = new RegExp(`^(?:${agreementPieces.join('|')})(?=$|[\\s,])`, 'u');
 
-// An assent marker plus a complete return instruction, never a substring.
-const returnAssent = new RegExp('^(?:' + [
-  String.raw`(?:yes|ok(?:ay)?|i confirm|confirmed|haan(?: ji)?|ji haan)[, ]+(?:please )?(?:return (?:it|(?:the |this |my )?(?:parcel|order|package))(?: to sender)?|send (?:it|the parcel) back|(?:confirm |proceed with )?(?:the )?(?:return|rto)|return (?:kar do|karo|kar dijiye)|[wv]apas bhej (?:do|dijiye))`,
-  String.raw`(?:जी )?हा[ँं][, ]+(?:इसे |पार्सल )?वापस (?:भेज|कर) (?:दें|दो|दीजिए)`,
-  String.raw`(?:ஆம்|ஆமாம்|சரி)[, ]+(?:இதை )?திருப்பி அனுப்ப(?:ுங்கள்|வும்)`,
-].join('|') + ')$', 'iu');
+// An affirmative marker + a complete instruction. No free-form suffixes,
+// schedule details or address fields that could represent an edit.
+const assentMarker = /^(?:yes|ok(?:ay)?|i confirm|confirmed|haan(?: ji)?|ji haan|(?:जी )?हा[ँं]|ठीक है|ஆம்|ஆமாம்|சரி)[, ]+(?:please )?/u;
+const namedAssent = [
+  ['rto', /^return (?:it|(?:the |this |my )?(?:parcel|order|package))(?: to sender)?$/u],
+  ['rto', /^(?:cancel (?:it|(?:the |this |my )?(?:parcel|order|package))|send (?:it|the parcel|the order|the package) back|(?:confirm |proceed with )?(?:the )?(?:return|rto|cancellation))$/u],
+  ['rto', /^(?:(?:order )?(?:return|cancel) (?:kar do|karo|kar dijiye)|[wv]apas bhej (?:do|dijiye))$/u],
+  ['rto', /^(?:इसे |पार्सल |ऑर्डर )?(?:वापस भेज|वापस कर|रद्द कर|कैंसल कर) (?:दें|दो|दीजिए)$/u],
+  ['rto', /^(?:இதை |ஆர்டரை )?(?:திருப்பி அனுப்ப(?:ுங்கள்|வும்)|ரத்து செய்ய(?:ுங்கள்|வும்))$/u],
+  ['address', /^(?:update (?:the |my )?address|confirm (?:the )?address update)$/u],
+  ['payment-mode', /^(?:switch to prepaid|confirm (?:the )?prepaid option|send (?:the )?payment link)$/u],
+  ['reattempt', /^(?:(?:reschedule|reattempt) (?:it|delivery|the delivery)|confirm (?:the )?reattempt)$/u],
+];
 
-function isExplicitConsent(value, pendingRto = false) {
+// The one-argument audit predicate checks explicit language, not permission.
+// Routing always supplies a scope (null when no current review exists).
+function isExplicitConsent(value, operation) {
   if (typeof value !== 'string') return false;
   let rest = matchingText(value).replace(/[.!।]+$/u, '').trim();
-  if (pendingRto === true && returnAssent.test(rest)) return true;
+  const marker = assentMarker.exec(rest);
+  if (marker) {
+    const instruction = rest.slice(marker[0].length);
+    const named = namedAssent.find(([,pattern]) => pattern.test(instruction));
+    if (named) return operation === undefined || named[0] === operation;
+  }
   if (!rest || agreementForbidden.test(rest)) return false;
   let strong = false;
   for (let guard = 0; guard < 12; guard++) {
@@ -52,7 +66,7 @@ function isExplicitConsent(value, pendingRto = false) {
   }
   return strong && rest === '';
 }
-export const explicitConsent = isExplicitConsent;
+export const explicitConsent = (text, scope) => isExplicitConsent(text, scope === true ? 'rto' : scope);
 const negation = words("no|not|never|cannot|[a-z]+n't|dont|cant|wont|do not|nahi+n?|nhi+n?|mat|नहीं|नही|मत|வேண்டாம்|வேணாம்|இல்லை|ven[ad]+m|vendam|illa[i]?");
 const correction = words('change|correct|badlo|बदलो|बदलें|மாற்று|மாற்றவும்');
 const cancel = /^(?:please )?(?:cancel (?:my |the |this )?(?:order|delivery|it)|(?:order|ऑर्डर) (?:cancel|रद्द|कैंसिल) (?:kar do|karo|कर दो|करो|करें)|(?:ஆர்டர்|ஆர்டரை) ரத்து (?:செய்|செய்யவும்|செய்யுங்கள்|பண்ணுங்க))(?: please)?[.!।]*$/iu;
@@ -507,14 +521,15 @@ export function corroboratePreference(reason, remaining, candidate) {
   return {intent:'CLARIFY'};
 }
 
-export function interpretLocal({ text = '', reason, pendingRto = false } = {}) {
+export function interpretLocal({ text = '', reason, pendingRto = false, pendingOperation = null } = {}) {
   let trimmed = matchingText(text);
   if (!trimmed) return { handled: false, route: 'local', decision: null };
 
   if (isStopCommand(trimmed)) {
     return { handled: true, route: 'local', decision: { intent: 'OPT_OUT' } };
   }
-  if (isExplicitConsent(trimmed, reason === 'CUSTOMER_REFUSED' && pendingRto)) {
+  const scope = reason === 'CUSTOMER_REFUSED' && pendingRto ? 'rto' : pendingOperation;
+  if (isExplicitConsent(trimmed, scope)) {
     return { handled: true, route: 'local', decision: { intent: 'CONFIRM', confirmation: true } };
   }
   const local = intent => ({handled:true, route:'local', decision:{intent}});
