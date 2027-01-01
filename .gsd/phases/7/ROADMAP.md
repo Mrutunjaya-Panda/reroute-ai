@@ -1,6 +1,6 @@
 # Phase 7 — Batch gates
 
-Owner scope: independent optimization on `feat/accuracy-v2`. No release, main changes, infrastructure changes or bonus implementation authorized. [Audit](0-SUMMARY.md). [Batch 5E checkpoint](5E/1-SUMMARY.md): 16/16 focused checks, independent 24/32, 0/8 returns. Stop for owner approval. Incorrect address effects, missed withdrawals and six unresolved assertions remain release blockers.
+Owner scope: independent optimization on `feat/accuracy-v2`. No release, main changes, infrastructure changes or bonus implementation authorized. [Audit](0-SUMMARY.md). [Batch 5E.1 checkpoint](5E/5E1-SUMMARY.md): 45/45 persisted, 16/16 focused, independent 25/32, 1/8 returns. Stop for owner approval. Incorrect address effects, missed withdrawals and six unresolved assertions remain release blockers.
 
 ## Checkpoint decisions and Batch 5 backlog
 

@@ -1,5 +1,7 @@
 # AI Usage Log — ReRoute AI
 
+Batch 5E.1 — AI-assisted shared consent routing and isolated runtime checks. [Evidence](../.gsd/phases/7/5E/5E1-SUMMARY.md): seven independent approval misses remain.
+
 Batch 5E — AI-assisted refusal scope and contextual return assent. [Evidence](../.gsd/phases/7/5E/1-SUMMARY.md): review gains, unresolved dispatch gap.
 
 Batch 5D — AI-assisted component extraction redesign and isolated synthetic runtime checks. [Independent evidence](../.gsd/phases/7/5D/VERIFICATION.md): improved field recall, unchanged resolutions and an outstanding incorrect write.
