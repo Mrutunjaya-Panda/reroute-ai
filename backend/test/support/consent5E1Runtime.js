@@ -24,7 +24,25 @@ const returns=[
   ['Haan, cancel kar do','Haan, cancel mat kar do'],
   ['हाँ, रद्द कर दें','हाँ, रद्द कर दें?'],
   ['சரி, ரத்து செய்யுங்கள்','சரி, ரத்து செய்ய வேண்டாம்'],
+  ['I confirm the cancellation of my order. Thank you!', 'I confirm the cancellation of my order if it is free'],
+  ['Yes! Please send my package back to the sender, thanks.', 'Please send my package back to the sender, thanks.'],
+  ['Haan ji! Parcel wapas bhej dijiye, please.', 'Parcel wapas bhej dijiye, please.'],
+  ['Main order cancellation confirm karta hoon.', 'Main order cancellation confirm nahi karta hoon.'],
+  ['मैं ऑर्डर रद्द करने की पुष्टि करती हूँ।', 'क्या मैं ऑर्डर रद्द करने की पुष्टि करती हूँ?'],
+  ['जी हाँ। कृपया मेरा ऑर्डर रद्द कर दीजिए। धन्यवाद।', 'जी हाँ। मेरा ऑर्डर रद्द कर दीजिए या कल भेजें।'],
+  ['ஆர்டர் ரத்தை உறுதி செய்கிறேன். நன்றி!', 'ஆர்டர் ரத்தை உறுதி செய்கிறேன்?'],
+  ['ஆம்! தயவுசெய்து பார்சலை திருப்பி அனுப்பவும்.', 'தயவுசெய்து பார்சலை திருப்பி அனுப்பவும்.'],
 ];
+for(const [yes,no] of returns){
+  assert(explicitConsent(yes));
+  assert(!explicitConsent(no));
+  for(const pendingOperation of [null,'address','payment-mode','reattempt']){
+    assert.notEqual(interpretLocal({text:yes,reason:'CUSTOMER_REFUSED',pendingOperation}).decision?.intent,'CONFIRM');
+  }
+  for(const text of [yes+'?',yes+' STOP',yes+' but wait',yes+' switch to prepaid',yes+' अगर कल',yes+' ஆனால்']){
+    assert(!explicitConsent(text));
+  }
+}
 
 async function exercise(connection,[operation,reason,opening],reply,expected){
   const db=connection.db;

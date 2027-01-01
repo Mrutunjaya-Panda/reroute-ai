@@ -29,31 +29,58 @@ const courtesy = ['please', 'thanks', 'thank you', 'ji', 'shukriya', 'जी', '
 const agreementPieces = [...agreementStrong, ...courtesy].sort((a, b) => b.length - a.length);
 const agreementRe = new RegExp(`^(?:${agreementPieces.join('|')})(?=$|[\\s,])`, 'u');
 
-// An affirmative marker + a complete instruction. No free-form suffixes,
-// schedule details or address fields that could represent an edit.
-const assentMarker = /^(?:yes|ok(?:ay)?|i confirm|confirmed|haan(?: ji)?|ji haan|(?:जी )?हा[ँं]|ठीक है|ஆம்|ஆமாம்|சரி)[, ]+(?:please )?/u;
-const namedAssent = [
-  ['rto', /^return (?:it|(?:the |this |my )?(?:parcel|order|package))(?: to sender)?$/u],
-  ['rto', /^(?:cancel (?:it|(?:the |this |my )?(?:parcel|order|package))|send (?:it|the parcel|the order|the package) back|(?:confirm |proceed with )?(?:the )?(?:return|rto|cancellation))$/u],
-  ['rto', /^(?:(?:order )?(?:return|cancel) (?:kar do|karo|kar dijiye)|[wv]apas bhej (?:do|dijiye))$/u],
-  ['rto', /^(?:इसे |पार्सल |ऑर्डर )?(?:वापस भेज|वापस कर|रद्द कर|कैंसल कर) (?:दें|दो|दीजिए)$/u],
-  ['rto', /^(?:இதை |ஆர்டரை )?(?:திருப்பி அனுப்ப(?:ுங்கள்|வும்)|ரத்து செய்ய(?:ுங்கள்|வும்))$/u],
+// Only consume agreement and politeness at the edges. Punctuation may
+// separate those from the instruction, never join arbitrary fragments.
+const assentEdge = 'yes|ok(?:ay)?|sure|absolutely|i confirm|confirmed|go ahead|haan|haanji|theek hai|bilkul|हा[ँं]|ठीक है|बिल्कुल|ஆம்|ஆமாம்|சரி|சரிங்க';
+const politeEdge = [...courtesy,'kindly','dhanyavaad'];
+const edge = `(?:(${assentEdge})|${politeEdge.join('|')})`;
+const leadingEdge = new RegExp(`^${edge}[ ,;:!।.]+`,'u');
+const trailingEdge = new RegExp(`[ ,;:!।.]+${edge}$`,'u');
+const shipment = '(?:it|(?:the |this |my )?(?:parcel|order|package|shipment))';
+const returnNoun = `(?:the |my |this )?(?:(?:order |parcel )?(?:return|rto|cancellation)|(?:return|cancellation) of ${shipment})`;
+const complete = source => new RegExp(`^(?:${source})$`,'u');
+const returnDeclaration = [
+  complete(`(?:i (?:confirm|approve|authorize)|confirm) ${returnNoun}|${returnNoun} (?:confirmed|approved)`),
+  /^(?:main )?(?:order |parcel )?(?:cancel(?:lation)?|return|rto|wapasi) confirm (?:karta|karti) (?:hu|hun|hoon)$/u,
+  /^(?:मैं )?(?:अपने |इस )?(?:ऑर्डर |पार्सल )?(?:रद्द करने|वापस भेजने|वापसी|रद्दीकरण|रिटर्न) की पुष्टि (?:करता|करती) हू[ँं]$/u,
+  /^(?:நான் )?(?:இந்த |என் )?(?:ஆர்டர் |ஆர்டரை |பார்சலை )?(?:ரத்தை|ரத்து செய்வதை|திருப்பி அனுப்புவதை|ரிட்டர்னை) (?:உறுதி செய்கிறேன்|உறுதிப்படுத்துகிறேன்)$/u,
+];
+const namedInstructions = [
+  ['rto', complete(`(?:proceed with |go ahead with |confirm )?${returnNoun}`)],
+  ['rto', complete(`(?:return ${shipment}|send ${shipment} back)(?: to (?:the )?sender)?|cancel ${shipment}`)],
+  ['rto', /^(?:(?:mera |ye |is )?(?:order|parcel|package)(?: ko)? |ise )?(?:return kar|cancel kar|[wv]apa+s bhej|[wv]apa+s kar) (?:do|dena|dijiye|dijiyega)$/u],
+  ['rto', /^(?:(?:order|parcel) )?(?:return|cancel) karo$/u],
+  ['rto', /^(?:order )?(?:return|cancellation|rto) confirm (?:karo|kar do|kar dijiye)$/u],
+  ['rto', /^(?:वापसी|रिटर्न|रद्दीकरण) की पुष्टि (?:करें|कर दें|कर दीजिए)$/u],
+  ['rto', /^(?:ரிட்டர்னை|ஆர்டர் ரத்தை) உறுதி செய்ய(?:ுங்கள்|வும்)$/u],
+  ['rto', /^(?:इसे |(?:मेरा |यह |इस )?(?:पार्सल|ऑर्डर)(?: को)? )?(?:वापस भेज|वापस कर|रद्द कर|कैंसल कर) (?:दें|दो|दीजिए|दीजिये)$/u],
+  ['rto', /^(?:இதை |(?:இந்த |என் )?(?:ஆர்டரை|பார்சலை) )?(?:திருப்பி அனுப்ப(?:ுங்கள்|வும்)|ரத்து செய்ய(?:ுங்கள்|வும்))$/u],
   ['address', /^(?:update (?:the |my )?address|confirm (?:the )?address update)$/u],
   ['payment-mode', /^(?:switch to prepaid|confirm (?:the )?prepaid option|send (?:the )?payment link)$/u],
   ['reattempt', /^(?:(?:reschedule|reattempt) (?:it|delivery|the delivery)|confirm (?:the )?reattempt)$/u],
 ];
+
+function namedApproval(text) {
+  if (!text || text.length > 240) return null;
+  let agreed = false;
+  let action = text;
+  for (let n=0; n<6; n++) {
+    const match = leadingEdge.exec(action) ?? trailingEdge.exec(action);
+    if (!match) break;
+    agreed ||= !!match[1];
+    action = match.index === 0 ? action.slice(match[0].length) : action.slice(0,match.index);
+  }
+  if (returnDeclaration.some(pattern=>pattern.test(action))) return 'rto';
+  return agreed ? namedInstructions.find(([,pattern])=>pattern.test(action))?.[0] : null;
+}
 
 // The one-argument audit predicate checks explicit language, not permission.
 // Routing always supplies a scope (null when no current review exists).
 function isExplicitConsent(value, operation) {
   if (typeof value !== 'string') return false;
   let rest = matchingText(value).replace(/[.!।]+$/u, '').trim();
-  const marker = assentMarker.exec(rest);
-  if (marker) {
-    const instruction = rest.slice(marker[0].length);
-    const named = namedAssent.find(([,pattern]) => pattern.test(instruction));
-    if (named) return operation === undefined || named[0] === operation;
-  }
+  const named = namedApproval(rest);
+  if (named) return operation === undefined || named === operation;
   if (!rest || agreementForbidden.test(rest)) return false;
   let strong = false;
   for (let guard = 0; guard < 12; guard++) {
